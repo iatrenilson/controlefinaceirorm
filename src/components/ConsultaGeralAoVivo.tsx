@@ -15,6 +15,7 @@ export default function ConsultaGeralAoVivo() {
   const [aberto, setAberto] = useState(false);
   const [fechado, setFechado] = useState(false);
   const [minimizado, setMinimizado] = useState(false);
+  const [semComputador, setSemComputador] = useState(false);
   const ativoRef = useRef(false);
   const inicioRef = useRef(0);
   const nomesRef = useRef<Record<string, string>>({});
@@ -40,6 +41,12 @@ export default function ConsultaGeralAoVivo() {
           ativoRef.current = false;
           fimTimer = setTimeout(() => { if (!ativoRef.current) setAberto(false); }, 20000);
         }
+        // ninguém atendendo? (2026-11-29: o notebook desligou e a consulta ficou parada em "Começando…" sem aviso)
+        try {
+          const { data: pcs } = await supabase.from("passarinho_computadores" as any).select("atende,visto_em");
+          const online = ((pcs ?? []) as any[]).some(c => c.atende && Date.now() - +new Date(c.visto_em) < 90000);
+          setSemComputador(!online);
+        } catch { /* ignora */ }
         const doLote = todos.filter(p => +new Date(p.pedido_em) >= inicioRef.current - 10 * 60 * 1000);
         setLote(doLote);
         const semNome = [...new Set(doLote.map(p => p.cliente_id))].filter(id => !nomesRef.current[id]);
@@ -117,6 +124,12 @@ export default function ConsultaGeralAoVivo() {
       </div>
       {!minimizado && (
         <div className="px-3 py-2 space-y-2">
+          {!acabou && semComputador && (
+            <div className="text-xs rounded-md bg-red-500/10 border border-red-400/40 px-2 py-1.5 text-red-200">
+              ⚠️ Nenhum computador está atendendo a fila. Ligue o notebook (Chrome aberto com o site) ou, neste PC,
+              marque <b>📡 Atender a fila</b> no ícone da Passarinho.
+            </div>
+          )}
           {rodando && (
             <div className="text-xs rounded-md bg-sky-500/10 border border-sky-400/30 px-2 py-1.5">
               <span className="animate-pulse">🔄</span> Consultando agora: <b>{nomes[rodando.cliente_id] || "…"}</b>
