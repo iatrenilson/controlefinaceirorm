@@ -31,3 +31,10 @@ export const supabase = createClient<Database>(
 
 // Expõe o cliente para a extensão Chrome Passarinho CAC
 (window as any).__passarinho_supabase = supabase;
+// Certidão de cliente sem cadastro (2026-11-29, o usuário pediu): a Passarinho manda a CNH/RG arrastada no popup e o
+// site lê com o mesmo leitor de "Importar CNH ou RG" (nada é salvo). Carregado só quando usado.
+(window as any).__passarinho_lerDocumento = async (dataUrl: string, nome: string, tipo: string) => {
+  const { lerDocumento } = await import("@/lib/lerDocumento");
+  const blob = await (await fetch(dataUrl)).blob();
+  return lerDocumento(new File([blob], nome || "documento", { type: tipo || blob.type }));
+};
