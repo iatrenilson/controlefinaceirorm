@@ -892,6 +892,11 @@ const Laudos = () => {
                       <span className="font-medium">{c.nome.toUpperCase()}</span>
                       {c.cpf && <span className="text-xs text-muted-foreground">{c.cpf}</span>}
                       {c.telefone && <span className="text-xs text-muted-foreground">📞 {c.telefone}</span>}
+                      {/* quem cadastrou (2026-11-29, o usuário pediu) */}
+                      {(() => {
+                        const colab = colaboradores.find(k => k.token === c.colaborador_token)?.nome;
+                        return colab ? <span className="text-xs text-amber-400">👤 Colaborador: {colab}</span> : null;
+                      })()}
                     </button>
                   ))}
                 </div>
