@@ -59,13 +59,15 @@ export default function ConsultaGeralAoVivo() {
         const novosFeitos = doLote.filter(p => p.status === "feito" && !feitosRef.current.has(p.id));
         if (novosFeitos.length) {
           const ids = novosFeitos.map(p => p.cliente_id);
-          const { data: procs } = await supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao").in("cliente_id", ids);
+          const { data: procs } = await supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao,origem").in("cliente_id", ids);
           setStatus(ant => {
             const n = { ...ant };
             for (const id of ids) {
               n[id] = [...new Set(((procs ?? []) as any[])
                 .filter(p => p.cliente_id === id && p.status && !/rascunho/i.test(p.descricao || ""))
-                .map(p => `${curto(p.servico)}: ${p.status}`))];
+                // em andamento primeiro e com o sistema na frente (2026-12-01, o usuário pediu)
+                .sort((a, b) => Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(a.status)) - Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(b.status)))
+                .map(p => `${p.origem === "sinarm" ? "🟢 Sinarm CAC" : "🔵 Portal PF"} · ${curto(p.servico)}: ${p.status}`))];
             }
             return n;
           });
