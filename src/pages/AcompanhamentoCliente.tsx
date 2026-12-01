@@ -485,6 +485,8 @@ export default function AcompanhamentoCliente() {
             : atualizacao.status === "rodando" ? "Consultando seu processo na Polícia Federal… leva cerca de 1 minuto."
             : rodando ? "Atualizando seu processo com a Polícia Federal…"
             : atualizacao.status === "feito" ? `✓ Status atualizado agora há pouco (${dataHora(atualizacao.atualizado_em)}).`
+            // a Passarinho viu o site da PF fora do ar (2026-12-01, o usuário pediu)
+            : /fora do ar/i.test(atualizacao.mensagem || "") ? "⚠️ O sistema da Polícia Federal está fora do ar no momento. Não é problema no seu processo. Tente de novo mais tarde."
             : muitosErros ? "Não conseguimos atualizar agora. O escritório vai fazer a consulta e o status aparece aqui. Se quiser, pode tentar de novo."
             : "Não foi possível atualizar agora. Toque em Tentar de novo.";
           return (
