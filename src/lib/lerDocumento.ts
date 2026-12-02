@@ -120,17 +120,14 @@ const ehFeminino = (nome: string) => {
   return /A$/.test(p) || /(ANE|ENE|INE|ETE|ICE|UTH|ETH)$/.test(p);
 };
 
-// Terminação de nome masculino (LINDOMAR, ADAUMIR, NELSON, MILTON, RAFAEL…). Só desempata quando nenhum dos dois parece
-// feminino (2026-12-02: "ELCIVAN" / "LINDOMAR" saía com ELCIVAN de pai; nos cadastros a regra acertou 132 de 136 pares,
-// contra 127 antes). A tela tem "Trocar pai e mãe" para o que sobrar
-const ehMasculino = (nome: string) => /(O|OR|IR|MAR|SON|TON|EL|IL|UEL|IEL|AEL|EU|ERT|ARD|IZ|UZ)$/.test(semAcento(nome.split(" ")[0]));
-
+// Os documentos listam o pai primeiro e a mãe depois: só troca quando o primeiro é claramente feminino. (2026-12-02: uma
+// regra por terminação masculina foi testada e desfeita — "LINDOMAR" era a mãe, listada depois do pai ELCIVAN.) A tela
+// tem "Trocar pai e mãe" para o caso que sair invertido
 function filiacao(r: DadosDocumento, nomes: string[]) {
   if (!nomes.length || r.nomePai || r.nomeMae) return;
   if (nomes.length === 1) { if (ehFeminino(nomes[0])) r.nomeMae = nomes[0]; else r.nomePai = nomes[0]; return; }
   const [a, b] = nomes;
-  const trocar = (ehFeminino(a) && !ehFeminino(b)) || (!ehFeminino(a) && !ehFeminino(b) && ehMasculino(b) && !ehMasculino(a));
-  if (trocar) { r.nomeMae = a; r.nomePai = b; } else { r.nomePai = a; r.nomeMae = b; }
+  if (ehFeminino(a) && !ehFeminino(b)) { r.nomeMae = a; r.nomePai = b; } else { r.nomePai = a; r.nomeMae = b; }
 }
 
 // Estado emissor do RG/CIN pelo cabeçalho ("ESTADO DE AMAZONAS"); nomes compostos primeiro
