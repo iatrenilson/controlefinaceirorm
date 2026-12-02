@@ -30,7 +30,10 @@ export default function ConsultaGeralAoVivo() {
           .select("id,cliente_id,status,mensagem,pedido_em,atualizado_em")
           .eq("automatico", true).gt("pedido_em", desde).order("pedido_em");
         const todos = (data ?? []) as unknown as Pedido[];
-        const ativos = todos.filter(p => p.status === "pendente" || p.status === "rodando");
+        // "rodando" parado há mais de 10 min é consulta que morreu no meio (Passarinho atualizada, computador desligado):
+        // não segura o quadro na tela (2026-12-02: o do ELTON deixava o quadro aparecendo sem parar)
+        const ativos = todos.filter(p => p.status === "pendente"
+          || (p.status === "rodando" && Date.now() - +new Date(p.atualizado_em || p.pedido_em) < 10 * 60 * 1000));
         if (!ativos.length && !ativoRef.current) return;
         if (ativos.length) {
           if (!ativoRef.current) { ativoRef.current = true; setFechado(false); feitosRef.current = new Set(); }
