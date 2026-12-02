@@ -199,7 +199,9 @@ export function extrairCampos(texto: string): DadosDocumento {
     const l = L[i];
 
     // "NOME E SOBRENOME" (CNH), "Nome / Name" (CIN), "NOME:" ou "NOME FULANO DE TAL" (RG antigo, rótulo ao lado)
-    if (!r.nome && /NOME\s+E\s+SOBRENOME|^NOME\s*\/\s*NAME\b|^NOME\s*:?$|^NOME\s*:|^NOME\s+(?!D[AOE]\s|SOCIAL)[A-ZÀ-Ý]{2,}\s+[A-ZÀ-Ý]{2,}/i.test(l)) {
+    // "NOME - - — -" (CNH antiga fotografada: os tracinhos da caixa vêm junto) também é o rótulo — sem isso o nome saía de
+    // outra leitura, mais suja, sem o primeiro nome ("SOUZA DA ROSA" de JOZIAS SOUZA DA ROSA, 2026-12-02)
+    if (!r.nome && /NOME\s+E\s+SOBRENOME|^NOME\s*\/\s*NAME\b|^NOME[\s:\-–—_.|]*$|^NOME\s*:|^NOME\s+(?!D[AOE]\s|SOCIAL)[A-ZÀ-Ý]{2,}\s+[A-ZÀ-Ý]{2,}/i.test(l)) {
       const resto = l.replace(/.*?(NOME\s+E\s+SOBRENOME|NOME\s*\/\s*NAME|NOME)\s*:?/i, "");
       for (const c of [resto, ...depois(i, 2)]) { const n = nomeDe(c); if (n) { r.nome = n; break; } }
     }
@@ -435,7 +437,11 @@ function melhorNome(a?: string, b?: string): string | undefined {
     const solta = sobra.startsWith(" ") || sobra.endsWith(" ");
     const palavras = sobra.trim().split(" ");
     if (!solta && palavras.length === 1 && sobra.length <= 3) return longo;
-    if (solta && palavras.every(p => NOMES_COMUNS.has(semAcento(p)) || CONECTORES.has(p))) return longo;
+    // palavra inteira a mais: nome conhecido, conector, ou palavra de 5+ letras que não é rótulo (2026-12-02: o
+    // "JOZIAS" de "JOZIAS SOUZA DA ROSA", lido sujo numa leitura, caía por não ser nome comum e o nome saía só o
+    // sobrenome). Lixo de rótulo é curto ("ACAO", "PIA"); se a palavra veio com pouca confiança a conferência marca
+    const nomeNovo = (p: string) => { const s = semAcento(p); return s.length >= 5 && /^[A-Z]+$/.test(s) && /[AEIOUY]/.test(s) && !ehPalavraDeRotulo(s) && !NAO_E_NOME.test(s); };
+    if (solta && palavras.every(p => NOMES_COMUNS.has(semAcento(p)) || CONECTORES.has(p) || nomeNovo(p))) return longo;
     return curto;
   }
   return a;
