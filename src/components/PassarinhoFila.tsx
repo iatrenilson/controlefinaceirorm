@@ -40,6 +40,9 @@ export default function PassarinhoFila() {
   const ligado = (p: Pc) => Date.now() - +new Date(p.visto_em) < ONLINE_MS;
   const atendendo = pcs.filter(p => ligado(p) && p.atende);
   const nome = (p: Pc) => p.nome || "Computador sem nome";
+  // tudo certo (algum computador atendendo a fila): o ícone some e o topo fica limpo; só aparece, vermelho, quando
+  // ninguém atende os pedidos dos clientes (2026-12-02, o usuário pediu)
+  if (atendendo.length) return null;
 
   return (
     <Popover>
