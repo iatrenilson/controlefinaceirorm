@@ -24,6 +24,17 @@ const soChave = (s: string) => semAcento(s).replace(/[^A-Z0-9]/g, "");
 // "1996-02-16" -> "16/02/1996" (o formulário guarda a data assim; o documento mostra do outro jeito)
 const dataBr = (s: string) => s.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
 
+// Pai e mãe trocados de lugar, com o recorte e o "conferido" de cada um indo junto
+export function trocarPaisNaConferencia(e: EstadoConferencia | null): EstadoConferencia | null {
+  if (!e) return e;
+  const t = (k: CampoConferir): CampoConferir => (k === "nomePai" ? "nomeMae" : k === "nomeMae" ? "nomePai" : k);
+  return {
+    conferir: { ...e.conferir, nomePai: e.conferir.nomeMae, nomeMae: e.conferir.nomePai },
+    lidos: { ...e.lidos, nomePai: e.lidos.nomeMae, nomeMae: e.lidos.nomePai },
+    ok: e.ok.map(t),
+  };
+}
+
 // Campo ainda com letra duvidosa: tem dúvida, não foi marcado como conferido e continua igual ao que o leitor preencheu
 export function pendente(e: EstadoConferencia | null, campo: CampoConferir, valorAtual: string | undefined): boolean {
   if (!e || !e.conferir[campo]?.duvidas?.length || e.ok.includes(campo)) return false;
@@ -48,12 +59,14 @@ function destacar(valor: string, duvidas: string[] | undefined, campo: CampoConf
     : <Fragment key={i}>{p}</Fragment>);
 }
 
-export function ConferirDocumento({ estado, valores, onConferido, onFechar, titulo }: {
+export function ConferirDocumento({ estado, valores, onConferido, onFechar, titulo, onTrocarPais }: {
   estado: EstadoConferencia;
   valores: Partial<Record<CampoConferir, string>>;
   onConferido: (campo: CampoConferir) => void;
   onFechar: () => void;
   titulo?: string;
+  // a CNH só lista os dois nomes da filiação; quem é pai e quem é mãe o leitor deduz pelo nome e pode errar (2026-12-02)
+  onTrocarPais?: () => void;
 }) {
   const campos = ORDEM.filter(k => estado.conferir[k]?.img || estado.conferir[k]?.duvidas?.length);
   if (!campos.length) return null;
@@ -77,6 +90,13 @@ export function ConferirDocumento({ estado, valores, onConferido, onFechar, titu
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
+      {onTrocarPais && valores.nomePai && valores.nomeMae && (
+        <button type="button" onClick={onTrocarPais}
+          className="rounded-md border border-border px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/40"
+          title="O documento só lista os dois nomes; quem é pai e quem é mãe o leitor deduz pelo nome">
+          ⇄ Trocar pai e mãe
+        </button>
+      )}
       {campos.map(k => {
         const c = estado.conferir[k]!, aberto = pendente(estado, k, valores[k]);
         return (

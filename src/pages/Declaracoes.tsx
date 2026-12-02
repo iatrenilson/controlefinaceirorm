@@ -7,7 +7,7 @@ import { toast as sonnerToast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useEscComPdf } from "@/hooks/useEscComPdf";
 import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
-import { ConferirDocumento, faltaConferir, pendente, type EstadoConferencia } from "@/components/ConferirDocumento";
+import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, type EstadoConferencia } from "@/components/ConferirDocumento";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
@@ -3703,6 +3703,10 @@ export default function Declaracoes() {
                 lendo={lendoComprovante} progresso={progressoComprovante} onArquivo={importarComprovante} />
               {conferencia && (conferenciaAberta
                 ? <ConferirDocumento estado={conferencia} valores={valoresConferir}
+                    onTrocarPais={() => {
+                      setFormCliente(p => ({ ...p, nomePai: p.nomeMae, nomeMae: p.nomePai }));
+                      setConferencia(trocarPaisNaConferencia);
+                    }}
                     onConferido={k => setConferencia(c => c && { ...c, ok: [...c.ok, k] })}
                     onFechar={() => setConferenciaAberta(false)} />
                 : <button type="button" onClick={() => setConferenciaAberta(true)}
@@ -4922,6 +4926,10 @@ export default function Declaracoes() {
                   onArquivo={f => importarDocRes(f, "declarado")} />
                 {conferenciaRes.declarado && (
                   <ConferirDocumento estado={conferenciaRes.declarado} valores={valoresRes("declarado")} titulo="Confira o declarado com o documento"
+                    onTrocarPais={() => {
+                      setFormRes(p => ({ ...p, nomePai: p.nomeMae, nomeMae: p.nomePai }));
+                      setConferenciaRes(p => ({ ...p, declarado: trocarPaisNaConferencia(p.declarado) }));
+                    }}
                     onConferido={k => setConferenciaRes(p => ({ ...p, declarado: p.declarado && { ...p.declarado, ok: [...p.declarado.ok, k] } }))}
                     onFechar={() => setConferenciaRes(p => ({ ...p, declarado: null }))} />
                 )}
