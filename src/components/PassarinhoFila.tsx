@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Server } from "lucide-react";
+import { Server, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
@@ -74,6 +74,16 @@ export default function PassarinhoFila() {
                     {on ? (p.atende ? "Ligado, atendendo a fila" : "Ligado, não atende a fila") : `Desligado ou sem o site aberto (visto ${haQuanto(p.visto_em)})`}
                   </div>
                 </div>
+                {/* tirar da lista (2026-12-02, o usuário pediu); ligado de novo com a Passarinho, ele volta sozinho */}
+                <button type="button" title="Tirar da lista" className="shrink-0 p-1 rounded text-muted-foreground hover:text-red-400"
+                  onClick={async () => {
+                    if (!window.confirm(`Tirar "${nome(p)}" da lista? Se ele for ligado de novo com a Passarinho, volta a aparecer.`)) return;
+                    const { error } = await supabase.from("passarinho_computadores" as any).delete().eq("maquina", p.maquina);
+                    if (error) { window.alert("Não deu para tirar: " + error.message); return; }
+                    setPcs(l => (l ?? []).filter(x => x.maquina !== p.maquina));
+                  }}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </li>
             );
           })}
