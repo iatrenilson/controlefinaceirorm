@@ -572,8 +572,13 @@ const Emprestimos = () => {
   };
 
   const gerarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
-    const valorTotal = cliente.valor + cliente.valor * (cliente.juros / 100);
-    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar que o pagamento no valor de R$ ${valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}, com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, ainda está em aberto.\n\nSe já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
+    const valorAcrescimo = cliente.valor * (cliente.juros / 100);
+    const valorTotal = cliente.valor + valorAcrescimo;
+    // o cliente pode pagar só o acréscimo (a porcentagem do contrato): a cobrança já diz quanto é (2026-12-02, o usuário pediu)
+    const soAcrescimo = valorAcrescimo > 0
+      ? `Caso prefira pagar somente o acréscimo, o valor é de R$ ${valorAcrescimo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.\n\n`
+      : "";
+    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar que o pagamento no valor de R$ ${valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}, com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, ainda está em aberto.\n\n${soAcrescimo}Se já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
   };
 
   const copiarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
