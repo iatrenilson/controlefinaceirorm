@@ -1430,7 +1430,8 @@ function enderecoDoTexto(texto: string): DadosEndereco {
     const achadas: { j: number; rua: string }[] = [];
     for (let k = i; k >= Math.max(0, i - 8); k--) {
       if (k < i && RE_CABECALHO_EMPRESA.test(L[k]) && !/CPF/i.test(L[k])) break;
-      const m = L[k].match(RE_LOGRADOURO);
+      // "R SATERE 307" (foto: o OCR perde o ponto do "R."), só no começo da linha e com número
+      const m = L[k].match(RE_LOGRADOURO) ?? L[k].match(/^(R\s+[A-ZÀ-Ý]{3,}[A-ZÀ-Ý ]*\s\d.*)$/);
       if (m) achadas.push({ j: k, rua: m[1] });
     }
     return achadas.find(a => /\d|S\/N/i.test(a.rua)) ?? achadas[0] ?? null;
@@ -1446,10 +1447,13 @@ function enderecoDoTexto(texto: string): DadosEndereco {
     const m = linha.match(RE_CEP_ROTULO) ?? linha.match(RE_CEP_SOLTO);
     let cep = m?.[1].replace(/\D/g, "");
     if (cep && (cep.length !== 8 || /^0+$/.test(cep))) cep = undefined;
-    if (!cep && !/\bCEP\b/i.test(linha)) continue;
+    // foto com a linha do CEP ilegível: a da cidade ("… MANAUS") também serve para achar a rua logo acima (2026-12-02)
+    const soCidade = !cep && !/\bCEP\b/i.test(linha);
+    if (soCidade && !/\bMANAUS\b/i.test(linha)) continue;
     if (cep && ehCepDeEmpresa(cep)) continue;
-    if ([linha, L[i + 1], L[i - 1], L[i - 2], L[i - 3]].some(cnpj) || /\bS\/A\b|\bS\.A\.?(?:\s|$)|LTDA|EIRELI/i.test(`${L[i - 1] ?? ""} ${L[i - 2] ?? ""}`)) continue;
-    const nota = (ruaAcima(i) ? 2 : 0) + (cep ? 2 : 0) + (cep?.startsWith("69") ? 1 : 0);
+    // (CNPJ até 2 linhas abaixo: o CEP da empresa partido em duas linhas na foto, "CEP 6905" / "8-807", passava)
+    if ([linha, L[i + 1], L[i + 2], L[i - 1], L[i - 2], L[i - 3]].some(cnpj) || /\bS\/A\b|\bS\.A\.?(?:\s|$)|LTDA|EIRELI/i.test(`${L[i - 1] ?? ""} ${L[i - 2] ?? ""}`)) continue;
+    const nota = (ruaAcima(i) ? 2 : 0) + (cep ? 2 : 0) + (cep?.startsWith("69") ? 1 : 0) + (soCidade ? 0 : 0.5);
     if (!melhor || nota > melhor.nota) melhor = { i, cep, nota };
   }
   if (!melhor) return {};
