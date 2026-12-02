@@ -3735,20 +3735,8 @@ export default function Declaracoes() {
                 <CopyButton value={formCliente.profissao} />
               </div>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Tipo de Comprovante de Ocupação Lícita</Label>
-              <Select value={formCliente.tipo_ocupacao || ""} onValueChange={v => setC("tipo_ocupacao", v)}>
-                <SelectTrigger className="h-9 text-sm">
-                  <SelectValue placeholder="Selecione o tipo de documento..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {/* mesmo texto da lista do Portal PF (TIPOS_OCUPACAO_PF); o valor continua o mesmo de antes */}
-                  {["contracheque", "registros municipais", "oab", "junta comercial", "ccmei", "inss", "instituicao publica", "outros"].map((v, i) => (
-                    <SelectItem key={v} value={v}>{TIPOS_OCUPACAO_PF[i]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* "Tipo de Comprovante de Ocupação Lícita" saiu do cadastro (2026-12-02, o usuário: "não tem necessidade");
+                o valor já salvo nos clientes continua no banco */}
             {/* Nome (logo acima de CPF e RG) */}
             <div className="space-y-1">
               <Label className="text-xs">Nome Completo *</Label>
