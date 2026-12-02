@@ -11,6 +11,15 @@ export interface DadosDocumento {
   dataNascimento?: string; localNascimento?: string; ufNascimento?: string;
   nomePai?: string; nomeMae?: string; estadoCivil?: string; filiacaoUnica?: boolean; cnh?: boolean; cnhAntiga?: boolean;
   ufOrgao?: string; siglaOrgao?: string; nomeOrgao?: string; temOrgaoExpedidor?: boolean;
+  // para conferir com o documento (só quando houve OCR): recorte da imagem de cada campo e as palavras de leitura duvidosa
+  conferir?: Partial<Record<CampoConferir, Conferencia>>;
+}
+// Campos que a tela mostra para conferir letra por letra com o documento (2026-12-01, o usuário pediu: "às vezes
+// preenche faltando uma letra; isso pode me afetar de forma grave quando eu passar o cliente para algum canto")
+export type CampoConferir = "nome" | "nomeMae" | "nomePai" | "dataNascimento" | "cpf";
+export interface Conferencia {
+  img?: string;       // pedaço da imagem do documento de onde o campo foi lido (JPEG em data URL)
+  duvidas?: string[]; // palavras do valor lido com letra duvidosa (pouca confiança do OCR ou leituras que discordam)
 }
 
 const scripts: Record<string, Promise<any>> = {};
@@ -496,14 +505,20 @@ function carregarImagem(src: string): Promise<HTMLImageElement> {
   });
 }
 
-// Tons de cinza e largura boa para o OCR (letras pequenas ficam ilegíveis abaixo de ~1500px)
-function prepararParaOCR(img: CanvasImageSource & { width: number; height: number }, semBordas = false): HTMLCanvasElement {
+// Largura boa para o OCR (letras pequenas ficam ilegíveis abaixo de ~1500px), ainda colorida
+function escalarParaOCR(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
   const escala = Math.max(0.3, Math.min(3, 1900 / img.width, 2400 / Math.max(img.width, img.height)));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
   const ctx = c.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Tons de cinza e largura boa para o OCR
+function prepararParaOCR(img: CanvasImageSource & { width: number; height: number }, semBordas = false): HTMLCanvasElement {
+  const c = escalarParaOCR(img), ctx = c.getContext("2d")!;
   const d = ctx.getImageData(0, 0, c.width, c.height), p = d.data;
   for (let i = 0; i < p.length; i += 4) { const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = p[i + 1] = p[i + 2] = g; }
   if (semBordas) apagarBordas(p, c.width, c.height);
@@ -804,13 +819,346 @@ function filiacaoAbaixoDoNome(textos: string[], nome: string): string[] {
   return [];
 }
 
+// ─── CNH fotografada: campos pela posição ───────────────────────────────────
+// Foto de celular da CNH de papel (fundo verde com desenho de segurança): o OCR lê o valor dos campos, mas os rótulos
+// saem tortos ("ROME E SOBRENOME", "NOVE E SOGRENONE", "Fixe Te) AÇÃO") e a linha vem com lixo da foto dos lados
+// ("PERES É REGINALDO SILVA BARBOSA PELE") — a leitura por texto não achava nada (2026-12-01, fotos das pastas dos
+// clientes). Aqui o rótulo é achado mesmo com letras trocadas e o valor é o que está logo abaixo dele, na mesma coluna
+// da caixa, até um vão grande (a caixa do lado). Só preenche o que a leitura normal não achou.
+type LinhaOCR = { ws: Palavra[]; y0: number; y1: number };
+const letrasDe = (s: string) => semAcento(String(s ?? "")).toUpperCase().replace(/[^A-Z]/g, "");
+
+function linhasComCaixa(dados: any): LinhaOCR[] {
+  return linhasDoOCR(dados).map(l => {
+    const ws = (l.words ?? []).filter(w => w.text?.trim());
+    return { ws, y0: Math.min(...ws.map(w => w.bbox.y0)), y1: Math.max(...ws.map(w => w.bbox.y1)) };
+  }).filter(l => l.ws.length);
+}
+
+type Rotulo = { k: number; x0: number; y1: number };
+// Palavras da linha que formam o rótulo, aceitando ~1 letra errada a cada 4 ("SOGRENONE" = SOBRENOME). O número do
+// campo na frente ("2 e 1", "4c", "3") faz parte dele: o valor começa embaixo do número, não do texto do rótulo
+function acharRotulo(linhas: LinhaOCR[], rotulo: string, abaixoDe = -Infinity): Rotulo | undefined {
+  const alvo = letrasDe(rotulo), folga = Math.floor(alvo.length / 4);
+  for (let k = 0; k < linhas.length; k++) {
+    // na CNH os campos vêm sempre na mesma ordem: cada rótulo é procurado abaixo do anterior ("CARTEIRA NACIONAL DE"
+    // do cabeçalho passava por NACIONALIDADE)
+    if (linhas[k].y0 <= abaixoDe) continue;
+    const ws = linhas[k].ws, ch = ws.map(w => letrasDe(w.text));
+    for (let s = 0; s < ws.length; s++) {
+      if (!ch[s]) continue;
+      let junto = "";
+      for (let e = s; e < ws.length && junto.length <= alvo.length + folga; e++) {
+        junto += ch[e];
+        if (junto.length < alvo.length - folga || distancia(junto, alvo) > folga) continue;
+        let i = s;
+        const alt = ws[s].bbox.y1 - ws[s].bbox.y0;
+        while (i > 0 && ws[i - 1].text.length <= 3 && ws[i].bbox.x0 - ws[i - 1].bbox.x1 < alt * 1.5) i--;
+        return { k, x0: ws[i].bbox.x0, y1: Math.max(...ws.slice(s, e + 1).map(w => w.bbox.y1)) };
+      }
+    }
+  }
+}
+
+// Texto de cada linha logo abaixo do rótulo (até "alcance" alturas de letra), a partir da coluna dele, cortado no
+// primeiro vão grande (a caixa do lado). As linhas vêm na ordem de cima para baixo
+function abaixoDoRotulo(linhas: LinhaOCR[], rot: Rotulo, quantas: number, alcance: number, alturaLetra: number, ehNome = true): string[] {
+  return segmentosAbaixo(linhas, rot, quantas, alcance, alturaLetra, ehNome).map(s => s.texto);
+}
+// confiança média das palavras com letra do trecho (lixo da foto lido como nome vem com 10-40)
+function segmentosAbaixo(linhas: LinhaOCR[], rot: Rotulo, quantas: number, alcance: number, alturaLetra: number, ehNome = true): { texto: string; conf: number }[] {
+  const out: { texto: string; conf: number }[] = [];
+  const embaixo = linhas.filter((l, k) => k !== rot.k && l.y0 > rot.y1 - alturaLetra * 0.3 && l.y0 < rot.y1 + alturaLetra * alcance)
+    .sort((a, b) => a.y0 - b.y0);
+  for (const l of embaixo) {
+    if (out.length >= quantas) break;
+    const ws = l.ws.filter(w => w.bbox.x1 > rot.x0 && w.bbox.x0 >= rot.x0 - alturaLetra * 1.5);
+    // o valor acaba num vão grande (a caixa do lado) ou no rótulo da caixa do lado, que vem na mesma linha
+    // ("NEY FERNANDES ALVES 3 DATA LOCAL E UF DE NASCIMENTO")
+    // (número só encerra nome; a data e o RG são números)
+    const corte = ws.findIndex((w, i) => i > 0 && (w.bbox.x0 - ws[i - 1].bbox.x1 > alturaLetra * 2.5
+      || ((ehNome || !/\d/.test(w.text)) && ehPalavraDeRotulo(w.text))));
+    const seg = corte > 0 ? ws.slice(0, corte) : corte === 0 ? [] : ws;
+    const texto = seg.map(w => w.text).join(" ").trim();
+    const comLetra = seg.filter(w => letrasDe(w.text).length >= 2);
+    const conf = comLetra.length ? comLetra.reduce((s, w) => s + w.confidence, 0) / comLetra.length : 0;
+    if (texto) out.push({ texto, conf });
+  }
+  return out;
+}
+
+// Palavras dos rótulos da CNH (com até uma letra trocada): nunca fazem parte de um nome
+const PALAVRAS_DE_ROTULO = ["DATA", "LOCAL", "EMISSAO", "VALIDADE", "IDENTIDADE", "EMISSOR", "REGISTRO", "NACIONALIDADE",
+  "FILIACAO", "ASSINATURA", "PORTADOR", "OBSERVACOES", "HABILITACAO", "CATEGORIA", "BRASILEIRO", "BRASILEIRA", "SOBRENOME",
+  "DOC", "CPF", "ACC", "HAB", "CAT", "ORG"];
+function ehPalavraDeRotulo(p: string): boolean {
+  const s = letrasDe(p);
+  if (!s || /\d/.test(p)) return /\d/.test(p); // número (o do campo, "3", "4c") também encerra o valor
+  return PALAVRAS_DE_ROTULO.some(r => s === r || (r.length >= 5 && s.length >= 4 && distancia(s, r) <= 1));
+}
+
+function camposPorPosicao(dados: any): DadosDocumento & { confNome?: number } {
+  const r: DadosDocumento & { confNome?: number } = {};
+  const linhas = linhasComCaixa(dados);
+  if (!linhas.length) return r;
+  const alturas = linhas.flatMap(l => l.ws).filter(w => w.confidence >= 60).map(w => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b);
+  const alturaLetra = alturas[alturas.length >> 1] || 20;
+  // CPF com espaço no lugar de um ponto ("314 703.002-49"): os dígitos verificadores dizem se é CPF mesmo
+  for (const l of linhas) {
+    const t = l.ws.map(w => w.text).join(" ");
+    for (const m of t.matchAll(/(?<!\d)\d{3}[.\s]{1,2}\d{3}[.\s]{1,2}\d{3}\s?[-–.]?\s?\d{2}(?!\d)/g)) {
+      const d = m[0].replace(/\D/g, "");
+      if (!r.cpf && cpfValido(d)) r.cpf = d;
+    }
+  }
+  // nome aceito pela posição: palavras de letra, nenhuma de rótulo
+  const nomeValido = (n?: string) => !!n && !n.split(" ").some(p => !CONECTORES.has(p) && ehPalavraDeRotulo(p));
+  const nomeRot = acharRotulo(linhas, "NOME E SOBRENOME");
+  if (nomeRot) {
+    // linha com número não é a do nome (é a da data e da cidade: "07/01/1978 ALTAMIRA - PA" virava o nome "ALTAMIRA PA");
+    // entre as linhas logo abaixo do rótulo fica o nome lido com mais confiança
+    const cands = segmentosAbaixo(linhas, nomeRot, 3, 4.5, alturaLetra)
+      .filter(c => !/\d/.test(c.texto))
+      .map(c => ({ n: nomeDe(c.texto), conf: c.conf }))
+      .filter(c => nomeValido(c.n) && c.conf >= 55)
+      .sort((a, b) => b.conf - a.conf);
+    if (cands.length) { r.nome = cands[0].n; r.confNome = cands[0].conf; }
+  }
+  const nascRot = acharRotulo(linhas, "DATA LOCAL E UF DE NASCIMENTO", nomeRot?.y1);
+  if (nascRot) for (const c of abaixoDoRotulo(linhas, nascRot, 2, 3, alturaLetra, false)) {
+    const d = data(c);
+    if (!d) continue;
+    r.dataNascimento = d;
+    const cu = cidadeUf(c.slice(c.search(/\d{4}/) + 4));
+    if (cu) { r.localNascimento = cu.cidade; r.ufNascimento = cu.uf; }
+    break;
+  }
+  const docRot = acharRotulo(linhas, "DOC IDENTIDADE", (nascRot ?? nomeRot)?.y1);
+  if (docRot) for (const c of abaixoDoRotulo(linhas, docRot, 1, 3, alturaLetra, false)) {
+    const num = c.replace(/(\d)[.\s](?=\d)/g, "$1").match(/\b(\d{5,13}(?:-?[\dXx])?)\b/);
+    if (!num) continue;
+    r.rg = num[1].replace(/[^\dXx]/g, "");
+    const org = c.slice((num.index ?? 0) + num[0].length).match(new RegExp(`\\b([A-Z]{2,8})\\s*[/\\-]?\\s*(${UF})\\b`));
+    if (org) r.orgaoEmissor = `${org[1]}-${org[2]}`;
+  }
+  // filiação: abaixo do rótulo; rótulo ilegível, logo abaixo da nacionalidade (pulando o "BRASILEIRO")
+  const acima = (docRot ?? nascRot ?? nomeRot)?.y1;
+  // rótulo da filiação ilegível: os pais vêm abaixo da nacionalidade (o "BRASILEIRO" dela é palavra de rótulo e sai)
+  const filRot = acharRotulo(linhas, "FILIACAO", acima) ?? acharRotulo(linhas, "NACIONALIDADE", acima);
+  if (filRot && (nomeRot || docRot)) {
+    const nomes: string[] = [];
+    for (const { texto: c, conf } of segmentosAbaixo(linhas, filRot, 6, 9, alturaLetra)) {
+      if (/ASSINATURA|PORTADOR|OBSERVA|\bACC\b|CATEGORIA/i.test(c)) break;
+      if (/\d/.test(c)) continue; // linha com número não é nome de pai nem de mãe
+      const n = nomeDe(c);
+      if (nomeValido(n) && conf >= 50 && !NAO_E_NOME.test(n!) && n !== r.nome) nomes.push(n!);
+      if (nomes.length === 2) break;
+    }
+    filiacao(r, nomes);
+  }
+  return r;
+}
+
+// ─── Conferência com o documento ────────────────────────────────────────────
+// Cada leitura do OCR (um lado do documento, com um limiar) guarda as palavras com a caixa e a confiança. No fim, cada
+// campo é procurado nelas: o trecho de onde ele saiu vira o recorte da imagem, e uma letra fica duvidosa quando o OCR a
+// leu com pouca confiança ou quando outra leitura do mesmo lado leu diferente ("MARIA" numa, "MARTIA" na outra).
+type Leitura = { lado: number; dados: any };
+type Trecho = { leitura: Leitura; palavras: Palavra[]; chave: string; conf: number[]; nota: number; antes?: Palavra; depois?: Palavra };
+const chaveTexto = (s: string) => semAcento(String(s ?? "")).toUpperCase().replace(/[^A-Z0-9]/g, "");
+// confiança abaixo disto: letra duvidosa (calibrado nos documentos reais dos clientes)
+const CONFIANCA_MINIMA = 80;
+
+function distancia(a: string, b: string): number {
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    ant = cur;
+  }
+  return ant[b.length];
+}
+
+// Alinha a (o valor) com b (o texto lido): para cada letra de a, se ela NÃO bate (trocada, sobrando em a, ou com letra a
+// mais em b logo ao lado = letra que falta em a) e a posição da letra igual em b. Sobra de b antes do começo ou depois
+// do fim de a não conta (b pode ter o rótulo ou outra palavra junto)
+function alinhar(a: string, b: string): { ruim: boolean[]; par: number[] } {
+  const m = a.length, n = b.length, d: number[][] = [];
+  for (let i = 0; i <= m; i++) d.push(Array.from({ length: n + 1 }, (_, j) => (i === 0 ? 0 : j === 0 ? i : 0)));
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  // começo livre em b (linha 0 toda zero) e fim livre: termina no j com menor custo
+  let j = 0;
+  for (let k = 0; k <= n; k++) if (d[m][k] < d[m][j]) j = k;
+  const ruim = new Array(m).fill(false), par = new Array(m).fill(-1);
+  let i = m;
+  while (i > 0 && j > 0) {
+    const igual = a[i - 1] === b[j - 1];
+    if (d[i][j] === d[i - 1][j - 1] + (igual ? 0 : 1)) { if (igual) par[i - 1] = j - 1; else ruim[i - 1] = true; i--; j--; }
+    else if (d[i][j] === d[i - 1][j] + 1) { ruim[i - 1] = true; i--; }
+    else { if (i < m) ruim[i] = true; ruim[i - 1] = true; j--; } // letra a mais em b entre a[i-1] e a[i]
+  }
+  for (; i > 0; i--) ruim[i - 1] = true; // começo de a que b não tem
+  return { ruim, par };
+}
+
+// Confiança de cada letra da chave da palavra: a da letra (symbols) quando o OCR dá, senão a da palavra inteira
+function confiancasDe(w: Palavra & { symbols?: { text: string; confidence: number }[] }): number[] {
+  const k = chaveTexto(w.text);
+  const porLetra = (w.symbols ?? []).flatMap(s => chaveTexto(s.text).split("").map(() => s.confidence));
+  return porLetra.length === k.length ? porLetra.map(c => Math.min(c, w.confidence + 15)) : k.split("").map(() => w.confidence);
+}
+
+// Trecho de uma leitura com o texto do campo: igual, ou o mais parecido (≥ 75%). Procura em cada linha e em cada linha
+// junto com a de baixo (filiação que quebra de linha na CNH antiga)
+function acharTrecho(alvo: string, leitura: Leitura): Trecho | undefined {
+  const linhas = linhasDoOCR(leitura.dados).map(l => (l.words ?? []).filter(w => chaveTexto(w.text)));
+  const grupos = [...linhas, ...linhas.slice(0, -1).map((l, k) => [...l, ...linhas[k + 1]])].filter(g => g.length);
+  // trecho com as palavras logo antes e logo depois dele na linha (para ver se ficou palavra de fora)
+  const trecho = (ws: Palavra[], s: number, e: number, nota: number): Trecho => {
+    const p = ws.slice(s, e + 1);
+    return { leitura, palavras: p, chave: p.map(w => chaveTexto(w.text)).join(""), conf: p.flatMap(confiancasDe), nota,
+      antes: ws[s - 1], depois: ws[e + 1] };
+  };
+  for (const ws of grupos) {
+    const ch = ws.map(w => chaveTexto(w.text)), pos = ch.join("").indexOf(alvo);
+    if (pos < 0) continue;
+    let s = 0, ini = 0;
+    while (ini + ch[s].length <= pos) ini += ch[s++].length;
+    let e = s, fim = ini + ch[s].length;
+    while (fim < pos + alvo.length) fim += ch[++e].length;
+    return trecho(ws, s, e, 1);
+  }
+  let melhor: { ws: Palavra[]; s: number; e: number; nota: number } | undefined;
+  for (const ws of grupos) {
+    const ch = ws.map(w => chaveTexto(w.text));
+    for (let s = 0; s < ws.length; s++) {
+      let junto = "";
+      for (let e = s; e < ws.length && junto.length <= alvo.length * 1.3; e++) {
+        junto += ch[e];
+        if (junto.length < alvo.length * 0.7) continue;
+        const nota = 1 - distancia(junto, alvo) / Math.max(junto.length, alvo.length);
+        if (!melhor || nota > melhor.nota) melhor = { ws, s, e, nota };
+      }
+    }
+  }
+  return melhor && melhor.nota >= 0.75 ? trecho(melhor.ws, melhor.s, melhor.e, melhor.nota) : undefined;
+}
+
+// Palavra colada no trecho, na mesma linha, que parece parte de nome (letras, com vogal, não é rótulo): o valor pode
+// ter perdido uma palavra ("FERNANDES ALVES" com "NEY" logo antes no documento)
+function palavraDeFora(t: Trecho): { antes: boolean; depois: boolean } {
+  const ref = t.palavras[0], alt = Math.max(...t.palavras.map(w => w.bbox.y1 - w.bbox.y0));
+  const parece = (w?: Palavra, vizinha?: Palavra) => {
+    if (!w || !vizinha) return false;
+    const s = letrasDe(w.text);
+    if (s.length < 3 || !/[AEIOUY]/.test(s) || w.confidence < 40) return false;
+    if (/^(NOME|NAME|FILIACAO|FILIATION|PAI|MAE|NATURALIDADE|NOMES)$/.test(s) || ehPalavraDeRotulo(w.text)) return false;
+    const mesmaLinha = Math.abs((w.bbox.y0 + w.bbox.y1) / 2 - (ref.bbox.y0 + ref.bbox.y1) / 2) < alt * 0.6;
+    const vao = Math.max(w.bbox.x0 - vizinha.bbox.x1, vizinha.bbox.x0 - w.bbox.x1);
+    return mesmaLinha && vao < alt * 1.5;
+  };
+  return { antes: parece(t.antes, t.palavras[0]), depois: parece(t.depois, t.palavras[t.palavras.length - 1]) };
+}
+
+// Pedaço da imagem (colorida, sem o tratamento do OCR) com o trecho e um pouco de folga em volta
+function recortar(c: HTMLCanvasElement, palavras: Palavra[]): string | undefined {
+  try {
+    const x0 = Math.min(...palavras.map(w => w.bbox.x0)), x1 = Math.max(...palavras.map(w => w.bbox.x1));
+    const y0 = Math.min(...palavras.map(w => w.bbox.y0)), y1 = Math.max(...palavras.map(w => w.bbox.y1));
+    const alt = Math.max(...palavras.map(w => w.bbox.y1 - w.bbox.y0));
+    const fx = Math.round(alt * 0.8), fy = Math.round(alt * 0.45);
+    const a = Math.max(0, x0 - fx), b = Math.max(0, y0 - fy), w = Math.min(c.width, x1 + fx) - a, h = Math.min(c.height, y1 + fy) - b;
+    if (w < 8 || h < 8) return;
+    const escala = Math.min(1.5, 900 / w);
+    const out = document.createElement("canvas");
+    out.width = Math.round(w * escala); out.height = Math.round(h * escala);
+    const ctx = out.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(c, a, b, w, h, 0, 0, out.width, out.height);
+    return out.toDataURL("image/jpeg", 0.88);
+  } catch { return undefined; }
+}
+
+function conferirCampo(valor: string, ehTexto: boolean, leituras: Leitura[], coloridas: HTMLCanvasElement[]): Conferencia | undefined {
+  const alvo = chaveTexto(valor);
+  if (alvo.length < 4) return;
+  const achados = leituras.map(l => acharTrecho(alvo, l)).filter((t): t is Trecho => !!t);
+  if (!achados.length) return; // não sei de que pedaço da imagem veio: sem recorte, e o campo nem é marcado
+  const media = (t: Trecho) => t.conf.reduce((s, c) => s + c, 0) / Math.max(1, t.conf.length);
+  // trecho numa linha só ganha do que junta duas linhas (o CPF achado juntando a linha do RG com a de baixo dava o
+  // recorte errado)
+  const umaLinha = (t: Trecho) => {
+    const alt = Math.max(...t.palavras.map(w => w.bbox.y1 - w.bbox.y0));
+    return Math.max(...t.palavras.map(w => w.bbox.y0)) - Math.min(...t.palavras.map(w => w.bbox.y0)) < alt * 0.7 ? 1 : 0;
+  };
+  const fonte = achados.reduce((a, b) => (b.nota > a.nota || (b.nota === a.nota && (umaLinha(b) > umaLinha(a)
+    || (umaLinha(b) === umaLinha(a) && media(b) > media(a)))) ? b : a));
+  const duvida = new Array(alvo.length).fill(false);
+  // na leitura de onde veio: letra diferente da imagem lida, ou lida com pouca confiança
+  const { ruim, par } = alinhar(alvo, fonte.chave);
+  for (let i = 0; i < alvo.length; i++) if (ruim[i] || par[i] < 0 || (fonte.conf[par[i]] ?? 0) < CONFIANCA_MINIMA) duvida[i] = true;
+  // nas outras leituras do mesmo lado que também leram o campo: letra diferente
+  for (const t of achados) {
+    if (t === fonte || t.leitura.lado !== fonte.leitura.lado || t.nota < 0.85) continue;
+    alinhar(alvo, t.chave).ruim.forEach((r, i) => { if (r) duvida[i] = true; });
+  }
+  // nome com palavra colada de fora no documento: a primeira (ou a última) palavra do valor fica duvidosa
+  if (ehTexto) {
+    const fora = palavraDeFora(fonte);
+    const primeira = chaveTexto(valor.split(/\s+/)[0] ?? "").length, ultima = chaveTexto(valor.split(/\s+/).pop() ?? "").length;
+    if (fora.antes) for (let i = 0; i < primeira; i++) duvida[i] = true;
+    if (fora.depois) for (let i = alvo.length - ultima; i < alvo.length; i++) duvida[i] = true;
+  }
+  // palavras do valor com alguma letra duvidosa (datas e CPF: o valor inteiro)
+  const duvidas: string[] = [];
+  if (ehTexto) {
+    let i = 0;
+    for (const p of valor.split(/\s+/).filter(Boolean)) {
+      const n = chaveTexto(p).length;
+      if (duvida.slice(i, i + n).some(Boolean)) duvidas.push(p);
+      i += n;
+    }
+  } else if (duvida.some(Boolean)) duvidas.push(valor);
+  // o recorte inclui a palavra colada antes/depois na mesma linha: a que ficou de fora do valor aparece inteira
+  const alt = Math.max(...fonte.palavras.map(w => w.bbox.y1 - w.bbox.y0)), ref = fonte.palavras[0];
+  const junto = (w?: Palavra) => !!w && Math.abs((w.bbox.y0 + w.bbox.y1) / 2 - (ref.bbox.y0 + ref.bbox.y1) / 2) < alt * 0.6
+    && Math.min(Math.abs(w.bbox.x1 - fonte.palavras[0].bbox.x0), Math.abs(w.bbox.x0 - fonte.palavras[fonte.palavras.length - 1].bbox.x1)) < alt * 2;
+  const noRecorte = [...(ehTexto && junto(fonte.antes) ? [fonte.antes!] : []), ...fonte.palavras, ...(ehTexto && junto(fonte.depois) ? [fonte.depois!] : [])];
+  const img = recortar(coloridas[fonte.leitura.lado], noRecorte);
+  return { ...(img ? { img } : {}), ...(duvidas.length ? { duvidas } : {}) };
+}
+
+function conferirCampos(r: DadosDocumento, leituras: Leitura[], coloridas: HTMLCanvasElement[]): DadosDocumento["conferir"] {
+  const out: NonNullable<DadosDocumento["conferir"]> = {};
+  const br = (iso?: string) => iso?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+  const campos: [CampoConferir, string | undefined, boolean][] = [
+    ["nome", r.nome, true], ["nomeMae", r.nomeMae, true], ["nomePai", r.nomePai, true],
+    ["dataNascimento", br(r.dataNascimento), false], ["cpf", r.cpf, false],
+  ];
+  for (const [campo, valor, ehTexto] of campos) {
+    if (!valor) continue;
+    try {
+      const c = conferirCampo(valor, ehTexto, leituras, coloridas);
+      // CPF com os dígitos verificadores certos não tem letra trocada (uma troca sempre quebra a conta)
+      if (c && campo === "cpf" && cpfValido(valor)) delete c.duvidas;
+      if (c && (c.img || c.duvidas)) out[campo] = c;
+    } catch { /* sem conferência */ }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export async function lerDocumento(file: File, progresso?: (msg: string) => void): Promise<DadosDocumento> {
   const r: DadosDocumento = {}, mrz: DadosDocumento = {};
   const textos: string[] = [];
+  const leituras: Leitura[] = [];
+  let coloridas: HTMLCanvasElement[] = [];
   const ehPDF = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   let imagens: (HTMLImageElement | HTMLCanvasElement)[] = [];
   const urls: string[] = [];
 
+  // PDF com imagens embutidas: guarda o necessário para ler as páginas se as imagens não forem o documento
+  let pdfParaPaginas: { pdfjs: any; bytes: Uint8Array } | null = null;
   try {
     progresso?.("Abrindo documento...");
     const tesseractPromise = carregarScript(TESSERACT, "Tesseract");
@@ -825,6 +1173,7 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
       const { texto, paginas } = await textoEPaginasDoPDF(pdfjs, bytes.slice(), imagens.length === 0);
       juntar(r, extrairCampos(texto));
       if (!imagens.length) imagens = paginas;
+      else pdfParaPaginas = { pdfjs, bytes };
     } else {
       const u = URL.createObjectURL(file); urls.push(u);
       imagens = [await carregarImagem(u)];
@@ -836,12 +1185,16 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
     const worker = await Tesseract.createWorker("por");
     try {
       const preparadas = imagens.map(img => prepararParaOCR(img, true)), escurecidas = new Set<number>();
+      // a mesma imagem colorida, do mesmo tamanho, para os recortes da conferência (a do OCR é cinza e sem as bordas)
+      coloridas = imagens.map(img => escalarParaOCR(img));
+      // lê as imagens a partir da posição ini (as páginas do PDF entram depois, se precisar)
+      const lerImagens = async (ini: number) => {
       // 1ª passada como bloco único (lê melhor acentos); se faltar algo, 2ª como texto esparso (melhor em fundo colorido).
       // Limiar local (Sauvola): com o limiar único da página, o cabeçalho preto da CNH antiga fazia sumir o texto cinza fino
       // (a linha inteira do CPF e da data de nascimento)
       for (const [passada, psm] of [[1, "6"], [2, "11"]] as const) {
         await worker.setParameters({ tessedit_pageseg_mode: psm, thresholding_method: "2" });
-        for (let i = 0; i < preparadas.length && !completo(r); i++) {
+        for (let i = ini; i < preparadas.length && !completo(r); i++) {
           progresso?.(`Lendo documento... ${passada === 1 ? "" : "(revisão) "}${i + 1}/${preparadas.length}`);
           // a frente já disse que é CNH antiga: o resto (verso, e a frente de novo na revisão) vai com o cinza escurecido
           if (r.cnhAntiga && !escurecidas.has(i)) { escurecerCinza(preparadas[i]); escurecidas.add(i); }
@@ -853,11 +1206,12 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
             for (const graus of preparadas[i].height > preparadas[i].width ? [90, 270] : lidas <= 2 ? [180] : []) {
               const girada = girar(preparadas[i], graus);
               const outra = (await worker.recognize(girada, {}, { text: true, blocks: true })).data;
-              if (legiveis(outra) > Math.max(6, legiveis(data) * 2)) { data = outra; preparadas[i] = girada; break; }
+              if (legiveis(outra) > Math.max(6, legiveis(data) * 2)) { data = outra; preparadas[i] = girada; coloridas[i] = girar(coloridas[i], graus); break; }
             }
           }
           const texto = textoDoOCR(data);
           textos.push(texto);
+          leituras.push({ lado: i, dados: data });
           let campos = extrairCampos(texto);
           // Lado com dados (tem rótulo de campo) é lido de novo com o limiar da página inteira, e as duas leituras se
           // corrigem: letra que some numa ("ESUILA") aparece na outra, palavras grudadas numa ("KLEITONALEXANDRE") vêm
@@ -865,7 +1219,9 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
           if (passada === 1 && RE_ROTULO.test(texto)) {
             progresso?.(`Conferindo a leitura... ${i + 1}/${preparadas.length}`);
             await worker.setParameters({ thresholding_method: "0" });
-            const outra = textoDoOCR((await worker.recognize(preparadas[i], {}, { text: true, blocks: true })).data);
+            const dadosOutra = (await worker.recognize(preparadas[i], {}, { text: true, blocks: true })).data;
+            const outra = textoDoOCR(dadosOutra);
+            leituras.push({ lado: i, dados: dadosOutra });
             await worker.setParameters({ thresholding_method: "2" });
             textos.push(outra);
             campos = consenso(campos, extrairCampos(outra));
@@ -875,11 +1231,47 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
         }
         if (completo(r)) break;
       }
+      };
+      await lerImagens(0);
+      // PDF cujas imagens embutidas não são o documento (logotipo, marca d'água de um PDF montado para assinar — o da CNH
+      // do MARDEN só tinha o logotipo da Passarinho como imagem, 2026-12-01): nenhum rótulo de documento nelas, então lê
+      // as páginas desenhadas inteiras
+      if (pdfParaPaginas && !textos.some(t => RE_ROTULO.test(t))) {
+        progresso?.("Lendo a página do PDF...");
+        const { paginas } = await textoEPaginasDoPDF(pdfParaPaginas.pdfjs, pdfParaPaginas.bytes.slice(), true);
+        const ini = preparadas.length;
+        for (const p of paginas) { preparadas.push(prepararParaOCR(p, true)); coloridas.push(escalarParaOCR(p)); }
+        await lerImagens(ini);
+      }
     } finally {
       await worker.terminate();
     }
     if (!r.nome && mrz.nome) r.nome = nomeComAcento(mrz.nome, textos);
     mesclar(r, mrz);
+    // CNH fotografada (rótulos tortos): o que a leitura por texto não achou, pela posição de cada campo na CNH. Só
+    // completa; a filiação só entra se nenhum dos pais foi achado
+    if (!completo(r) && textos.some(t => /HABILITA|SOBRENOME|RENACH|SENATRAN/i.test(t))) {
+      const semFiliacao = !r.nomePai && !r.nomeMae;
+      const pos = leituras.map(l => camposPorPosicao(l.dados));
+      // nome: o que mais leituras deram; empatado, o lido com mais confiança (uma leitura com lixo não ganha das outras)
+      if (!r.nome) {
+        const votos = new Map<string, { n: number; conf: number }>();
+        for (const p of pos) if (p.nome) {
+          const v = votos.get(p.nome) ?? { n: 0, conf: 0 };
+          votos.set(p.nome, { n: v.n + 1, conf: Math.max(v.conf, p.confNome ?? 0) });
+        }
+        const [melhor] = [...votos.entries()].sort((a, b) => b[1].n - a[1].n || b[1].conf - a[1].conf);
+        if (melhor) r.nome = melhor[0];
+      }
+      for (const p of pos) { const q: DadosDocumento & { confNome?: number } = { ...p }; delete q.nome; delete q.nomePai; delete q.nomeMae; delete q.confNome; mesclar(r, q); }
+      // filiação de UMA leitura só (de preferência a que achou os dois): a mesma mãe lida de dois jeitos em duas
+      // leituras ("DARGY" / "DAREY") virava pai e mãe
+      if (semFiliacao) {
+        const melhor = pos.find(p => p.nomePai && p.nomeMae) ?? pos.find(p => p.nomePai || p.nomeMae);
+        if (melhor?.nomePai) r.nomePai = melhor.nomePai;
+        if (melhor?.nomeMae) r.nomeMae = melhor.nomeMae;
+      }
+    }
     // RG antigo com rótulos ilegíveis: pais logo abaixo do nome, e o número com dígito ("0484901-9") em qualquer linha
     if (!textos.some(t => /HABILITA|SOBRENOME|DOC\.?\s*IDENTIDADE|SENATRAN|RENACH/i.test(t))) {
       if (r.nome && !r.nomePai && !r.nomeMae) filiacao(r, filiacaoAbaixoDoNome(textos, r.nome));
@@ -888,7 +1280,11 @@ export async function lerDocumento(file: File, progresso?: (msg: string) => void
         if (m) { r.rg = m[0].replace(/[^\dXx]/g, ""); break; }
       }
     }
-    return finalizar(r);
+    const fim = finalizar(r);
+    // recorte de cada campo e as letras duvidosas, para a tela mostrar e a pessoa conferir com o documento
+    const conferir = conferirCampos(fim, leituras, coloridas);
+    if (conferir) fim.conferir = conferir;
+    return fim;
   } finally {
     urls.forEach(u => URL.revokeObjectURL(u));
   }

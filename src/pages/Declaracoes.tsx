@@ -7,6 +7,7 @@ import { toast as sonnerToast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useEscComPdf } from "@/hooks/useEscComPdf";
 import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
+import { ConferirDocumento, faltaConferir, pendente, type EstadoConferencia } from "@/components/ConferirDocumento";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
@@ -1950,6 +1951,9 @@ export default function Declaracoes() {
   const [mostrarSenhaClubeForm, setMostrarSenhaClubeForm] = useState(false);
   const [parsendoCNH, setParsendoCNH] = useState(false);
   const [progressoDoc, setProgressoDoc] = useState("");
+  // conferência da CNH/RG lida (recorte do documento ao lado de cada campo, letras duvidosas em amarelo — 2026-12-01)
+  const [conferencia, setConferencia] = useState<EstadoConferencia | null>(null);
+  const [conferenciaAberta, setConferenciaAberta] = useState(true);
   const [lendoComprovante, setLendoComprovante] = useState(false);
   const [progressoComprovante, setProgressoComprovante] = useState("");
   // Documentos CR
@@ -2046,7 +2050,15 @@ export default function Declaracoes() {
           ...prev, ...novos,
           ...(!d.orgaoEmissor && prev.orgaoEmissor === EMPTY_CLIENTE.orgaoEmissor ? { orgaoEmissor: "" } : {}),
         }));
-        sonnerToast.success(`✓ ${n} campo(s) preenchido(s) a partir do documento. Confira antes de salvar.`
+        // quadro "Confira com o documento": recorte de cada campo lido e as letras duvidosas
+        setConferencia(d.conferir ? {
+          conferir: d.conferir, ok: [],
+          lidos: { nome: novos.nome, nomeMae: novos.nomeMae, nomePai: novos.nomePai, dataNascimento: novos.dataNascimento, cpf: novos.cpf },
+        } : null);
+        setConferenciaAberta(true);
+        const duvidosos = d.conferir ? Object.values(d.conferir).filter(c => c?.duvidas?.length).length : 0;
+        sonnerToast.success(`✓ ${n} campo(s) preenchido(s) a partir do documento. Confira com o recorte do documento antes de salvar.`
+          + (duvidosos ? ` ⚠️ ${duvidosos} campo(s) com letra duvidosa (em amarelo).` : "")
           + (d.orgaoEmissor ? "" : " Órgão emissor não encontrado no documento: preencha à mão."));
         return true;
       }
@@ -2596,6 +2608,7 @@ export default function Declaracoes() {
 
   const abrirNovoCliente = () => {
     setEditandoId(null);
+    setConferencia(null);
     setDocsPendentes(new Map());
     setFormCliente(EMPTY_CLIENTE);
     setMostrarClubeSection(false);
@@ -2604,6 +2617,7 @@ export default function Declaracoes() {
   };
   const abrirEditarCliente = (c: Cliente) => {
     setEditandoId(c.id);
+    setConferencia(null);
     setDocsPendentes(new Map());
     const { id: _id, ...rest } = c;
     setFormCliente(rest);
@@ -2614,8 +2628,16 @@ export default function Declaracoes() {
     setDialogClienteOpen(true);
     fetchDocsCR(c.id);
   };
+  const valoresConferir = { nome: formCliente.nome, nomeMae: formCliente.nomeMae, nomePai: formCliente.nomePai,
+    dataNascimento: formCliente.dataNascimento, cpf: formCliente.cpf };
   const salvarCliente = async () => {
     if (!formCliente.nome) { toast({ title: "Preencha o Nome.", variant: "destructive" }); return; }
+    // campo lido do documento com letra duvidosa e ainda não conferido: pergunta antes de salvar (2026-12-01)
+    const falta = faltaConferir(conferencia, valoresConferir);
+    if (falta && !window.confirm(`Ainda não conferido com o documento (letra duvidosa): ${falta}.\n\nConfira com o recorte do documento no quadro "Confira com o documento". Salvar assim mesmo?`)) {
+      setConferenciaAberta(true);
+      return;
+    }
     setSavingCliente(true);
     const payload = {
       nome: formCliente.nome,
@@ -2838,6 +2860,11 @@ export default function Declaracoes() {
   // Declaração de Residência: CNH/RG arrastado preenche o Declarado (mesmo leitor do cadastro de cliente)
   const [lendoDocRes, setLendoDocRes] = useState<"" | "declarante" | "declarado">("");
   const [progressoDocRes, setProgressoDocRes] = useState("");
+  // conferência da CNH/RG lida de cada um (recorte do documento e letras duvidosas — 2026-12-01)
+  const [conferenciaRes, setConferenciaRes] = useState<{ declarante: EstadoConferencia | null; declarado: EstadoConferencia | null }>({ declarante: null, declarado: null });
+  const valoresRes = (quem: "declarante" | "declarado") => quem === "declarante"
+    ? { nome: formRes.nomeDeclarante, cpf: formRes.cpfDeclarante }
+    : { nome: formRes.nomeDeclarado, cpf: formRes.cpfDeclarado, nomePai: formRes.nomePai, nomeMae: formRes.nomeMae };
   const importarDocRes = async (file: File, quem: "declarante" | "declarado") => {
     setLendoDocRes(quem);
     setProgressoDocRes("Abrindo documento...");
@@ -2855,7 +2882,19 @@ export default function Declaracoes() {
       const n = Object.keys(novos).length;
       if (n > 0) {
         setFormRes(prev => ({ ...prev, ...novos }));
-        sonnerToast.success(`✓ ${n} campo(s) do ${quem} preenchido(s) a partir do documento. Confira antes de gerar.`
+        // conferência só dos campos que esta declaração usa (o declarante não tem filiação; ninguém tem nascimento aqui)
+        const conferir = d.conferir ? { ...d.conferir } : undefined;
+        if (conferir) {
+          delete conferir.dataNascimento;
+          if (quem === "declarante") { delete conferir.nomePai; delete conferir.nomeMae; }
+        }
+        setConferenciaRes(prev => ({ ...prev, [quem]: conferir && Object.keys(conferir).length ? {
+          conferir, ok: [],
+          lidos: { nome: novos[`nome${sufixo}`], cpf: novos[`cpf${sufixo}`], nomePai: novos.nomePai, nomeMae: novos.nomeMae },
+        } : null }));
+        const duvidosos = conferir ? Object.values(conferir).filter(c => c?.duvidas?.length).length : 0;
+        sonnerToast.success(`✓ ${n} campo(s) do ${quem} preenchido(s) a partir do documento. Confira com o recorte do documento antes de gerar.`
+          + (duvidosos ? ` ⚠️ ${duvidosos} campo(s) com letra duvidosa (em amarelo).` : "")
           + (d.orgaoEmissor ? "" : " Órgão emissor não encontrado no documento: confira à mão."));
       } else {
         sonnerToast.warning("Não consegui ler os dados. Envie o PDF original da CNH/RG ou uma foto mais nítida.");
@@ -2896,7 +2935,7 @@ export default function Declaracoes() {
     if (!open) return;
     if (open === "inquerito") { setForm(EMPTY_FORM); setDialogOpen(true); }
     else if (open === "acervo") { setFormAcervo(EMPTY_FORM_ACERVO); setDialogAcervoOpen(true); }
-    else if (open === "residencia") { setFormRes(EMPTY_FORM_RES); clearRg(); clearComp(); setDialogResOpen(true); }
+    else if (open === "residencia") { setFormRes(EMPTY_FORM_RES); setConferenciaRes({ declarante: null, declarado: null }); clearRg(); clearComp(); setDialogResOpen(true); }
     else if (open === "dsa") { setFormDSA(EMPTY_FORM_DSA); setDialogDSAOpen(true); }
     else if (open === "craf") { setCrafNome(""); clearNotaFiscal(); clearAutorizacaoCompra(); clearCnhCraf(); setDialogCrafOpen(true); }
     setSearchParams({}, { replace: true });
@@ -2942,7 +2981,7 @@ export default function Declaracoes() {
               { label: "Inquérito Policial",            action: () => { setForm(EMPTY_FORM); setDialogOpen(true); } },
               { label: "Comp. 2º End. de Guarda",      action: () => { setFormAcervo(EMPTY_FORM_ACERVO); setDialogAcervoOpen(true); } },
               { label: "DSA",                           action: () => { setFormDSA(EMPTY_FORM_DSA); setDialogDSAOpen(true); } },
-              { label: "Declaração de Residência",      action: () => { setFormRes(EMPTY_FORM_RES); clearRg(); clearComp(); setDialogResOpen(true); } },
+              { label: "Declaração de Residência",      action: () => { setFormRes(EMPTY_FORM_RES); setConferenciaRes({ declarante: null, declarado: null }); clearRg(); clearComp(); setDialogResOpen(true); } },
               { label: "Docs Emissão de CRAF",          action: () => { setCrafNome(""); clearNotaFiscal(); clearAutorizacaoCompra(); clearCnhCraf(); setDialogCrafOpen(true); } },
               { label: "Contrato de Assessoria",        action: () => { abrirContrato(); } },
               { label: "Procuração",                    action: () => { abrirProcuracao(); } },
@@ -3662,6 +3701,12 @@ export default function Declaracoes() {
               <CaixaImportar titulo="Importar comprovante de residência"
                 descricao="Arraste aqui ou selecione: conta de luz ou água (PDF ou foto) — preenche CEP, endereço, número, complemento, bairro e cidade"
                 lendo={lendoComprovante} progresso={progressoComprovante} onArquivo={importarComprovante} />
+              {conferencia && (conferenciaAberta
+                ? <ConferirDocumento estado={conferencia} valores={valoresConferir}
+                    onConferido={k => setConferencia(c => c && { ...c, ok: [...c.ok, k] })}
+                    onFechar={() => setConferenciaAberta(false)} />
+                : <button type="button" onClick={() => setConferenciaAberta(true)}
+                    className="text-[11px] text-primary hover:underline">📷 Mostrar a conferência com o documento</button>)}
             </div>
             {/* Email + Telefone + Profissão */}
             <div className="grid grid-cols-2 gap-3">
@@ -3708,7 +3753,7 @@ export default function Declaracoes() {
             <div className="space-y-1">
               <Label className="text-xs">Nome Completo *</Label>
               <div className="flex gap-1.5">
-                <Input className="h-9 text-sm uppercase" placeholder="Nome completo"
+                <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nome", formCliente.nome) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome completo"
                   value={formCliente.nome} onChange={e => setC("nome", e.target.value.toUpperCase())} />
                 <CopyButton value={formCliente.nome} />
               </div>
@@ -3718,7 +3763,7 @@ export default function Declaracoes() {
               <div className="space-y-1">
                 <Label className="text-xs">CPF</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm font-mono" placeholder="000.000.000-00"
+                  <Input className={`h-9 text-sm font-mono ${pendente(conferencia, "cpf", formCliente.cpf) ? "ring-2 ring-amber-400" : ""}`} placeholder="000.000.000-00"
                     value={formCliente.cpf} onChange={e => setC("cpf", maskCpf(e.target.value))} />
                   <CopyButton value={formCliente.cpf} />
                 </div>
@@ -3791,7 +3836,7 @@ export default function Declaracoes() {
               <div className="space-y-1">
                 <Label className="text-xs text-yellow-400 font-semibold">Data de Nascimento</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm text-yellow-400 font-semibold" type="date"
+                  <Input className={`h-9 text-sm text-yellow-400 font-semibold ${pendente(conferencia, "dataNascimento", formCliente.dataNascimento) ? "ring-2 ring-amber-400" : ""}`} type="date"
                     value={formCliente.dataNascimento} onChange={e => setC("dataNascimento", e.target.value)}
                     onPaste={e => onPasteDate(e, v => setC("dataNascimento", v))} />
                   <CopyButton value={formCliente.dataNascimento} />
@@ -3850,7 +3895,7 @@ export default function Declaracoes() {
               <div className="space-y-1">
                 <Label className="text-xs">Nome do Pai</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase" placeholder="Nome do pai"
+                  <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomePai", formCliente.nomePai) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome do pai"
                     value={formCliente.nomePai} onChange={e => setC("nomePai", e.target.value.toUpperCase())} />
                   <CopyButton value={formCliente.nomePai} />
                 </div>
@@ -3858,7 +3903,7 @@ export default function Declaracoes() {
               <div className="space-y-1">
                 <Label className="text-xs">Nome da Mãe</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase" placeholder="Nome da mãe"
+                  <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomeMae", formCliente.nomeMae) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome da mãe"
                     value={formCliente.nomeMae} onChange={e => setC("nomeMae", e.target.value.toUpperCase())} />
                   <CopyButton value={formCliente.nomeMae} />
                 </div>
@@ -4846,6 +4891,11 @@ export default function Declaracoes() {
                   descricao="Arraste aqui ou selecione: PDF ou foto — preenche nome, RG, órgão emissor e CPF"
                   lendo={lendoDocRes === "declarante"} progresso={lendoDocRes === "declarante" ? progressoDocRes : ""}
                   onArquivo={f => importarDocRes(f, "declarante")} />
+                {conferenciaRes.declarante && (
+                  <ConferirDocumento estado={conferenciaRes.declarante} valores={valoresRes("declarante")} titulo="Confira o declarante com o documento"
+                    onConferido={k => setConferenciaRes(p => ({ ...p, declarante: p.declarante && { ...p.declarante, ok: [...p.declarante.ok, k] } }))}
+                    onFechar={() => setConferenciaRes(p => ({ ...p, declarante: null }))} />
+                )}
                 <div className="space-y-1">
                   <Label className="text-xs">Nome Completo</Label>
                   <Input className="h-9 text-sm uppercase" value={formRes.nomeDeclarante} onChange={e => setR("nomeDeclarante", e.target.value)} />
@@ -4882,6 +4932,11 @@ export default function Declaracoes() {
                   descricao="Arraste aqui ou selecione: PDF ou foto — preenche nome, RG, órgão emissor, CPF e filiação"
                   lendo={lendoDocRes === "declarado"} progresso={lendoDocRes === "declarado" ? progressoDocRes : ""}
                   onArquivo={f => importarDocRes(f, "declarado")} />
+                {conferenciaRes.declarado && (
+                  <ConferirDocumento estado={conferenciaRes.declarado} valores={valoresRes("declarado")} titulo="Confira o declarado com o documento"
+                    onConferido={k => setConferenciaRes(p => ({ ...p, declarado: p.declarado && { ...p.declarado, ok: [...p.declarado.ok, k] } }))}
+                    onFechar={() => setConferenciaRes(p => ({ ...p, declarado: null }))} />
+                )}
                 <div className="space-y-1">
                   <Label className="text-xs">Nome Completo</Label>
                   <Input className="h-9 text-sm uppercase" value={formRes.nomeDeclarado} onChange={e => setR("nomeDeclarado", e.target.value)} />
@@ -5014,6 +5069,10 @@ export default function Declaracoes() {
               if (!formRes.nomeDeclarante || !formRes.nomeDeclarado || !formRes.endereco) {
                 alert("Preencha Declarante, Declarado e Endereço."); return;
               }
+              // letra duvidosa da CNH/RG lida ainda não conferida: pergunta antes de gerar (2026-12-01)
+              const falta = [faltaConferir(conferenciaRes.declarante, valoresRes("declarante")), faltaConferir(conferenciaRes.declarado, valoresRes("declarado"))]
+                .filter(Boolean).join(", ");
+              if (falta && !window.confirm(`Ainda não conferido com o documento (letra duvidosa): ${falta}.\n\nGerar assim mesmo?`)) return;
               const ok = await gerarPDFResidencia(formRes, rgDataUrl, rgDataUrl2, compDataUrl, semLogo);
               if (ok) setDialogResOpen(false);
             }}><Download className="h-3.5 w-3.5" />Gerar PDF</Button>
