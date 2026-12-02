@@ -35,7 +35,10 @@ export default function ConsultaGeralAoVivo() {
         if (ativos.length) {
           if (!ativoRef.current) { ativoRef.current = true; setFechado(false); feitosRef.current = new Set(); }
           setAberto(true);
-          inicioRef.current = Math.min(...ativos.map(p => +new Date(p.pedido_em)));
+          // a rodada é a do último "Consultar todos" (todos os pedidos dela nascem juntos). Antes valia o pedido ativo
+          // mais antigo, e um de rodada anterior que voltou pela nova tentativa puxava as rodadas velhas para a conta
+          // ("24 de 42", 2026-12-02)
+          inicioRef.current = Math.max(...todos.map(p => +new Date(p.pedido_em)));
         } else {
           // acabou: deixa o quadro mais um pouco com tudo concluído e some (o resumo fica no sino)
           ativoRef.current = false;
@@ -86,13 +89,16 @@ export default function ConsultaGeralAoVivo() {
   // Parar a consulta geral (2026-11-28, o usuário pediu): tira da fila os pedidos automáticos que ainda não começaram. O
   // cliente que está sendo consultado agora termina normalmente; os pedidos que os próprios clientes fizeram pelo celular
   // não são mexidos. No fim chega o resumo no sino só com os que foram consultados.
+  // Parar de vez (2026-12-02, o usuário: "quando eu aperto parar é para parar de vez"): sai da fila tudo da consulta
+  // geral que ainda não foi feito, e os que deram erro deixam de voltar sozinhos pela nova tentativa automática
   const pararConsultaGeral = async () => {
     const falta = lote.filter(p => p.status === "pendente").length;
-    if (!falta) return;
-    if (!window.confirm(`Parar a consulta geral? ${falta} cliente(s) que ainda não foram consultados saem da fila.`)) return;
+    if (!window.confirm(`Parar a consulta geral de vez?${falta ? ` ${falta} cliente(s) que ainda não foram consultados saem da fila.` : ""} O cliente que está sendo consultado agora termina.`)) return;
     const { error } = await supabase.from("pedidos_atualizacao" as any).delete()
       .eq("automatico", true).eq("status", "pendente");
     if (error) { window.alert("Não deu para parar: " + error.message); return; }
+    await supabase.from("pedidos_atualizacao" as any).update({ mensagem: "consulta geral parada" })
+      .eq("automatico", true).eq("status", "erro");
     setLote(l => l.filter(p => p.status !== "pendente"));
   };
 
