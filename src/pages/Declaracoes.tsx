@@ -8,7 +8,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useEscComPdf } from "@/hooks/useEscComPdf";
 import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
 import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, type EstadoConferencia } from "@/components/ConferirDocumento";
-import { carregarMarca, logoDataUrl, useMarca } from "@/lib/marca";
+import { carregarMarca, ehAdminDeVerdade, logoDataUrl, useMarca } from "@/lib/marca";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
@@ -2828,7 +2828,7 @@ export default function Declaracoes() {
   // Contratado (contrato) / outorgado (procuração) da CONTA logada (2026-12-04: a procuração de outra conta saía com o
   // nome do dono do sistema): o admin usa os do app_config, como sempre; cada outra conta, os dela (marca_conta)
   const lerContratado = async (): Promise<Partial<DadosContratado> | undefined> => {
-    if (isAdmin) {
+    if (await ehAdminDeVerdade()) {
       const { data } = await supabase.from("app_config" as any).select("valor").eq("chave", "contratado").maybeSingle();
       return (data as any)?.valor;
     }
@@ -2848,7 +2848,7 @@ export default function Declaracoes() {
   const salvarContratado = async () => {
     if (!contratado.nome.trim()) { alert("Preencha ao menos o nome do contratado."); return; }
     let error: { message: string } | null = null;
-    if (isAdmin) {
+    if (await ehAdminDeVerdade()) {
       ({ error } = await supabase.from("app_config" as any)
         .upsert({ chave: "contratado", valor: contratado, updated_at: new Date().toISOString() }));
     } else {

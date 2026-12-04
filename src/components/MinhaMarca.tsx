@@ -8,8 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { supabase } from "@/integrations/supabase/client";
-import { carregarMarca, MARCA_PADRAO } from "@/lib/marca";
-import { useUserRole } from "@/hooks/useUserRole";
+import { carregarMarca, ehAdminDeVerdade, MARCA_PADRAO } from "@/lib/marca";
 
 // Configurações → Minha marca (2026-12-04, o usuário vai alugar o sistema): nome, WhatsApp e logotipo da conta, que
 // aparecem no menu, nos PDFs, nas mensagens para o cliente, na Carteira e no Acompanhamento do cliente e nos avisos no
@@ -33,7 +32,11 @@ export function MinhaMarca() {
   const inputRef = useRef<HTMLInputElement>(null);
   // Contratado do contrato / outorgado da procuração (2026-12-04): o admin guarda no app_config, como sempre; cada outra
   // conta guarda o dela aqui (marca_conta.contratado). É o mesmo que se edita dentro do Contrato de Assessoria
-  const { isAdmin, loading: carregandoPapel } = useUserRole();
+  // admin de VERDADE (papel no banco): o isAdmin das telas também vale para moderador, e o contratado do dono do
+  // sistema aparecia na conta de quem aluga (2026-12-04)
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  useEffect(() => { ehAdminDeVerdade().then(setIsAdmin); }, []);
+  const carregandoPapel = isAdmin === null;
   const [contratado, setContratado] = useState<Record<string, string>>({});
   const [salvandoCt, setSalvandoCt] = useState(false);
   useEffect(() => {

@@ -47,6 +47,17 @@ export function useMarca(): Marca {
   return m;
 }
 
+// A conta logada é o admin de verdade (papel "admin" no banco)? O isAdmin das telas também vale para moderador (quem
+// aluga o sistema), e o contratado do admin aparecia na conta deles (2026-12-04). Só para o contratado/outorgado
+export async function ehAdminDeVerdade(): Promise<boolean> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return false;
+    const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+    return ((data ?? []) as { role: string }[]).some(r => r.role === "admin");
+  } catch { return false; }
+}
+
 // Marca do escritório de um cliente, para as páginas que o cliente final abre sem login (Carteira, Acompanhamento)
 export async function marcaDoCliente(ref: string, url: string, chave: string): Promise<Marca> {
   try {
