@@ -29,7 +29,8 @@ self.addEventListener("push", e => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { corpo: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.titulo || "Passarinho Assessoria", {
     body: d.corpo || "",
-    icon: "/carteira-icon5.png",
+    // logo do escritório do cliente (Minha marca), quando o aviso traz uma; senão a da Passarinho
+    icon: d.icon || "/carteira-icon5.png",
     badge: "/carteira-icon5.png",
     tag: d.tag || "vencimento",
     renotify: true,

@@ -10,7 +10,7 @@ import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcar
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo e nome — Configurações → Minha marca, 2026-12-04)
-import { MARCA_PADRAO, marcaDoCliente, type Marca } from "@/lib/marca";
+import { MARCA_PADRAO, marcaDoCliente, usarIconeDaMarca, type Marca } from "@/lib/marca";
 
 // Layout do Sinarm CAC nas cores da logo da Passarinho (dourado e preto). VERDE/VERDE_CLARO ficaram com o nome antigo,
 // mas são o dourado da logo
@@ -140,7 +140,9 @@ export default function AcompanhamentoCliente() {
   const { id } = useParams();
   const [dados, setDados] = useState<Dados | null>(null);
   const [marca, setMarca] = useState<Marca>(MARCA_PADRAO);
-  useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(setMarca); }, [id]);
+  useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { if (m) { setMarca(m); usarIconeDaMarca(m); } }); }, [id]);
+  // ícone do passo a passo de instalar: o da marca da conta, senão o da Passarinho
+  const iconePasso = marca.propria ? marca.logo : "/carteira-icon5.png";
   const [estado, setEstado] = useState<"carregando" | "ok" | "erro">("carregando");
   const [avisos, setAvisos] = useState<"?" | "ativo" | "inativo" | "ocupado">("?");
   const [msgAviso, setMsgAviso] = useState("");
@@ -453,7 +455,7 @@ export default function AcompanhamentoCliente() {
                   <PassoIphone n={3} figura={<span style={{ fontSize: 10, fontWeight: 700, color: "#0a84ff" }}>Adicionar</span>}>
                     Toque em <b>Adicionar</b>, no canto de cima.
                   </PassoIphone>
-                  <PassoIphone n={4} figura={<img src="/carteira-icon5.png" alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />} ultimo>
+                  <PassoIphone n={4} figura={<img src={iconePasso} alt="" style={{ width: 34, height: 34, borderRadius: 8, objectFit: "contain", background: "#0f172a" }} />} ultimo>
                     Abra pelo ícone <b>Meu processo</b> e toque no <b>sininho 🔔</b>.
                   </PassoIphone>
                 </>
@@ -465,7 +467,7 @@ export default function AcompanhamentoCliente() {
                   <PassoIphone n={2} figura={<IconeAdicionar />}>
                     Toque em <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b>.
                   </PassoIphone>
-                  <PassoIphone n={3} figura={<img src="/carteira-icon5.png" alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />} ultimo>
+                  <PassoIphone n={3} figura={<img src={iconePasso} alt="" style={{ width: 34, height: 34, borderRadius: 8, objectFit: "contain", background: "#0f172a" }} />} ultimo>
                     Abra pelo ícone <b>Meu processo</b> e toque no <b>sininho 🔔</b>.
                   </PassoIphone>
                 </>

@@ -98,14 +98,27 @@ async function enviar(insc, aviso) {
   }
 }
 
+// Nome e logo do escritório de cada carteira (2026-12-04: cliente da JB recebia "renove com a Passarinho"): a marca da
+// conta dona da carteira (Configurações → Minha marca); sem marca, a Passarinho
+const marcaPorDono = new Map(), donoDaCarteira = new Map();
+try {
+  for (const m of await sb("marca_conta?select=owner_id,nome,logo_url")) if (m.nome || m.logo_url) marcaPorDono.set(m.owner_id, m);
+  for (const k of await sb("carteira_clientes?select=id,owner_id")) donoDaCarteira.set(k.id, k.owner_id);
+} catch { /* sem a tabela de marcas: tudo com a padrão */ }
+const marcaDa = carteira => marcaPorDono.get(donoDaCarteira.get(carteira));
+const escritorio = carteira => marcaDa(carteira)?.nome || "Passarinho";
+const admins = new Set((await sb("user_roles?select=user_id&role=eq.admin")).map(r => r.user_id));
+
 let clientesAvisados = 0, adminsAvisados = 0, avisosVencendo = 0;
 for (const insc of inscricoes) {
   if (insc.user_id) {
-    if (!vencidos.length) continue;
-    const lista = vencidos.slice(0, 4).map(v => `${v.rotulo} — ${v.nome} (${haDias(v.dias)})`).join("; ");
-    const mais = vencidos.length > 4 ? ` e mais ${vencidos.length - 4}` : "";
+    // o admin vê todos; as outras contas (sistema alugado) só os clientes delas
+    const deles = admins.has(insc.user_id) ? vencidos : vencidos.filter(v => donoDaCarteira.get(v.cliente) === insc.user_id);
+    if (!deles.length) continue;
+    const lista = deles.slice(0, 4).map(v => `${v.rotulo} — ${v.nome} (${haDias(v.dias)})`).join("; ");
+    const mais = deles.length > 4 ? ` e mais ${deles.length - 4}` : "";
     if (await enviar(insc, {
-      titulo: `Carteira CAC: ${vencidos.length} ${vencidos.length === 1 ? "documento vencido" : "documentos vencidos"}`,
+      titulo: `Carteira CAC: ${deles.length} ${deles.length === 1 ? "documento vencido" : "documentos vencidos"}`,
       corpo: lista + mais, url: "/carteira-digital", tag: "vencidos-admin",
     })) adminsAvisados++;
   } else if (!SO_ADMIN) {
@@ -114,17 +127,19 @@ for (const insc of inscricoes) {
       // nada vencido: perto de vencer (rodada da manhã; toda segunda, e todo dia na última semana)
       const prox = proximos.filter(v => v.cliente === insc.carteira_cliente_id);
       if (!prox.length || !RODADA_DA_MANHA || !(SEGUNDA || prox[0].dias <= 7)) continue;
+      const esc = escritorio(insc.carteira_cliente_id), icon = marcaDa(insc.carteira_cliente_id)?.logo_url || undefined;
       const corpo = prox.length === 1
-        ? `Seu ${prox[0].rotulo} vence ${emDias(prox[0].dias)}. Renove a tempo com a Passarinho para não ficar irregular. Toque para ver.`
-        : `Documentos perto de vencer: ${prox.map(v => `${v.rotulo} (${emDias(v.dias)})`).join(", ")}. Renove a tempo com a Passarinho para não ficar irregular.`;
-      if (await enviar(insc, { titulo: "Passarinho — documento perto de vencer", corpo, url: `/carteira/${insc.carteira_cliente_id}`, tag: "vencendo" }))
+        ? `Seu ${prox[0].rotulo} vence ${emDias(prox[0].dias)}. Renove a tempo com a ${esc} para não ficar irregular. Toque para ver.`
+        : `Documentos perto de vencer: ${prox.map(v => `${v.rotulo} (${emDias(v.dias)})`).join(", ")}. Renove a tempo com a ${esc} para não ficar irregular.`;
+      if (await enviar(insc, { titulo: `${esc} — documento perto de vencer`, corpo, url: `/carteira/${insc.carteira_cliente_id}`, tag: "vencendo", icon }))
         { clientesAvisados++; avisosVencendo++; }
       continue;
     }
+    const esc = escritorio(insc.carteira_cliente_id), icon = marcaDa(insc.carteira_cliente_id)?.logo_url || undefined;
     const corpo = meus.length === 1
-      ? `Seu ${meus[0].rotulo} venceu ${haDias(meus[0].dias)}. Toque para ver e renovar com a Passarinho.`
-      : `${meus.length} documentos vencidos: ${meus.map(v => `${v.rotulo} (${haDias(v.dias)})`).join(", ")}. Toque para renovar com a Passarinho.`;
-    if (await enviar(insc, { titulo: "Passarinho — documento vencido", corpo, url: `/carteira/${insc.carteira_cliente_id}`, tag: "vencidos" }))
+      ? `Seu ${meus[0].rotulo} venceu ${haDias(meus[0].dias)}. Toque para ver e renovar com a ${esc}.`
+      : `${meus.length} documentos vencidos: ${meus.map(v => `${v.rotulo} (${haDias(v.dias)})`).join(", ")}. Toque para renovar com a ${esc}.`;
+    if (await enviar(insc, { titulo: `${esc} — documento vencido`, corpo, url: `/carteira/${insc.carteira_cliente_id}`, tag: "vencidos", icon }))
       clientesAvisados++;
   }
 }

@@ -59,15 +59,59 @@ export async function ehAdminDeVerdade(): Promise<boolean> {
 }
 
 // Marca do escritório de um cliente, para as páginas que o cliente final abre sem login (Carteira, Acompanhamento)
-export async function marcaDoCliente(ref: string, url: string, chave: string): Promise<Marca> {
+// null: não deu para saber (sem internet, servidor fora) — quem chama fica com a última marca guardada, em vez de
+// trocar pela padrão (a carteira de um cliente da JB abria com a logo da Passarinho, 2026-12-04)
+export async function marcaDoCliente(ref: string, url: string, chave: string): Promise<Marca | null> {
   try {
     const r = await fetch(`${url}/rest/v1/rpc/marca_do_cliente`, {
       method: "POST", headers: { apikey: chave, Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_ref: ref }),
     });
-    if (!r.ok) return MARCA_PADRAO;
+    if (!r.ok) return null;
     return daLinha(await r.json());
-  } catch { return MARCA_PADRAO; }
+  } catch { return null; }
+}
+
+// Ícone do aplicativo instalado (tela de início do celular) com a logo da marca: quadrado 512x512, fundo escuro, a
+// logo inteira no meio (o celular corta as bordas). null se a logo não carregar — aí fica o ícone padrão do site
+export function iconeDaMarca(logo: string): Promise<string | null> {
+  return new Promise(ok => {
+    if (!logo) return ok(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const T = 512, c = document.createElement("canvas");
+        c.width = c.height = T;
+        const ctx = c.getContext("2d")!;
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, T, T);
+        const util = T * 0.8, esc = Math.min(util / img.naturalWidth, util / img.naturalHeight);
+        const w = img.naturalWidth * esc, h = img.naturalHeight * esc;
+        ctx.drawImage(img, (T - w) / 2, (T - h) / 2, w, h);
+        ok(c.toDataURL("image/png"));
+      } catch { ok(null); }
+    };
+    img.onerror = () => ok(null);
+    img.src = logo;
+  });
+}
+
+// Páginas do cliente (Carteira, Acompanhamento) de uma conta com logo própria: troca o ícone da aba, o do iPhone e o do
+// aplicativo instalado (manifesto) pela logo dela, no lugar do da Passarinho
+export async function usarIconeDaMarca(marca: Marca) {
+  if (!marca.propria || !marca.logo) return;
+  const icone = await iconeDaMarca(marca.logo);
+  if (!icone) return;
+  document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(l => { l.href = icone; });
+  for (const l of Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]'))) {
+    if (!l.href.startsWith("blob:")) continue;
+    try {
+      const m = await (await fetch(l.href)).json();
+      m.icons = [{ src: icone, sizes: "192x192", type: "image/png", purpose: "any" },
+                 { src: icone, sizes: "512x512", type: "image/png", purpose: "any" }];
+      l.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" }));
+    } catch { /* fica o ícone padrão */ }
+  }
 }
 
 // Logo em data URL para os PDFs (jsPDF); null sem logo

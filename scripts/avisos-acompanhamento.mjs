@@ -36,9 +36,9 @@ const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status |
 // Nome do escritório de cada cliente nos avisos (2026-12-04, o sistema vai ser alugado): a marca da conta dona do
 // cliente (Configurações → Minha marca); sem marca, a Passarinho
 const PADRAO = "A Passarinho Assessoria Bélica";
-const marcaPorDono = new Map(), donoDoCliente = new Map();
+const marcaPorDono = new Map(), logoPorDono = new Map(), donoDoCliente = new Map();
 try {
-  for (const m of await sb("marca_conta?select=owner_id,nome")) if (m.nome) marcaPorDono.set(m.owner_id, m.nome);
+  for (const m of await sb("marca_conta?select=owner_id,nome,logo_url")) { if (m.nome) marcaPorDono.set(m.owner_id, m.nome); if (m.logo_url) logoPorDono.set(m.owner_id, m.logo_url); }
   for (const c of await sb("declaracao_clientes?select=id,owner_id")) donoDoCliente.set(c.id, c.owner_id);
 } catch { /* sem a tabela de marcas: tudo com a padrão */ }
 const escritorio = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? PADRAO;
@@ -55,7 +55,7 @@ async function enviar(a, aviso) {
   if (SIMULAR) { enviados++; return true; }
   try {
     await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } },
-      JSON.stringify(aviso), { TTL: 24 * 3600, urgency: "high" });
+      JSON.stringify({ ...aviso, icon: logoPorDono.get(donoDoCliente.get(a.cliente_id)) }), { TTL: 24 * 3600, urgency: "high" });
     enviados++;
     return true;
   } catch (e) {

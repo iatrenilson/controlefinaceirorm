@@ -10,7 +10,7 @@ import { guardarCopia, lerCopia, urlsDaCopia, paginasDoPdf, registrarServiceWork
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
-import { MARCA_PADRAO, marcaDoCliente, type Marca } from "@/lib/marca";
+import { MARCA_PADRAO, marcaDoCliente, usarIconeDaMarca, type Marca } from "@/lib/marca";
 const BUCKET = "carteira-docs";
 
 const TIPOS = [
@@ -174,11 +174,16 @@ export default function CarteiraCliente() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CarteiraData | null>(null);
   // marca do escritório (a última vista fica guardada para abrir sem internet)
-  const [marca, setMarca] = useState<Marca>(() => { try { return JSON.parse(localStorage.getItem("marca_carteira") || "") || MARCA_PADRAO; } catch { return MARCA_PADRAO; } });
+  // (guardada por carteira: um celular que já abriu a carteira de outro escritório não mostra a logo errada)
+  const chaveMarca = `marca_carteira_${id}`;
+  const [marca, setMarca] = useState<Marca>(() => { try { return JSON.parse(localStorage.getItem(chaveMarca) || "") || MARCA_PADRAO; } catch { return MARCA_PADRAO; } });
   useEffect(() => {
     if (!id) return;
-    marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { setMarca(m); try { localStorage.setItem("marca_carteira", JSON.stringify(m)); } catch { /* sem espaço */ } });
-  }, [id]);
+    marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => {
+      if (!m) return; // sem internet: fica a guardada
+      setMarca(m); try { localStorage.setItem(chaveMarca, JSON.stringify(m)); } catch { /* sem espaço */ }
+    });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
   const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc } | null>(null);
@@ -290,6 +295,7 @@ export default function CarteiraCliente() {
     };
 
     applyPWA();
+    usarIconeDaMarca(marca);
 
     return () => {
       addedEls.forEach(el => { try { document.head.removeChild(el); } catch {} });
@@ -297,7 +303,7 @@ export default function CarteiraCliente() {
       if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
       document.title = "RW Investimentos Financeiros";
     };
-  }, [id, marca.nome]);
+  }, [id, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Puxar a tela para baixo (no topo) recarrega a carteira: recarga muda e a busca roda de novo
   const [recarga, setRecarga] = useState(0);
@@ -848,12 +854,12 @@ export default function CarteiraCliente() {
             </div>
           </a>
 
-          {/* Rodapé: e-mail da assessoria (o usuário pediu no lugar do nome) */}
-          <p style={{ textAlign:"center", fontSize:10, marginTop:20, fontFamily:FONT, letterSpacing:"0.1em" }}>
+          {/* Rodapé: e-mail da assessoria (o usuário pediu no lugar do nome); é o da Passarinho, então só na marca padrão */}
+          {!marca.propria && <p style={{ textAlign:"center", fontSize:10, marginTop:20, fontFamily:FONT, letterSpacing:"0.1em" }}>
             <a href="mailto:adm@passarinhoassessoriabelica.com.br" style={{ color:"#ffffff", textDecoration:"none" }}>
               adm@passarinhoassessoriabelica.com.br
             </a>
-          </p>
+          </p>}
         </div>
       </div>
     </>
