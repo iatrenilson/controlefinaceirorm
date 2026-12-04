@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarMarca, MARCA_PADRAO } from "@/lib/marca";
+import { useUserRole } from "@/hooks/useUserRole";
 
 // Configurações → Minha marca (2026-12-04, o usuário vai alugar o sistema): nome, WhatsApp e logotipo da conta, que
 // aparecem no menu, nos PDFs, nas mensagens para o cliente, na Carteira e no Acompanhamento do cliente e nos avisos no
@@ -30,6 +31,43 @@ export function MinhaMarca() {
   const [arquivo, setArquivo] = useState<File | null>(null); // a logo nova escolhida (ainda não enviada)
   const [previa, setPrevia] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  // Contratado do contrato / outorgado da procuração (2026-12-04): o admin guarda no app_config, como sempre; cada outra
+  // conta guarda o dela aqui (marca_conta.contratado). É o mesmo que se edita dentro do Contrato de Assessoria
+  const { isAdmin, loading: carregandoPapel } = useUserRole();
+  const [contratado, setContratado] = useState<Record<string, string>>({});
+  const [salvandoCt, setSalvandoCt] = useState(false);
+  useEffect(() => {
+    if (carregandoPapel) return;
+    (async () => {
+      if (isAdmin) {
+        const { data } = await supabase.from("app_config" as any).select("valor").eq("chave", "contratado").maybeSingle();
+        setContratado(((data as any)?.valor as Record<string, string>) || {});
+      } else {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { data } = await supabase.from("marca_conta" as any).select("contratado").eq("owner_id", user.id).maybeSingle();
+        setContratado(((data as any)?.contratado as Record<string, string>) || {});
+      }
+    })();
+  }, [isAdmin, carregandoPapel]);
+  const salvarContratado = async () => {
+    if (!(contratado.nome || "").trim()) { toast.error("Preencha ao menos o nome do contratado."); return; }
+    setSalvandoCt(true);
+    try {
+      let error: { message: string } | null = null;
+      if (isAdmin) {
+        ({ error } = await supabase.from("app_config" as any).upsert({ chave: "contratado", valor: contratado, updated_at: new Date().toISOString() }));
+      } else {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("entre de novo no sistema");
+        ({ error } = await supabase.from("marca_conta" as any).upsert({ owner_id: user.id, contratado, atualizado_em: new Date().toISOString() }));
+      }
+      if (error) throw new Error(error.message);
+      toast.success("Dados do contratado salvos. Eles saem no Contrato de Assessoria e na Procuração.");
+    } catch (e) {
+      toast.error("Não deu para salvar: " + (e instanceof Error ? e.message : String(e)));
+    } finally { setSalvandoCt(false); }
+  };
 
   useEffect(() => {
     (async () => {
@@ -37,7 +75,7 @@ export function MinhaMarca() {
       if (user) {
         const { data } = await supabase.from("marca_conta" as any).select("nome,logo_url,whatsapp").eq("owner_id", user.id).maybeSingle();
         const d = data as any;
-        if (d) { setTemMarca(true); setNome(d.nome || ""); setWhatsapp(maskTel(d.whatsapp || "")); setLogoUrl(d.logo_url || ""); }
+        if (d && (d.nome || d.logo_url)) { setTemMarca(true); setNome(d.nome || ""); setWhatsapp(maskTel(d.whatsapp || "")); setLogoUrl(d.logo_url || ""); }
       }
       setCarregando(false);
     })();
@@ -85,7 +123,9 @@ export function MinhaMarca() {
     if (!window.confirm(`Voltar para a marca padrão (${MARCA_PADRAO.nome})? O seu nome, WhatsApp e logo saem de tudo.`)) return;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { error } = await supabase.from("marca_conta" as any).delete().eq("owner_id", user.id);
+    // só a marca sai: os dados do contratado (mesma linha) continuam
+    const { error } = await supabase.from("marca_conta" as any)
+      .update({ nome: null, logo_url: null, whatsapp: null, atualizado_em: new Date().toISOString() }).eq("owner_id", user.id);
     if (error) { toast.error("Não deu: " + error.message); return; }
     setTemMarca(false); setNome(""); setWhatsapp(""); setLogoUrl(""); setArquivo(null); setPrevia("");
     await carregarMarca(true);
@@ -151,6 +191,33 @@ export function MinhaMarca() {
                 </Button>
               )}
             </div>
+
+            {/* Contratado / outorgado (2026-12-04): a procuração de outra conta saía com o nome do dono do sistema */}
+            <Separator />
+            <div>
+              <h3 className="font-semibold text-sm">Contratado do contrato e outorgado da procuração</h3>
+              <p className="text-xs text-muted-foreground">
+                Quem assina pela empresa: sai no Contrato de Assessoria (contratado) e na Procuração (outorgado). São os
+                mesmos dados que você edita dentro do contrato.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {([
+                ["nome", "Nome completo *", true], ["cpf", "CPF", false], ["rg", "RG (com órgão)", false],
+                ["nacionalidade", "Nacionalidade", false], ["estadoCivil", "Estado civil", false],
+                ["endereco", "Endereço (rua, número, bairro)", false], ["cep", "CEP", false],
+                ["cidadeUf", "Cidade/UF", false], ["telefone", "Telefone", false], ["email", "E-mail", false],
+              ] as [string, string, boolean][]).map(([k, rot, maiusc]) => (
+                <div key={k} className={`space-y-1 ${k === "endereco" ? "sm:col-span-2" : ""}`}>
+                  <Label className="text-xs">{rot}</Label>
+                  <Input value={contratado[k] || ""} className={maiusc ? "uppercase" : ""}
+                    onChange={e => setContratado(c => ({ ...c, [k]: maiusc ? e.target.value.toUpperCase() : e.target.value }))} />
+                </div>
+              ))}
+            </div>
+            <Button onClick={salvarContratado} disabled={salvandoCt} variant="outline" className="gap-1.5">
+              {salvandoCt && <Loader2 className="h-4 w-4 animate-spin" />} Salvar dados do contratado
+            </Button>
           </>
         )}
       </CardContent>

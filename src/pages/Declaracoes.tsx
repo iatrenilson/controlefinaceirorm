@@ -527,11 +527,47 @@ async function salvarPDF(doc: any, filename: string): Promise<boolean> {
   return true;
 }
 
+// Duas cores principais da logo (2026-12-04, marca de outra conta): a mais escura vai nas linhas grossas e na faixa do
+// rodapé, a outra nas linhas finas de destaque. Fundo transparente, branco, cinza e quase preto não contam (são fundo,
+// texto ou contorno). Logo de uma cor só: a segunda é a mesma, mais clara. Sem cor nenhuma (preto e branco): null
+type RGB = [number, number, number];
+function coresDaLogo(img: HTMLImageElement): { escura: RGB; destaque: RGB } | null {
+  try {
+    const c = document.createElement("canvas"), lado = 80;
+    const esc = Math.min(1, lado / Math.max(img.naturalWidth || lado, img.naturalHeight || lado));
+    c.width = Math.max(1, Math.round((img.naturalWidth || lado) * esc)); c.height = Math.max(1, Math.round((img.naturalHeight || lado) * esc));
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const p = ctx.getImageData(0, 0, c.width, c.height).data;
+    const grupos = new Map<string, { n: number; r: number; g: number; b: number }>();
+    for (let i = 0; i < p.length; i += 4) {
+      const [r, g, b, a] = [p[i], p[i + 1], p[i + 2], p[i + 3]];
+      if (a < 200) continue;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      if (max - min < 40 || max < 35) continue; // cinza, branco ou quase preto
+      const k = `${r >> 5},${g >> 5},${b >> 5}`;
+      const v = grupos.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+      v.n++; v.r += r; v.g += g; v.b += b; grupos.set(k, v);
+    }
+    const lista = [...grupos.values()].filter(v => v.n >= 3).sort((a, b) => b.n - a.n)
+      .map(v => [Math.round(v.r / v.n), Math.round(v.g / v.n), Math.round(v.b / v.n)] as RGB);
+    if (!lista.length) return null;
+    const dist = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const lum = (a: RGB) => 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2];
+    const primeira = lista[0];
+    const segunda = lista.find(c2 => dist(c2, primeira) > 90)
+      ?? (primeira.map(v => Math.round(v + (255 - v) * 0.45)) as RGB);
+    const [escura, destaque] = lum(primeira) <= lum(segunda) ? [primeira, segunda] : [segunda, primeira];
+    return { escura, destaque };
+  } catch { return null; }
+}
+
 // ─── Layout padrão Passarinho (logo + linhas douradas + marca d'água + rodapé) ──
 async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
   const W = 210, H = 297, ML = 15, MR = 15, CW = W - ML - MR;
-  const cGold: [number,number,number]      = [198, 155, 55];
-  const cDarkGreen: [number,number,number] = [27,  82,  22];
+  // cores da Passarinho; com marca própria vêm da logo da conta (abaixo)
+  let cGold: [number,number,number]      = [198, 155, 55];
+  let cDarkGreen: [number,number,number] = [27,  82,  22];
 
   // Modo folha limpa: sem nenhum elemento gráfico, só margens
   if (semLogo) {
@@ -555,6 +591,11 @@ async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
     await new Promise<void>(r => { img.onload = () => r(); img.onerror = () => r(); });
     const nw = img.naturalWidth || 1535, nh = img.naturalHeight || 1024;
     ratio = nh / nw;
+    // marca de outra conta: as linhas e a faixa do rodapé com as cores da logo dela (2026-12-04, o usuário pediu)
+    if (marca.propria) {
+      const cores = coresDaLogo(img);
+      if (cores) { cDarkGreen = cores.escura; cGold = cores.destaque; }
+    }
 
     // Cabeçalho: 900px JPEG 92% com fundo branco
     const cvH = document.createElement("canvas");
@@ -613,7 +654,9 @@ async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
   doc.rect(0, barY, W, barH + 2, "F");
   doc.setDrawColor(...cGold); doc.setLineWidth(1.5);
   doc.line(0, barY, W, barY);
-  doc.setTextColor(255, 255, 255);
+  // texto do rodapé branco no fundo escuro, preto se a cor da logo for clara
+  const [fr, fg, fb] = cDarkGreen;
+  if (0.299 * fr + 0.587 * fg + 0.114 * fb > 160) doc.setTextColor(0, 0, 0); else doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
   // nome da conta (Minha marca); a linha de baixo é a descrição da Passarinho e só sai na marca padrão
   doc.text(marca.nome.toUpperCase(), W / 2, barY + (marca.propria ? 9.5 : 7), { align: "center" });
@@ -2782,18 +2825,37 @@ export default function Declaracoes() {
   const setFormC = <K extends keyof FormContrato>(k: K, v: FormContrato[K]) => setFormContrato(p => ({ ...p, [k]: v }));
   const setContratadoCampo = (k: keyof DadosContratado, v: string) => setContratado(p => ({ ...p, [k]: v }));
 
+  // Contratado (contrato) / outorgado (procuração) da CONTA logada (2026-12-04: a procuração de outra conta saía com o
+  // nome do dono do sistema): o admin usa os do app_config, como sempre; cada outra conta, os dela (marca_conta)
+  const lerContratado = async (): Promise<Partial<DadosContratado> | undefined> => {
+    if (isAdmin) {
+      const { data } = await supabase.from("app_config" as any).select("valor").eq("chave", "contratado").maybeSingle();
+      return (data as any)?.valor;
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return undefined;
+    const { data } = await supabase.from("marca_conta" as any).select("contratado").eq("owner_id", user.id).maybeSingle();
+    return (data as any)?.contratado ?? undefined;
+  };
+
   const abrirContrato = async () => {
     setFormContrato(novoFormContrato()); setDialogContratoOpen(true);
-    const { data } = await supabase.from("app_config" as any).select("valor").eq("chave", "contratado").maybeSingle();
-    const salvo = (data as any)?.valor as Partial<DadosContratado> | undefined;
+    const salvo = await lerContratado();
     if (salvo?.nome) { setContratado({ ...CONTRATADO_VAZIO, ...salvo }); setEditandoContratado(false); }
-    else setEditandoContratado(true);
+    else { setContratado(CONTRATADO_VAZIO); setEditandoContratado(true); }
   };
 
   const salvarContratado = async () => {
     if (!contratado.nome.trim()) { alert("Preencha ao menos o nome do contratado."); return; }
-    const { error } = await supabase.from("app_config" as any)
-      .upsert({ chave: "contratado", valor: contratado, updated_at: new Date().toISOString() });
+    let error: { message: string } | null = null;
+    if (isAdmin) {
+      ({ error } = await supabase.from("app_config" as any)
+        .upsert({ chave: "contratado", valor: contratado, updated_at: new Date().toISOString() }));
+    } else {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { sonnerToast.error("Entre de novo no sistema."); return; }
+      ({ error } = await supabase.from("marca_conta" as any).upsert({ owner_id: user.id, contratado, atualizado_em: new Date().toISOString() }));
+    }
     if (error) { sonnerToast.error("Não foi possível salvar: " + error.message); return; }
     sonnerToast.success("Dados do contratado salvos.");
     setEditandoContratado(false);
@@ -2821,9 +2883,8 @@ export default function Declaracoes() {
   const setFormP = <K extends keyof FormProcuracao>(k: K, v: FormProcuracao[K]) => setFormProc(p => ({ ...p, [k]: v }));
   const abrirProcuracao = async () => {
     setFormProc(novoFormProcuracao()); setDialogProcOpen(true);
-    const { data } = await supabase.from("app_config" as any).select("valor").eq("chave", "contratado").maybeSingle();
-    const salvo = (data as any)?.valor as Partial<DadosContratado> | undefined;
-    if (salvo?.nome) setContratado({ ...CONTRATADO_VAZIO, ...salvo });
+    const salvo = await lerContratado();
+    setContratado(salvo?.nome ? { ...CONTRATADO_VAZIO, ...salvo } : CONTRATADO_VAZIO);
   };
   const preencherOutorgante = (c: Cliente) => {
     setFormProc(p => ({
