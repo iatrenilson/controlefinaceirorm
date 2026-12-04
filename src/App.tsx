@@ -82,7 +82,8 @@ const AdminRoute = ({ children }: { children?: React.ReactNode }) => {
 const DelayRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAdmin, isModerator, loading } = useAppContext();
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Carregando...</p></div>;
-  if (!isAdmin && !isModerator) return <Navigate to="/" replace />;
+  // usuário comum (sem papel) só usa Carteira CAC e Sinarm CAC (2026-12-04): o resto leva para Clientes Armas
+  if (!isAdmin && !isModerator) return <Navigate to="/declaracoes" replace />;
   return <>{children}</>;
 };
 
@@ -145,23 +146,23 @@ const ProtectedLayout = () => {
           <ConsultaGeralAoVivo />
           <Suspense fallback={<Carregando />}>
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/financeiro" element={<Index />} />
-            <Route path="/emprestimos" element={<Emprestimos />} />
-            <Route path="/relatorios" element={<Relatorios />} />
+            <Route path="/" element={<DelayRoute><Dashboard /></DelayRoute>} />
+            <Route path="/financeiro" element={<DelayRoute><Index /></DelayRoute>} />
+            <Route path="/emprestimos" element={<DelayRoute><Emprestimos /></DelayRoute>} />
+            <Route path="/relatorios" element={<DelayRoute><Relatorios /></DelayRoute>} />
             <Route path="/configuracoes" element={<Configuracoes />} />
             <Route path="/perfil" element={<Perfil />} />
             <Route path="/admin" element={<AdminRoute />} />
             <Route path="/delay-esportivo" element={<DelayRoute><DelayEsportivo /></DelayRoute>} />
             <Route path="/delay-dashboard" element={<DelayRoute><DelayDashboard /></DelayRoute>} />
-            <Route path="/declaracoes" element={<DelayRoute><Declaracoes /></DelayRoute>} />
+            <Route path="/declaracoes" element={<Declaracoes />} />
             <Route path="/laudos" element={<DelayRoute><Laudos /></DelayRoute>} />
             <Route path="/cadastros" element={<DelayRoute><CadastrosAdmin /></DelayRoute>} />
-            <Route path="/docs-cr" element={<DelayRoute><DocsCR /></DelayRoute>} />
-            <Route path="/anotacoes" element={<DelayRoute><Anotacoes /></DelayRoute>} />
+            <Route path="/docs-cr" element={<DocsCR />} />
+            <Route path="/anotacoes" element={<Anotacoes />} />
             <Route path="/cpa" element={<DelayRoute><Cpa /></DelayRoute>} />
-            <Route path="/imagem-para-pdf" element={<DelayRoute><ImageToPdf /></DelayRoute>} />
-            <Route path="/carteira-digital" element={<DelayRoute><CarteiraDIgital /></DelayRoute>} />
+            <Route path="/imagem-para-pdf" element={<ImageToPdf />} />
+            <Route path="/carteira-digital" element={<CarteiraDIgital />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           </Suspense>

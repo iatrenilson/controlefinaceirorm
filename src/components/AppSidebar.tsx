@@ -144,6 +144,9 @@ export function AppSidebar() {
           </div>
         </div>
 
+        {/* Usuário comum (cadastrado no site, sem papel de admin/moderador; o usuário pediu, 2026-12-04): só Carteira CAC
+            e Sinarm CAC. Menu, Financeiro, Administração e Cadastro ficam para admin e moderadores */}
+        {!roleLoading && showDelaySection && (<>
         {/* Main Nav */}
         <SidebarGroup>
           <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Menu</SidebarGroupLabel>
@@ -181,6 +184,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        </>)}
 
         {/* Admin / Moderator Nav */}
         {roleLoading ? (
@@ -193,8 +197,9 @@ export function AppSidebar() {
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        ) : showDelaySection ? (
+        ) : (
           <>
+            {showDelaySection && (<>
             <SidebarGroup>
               <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Administração</SidebarGroupLabel>
               <SidebarGroupContent>
@@ -254,8 +259,9 @@ export function AppSidebar() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+            </>)}
 
-            {/* Carteira CAC */}
+            {/* Carteira CAC (todos) */}
             <SidebarGroup>
               <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Carteira CAC</SidebarGroupLabel>
               <SidebarGroupContent>
@@ -308,7 +314,7 @@ export function AppSidebar() {
               </SidebarGroupContent>
             </SidebarGroup>
           </>
-        ) : null}
+        )}
       </SidebarContent>
 
       {/* Plan card above footer */}
