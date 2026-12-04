@@ -8,7 +8,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useSubscription } from "@/hooks/useSubscription";
 import { PixPaymentDialog } from "@/components/PixPaymentDialog";
 import { Skeleton } from "@/components/ui/skeleton";
-const rwLogo = "/logo-passarinho.png";
+import { useMarca } from "@/lib/marca";
 import {
   Sidebar,
   SidebarContent,
@@ -106,13 +106,17 @@ export function AppSidebar() {
   const navigate = useNavigate();
 
   const showDelaySection = isAdmin || isModerator;
+  // logo e nome da conta (Configurações → Minha marca, 2026-12-04)
+  const marca = useMarca();
 
   return (
     <Sidebar collapsible="icon">
       <SidebarContent className="pt-0">
         {/* Logo */}
         <div className="px-1 py-2 flex items-center justify-center">
-          <img src={rwLogo} alt="RW Investimentos" className="h-20 sm:h-32 lg:h-48 w-full object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)] group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10" />
+          {marca.logo
+            ? <img src={marca.logo} alt={marca.nome} className="h-20 sm:h-32 lg:h-48 w-full object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)] group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10" />
+            : <span className="text-center text-sm font-bold text-primary px-2 py-4 group-data-[collapsible=icon]:hidden">{marca.nome}</span>}
         </div>
 
         {/* Profile & Settings */}

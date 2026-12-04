@@ -9,6 +9,8 @@ import { guardarCopia, lerCopia, urlsDaCopia, paginasDoPdf, registrarServiceWork
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
+import { MARCA_PADRAO, marcaDoCliente, type Marca } from "@/lib/marca";
 const BUCKET = "carteira-docs";
 
 const TIPOS = [
@@ -171,6 +173,12 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
 export default function CarteiraCliente() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CarteiraData | null>(null);
+  // marca do escritório (a última vista fica guardada para abrir sem internet)
+  const [marca, setMarca] = useState<Marca>(() => { try { return JSON.parse(localStorage.getItem("marca_carteira") || "") || MARCA_PADRAO; } catch { return MARCA_PADRAO; } });
+  useEffect(() => {
+    if (!id) return;
+    marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { setMarca(m); try { localStorage.setItem("marca_carteira", JSON.stringify(m)); } catch { /* sem espaço */ } });
+  }, [id]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
   const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc } | null>(null);
@@ -259,7 +267,7 @@ export default function CarteiraCliente() {
       const manifest = {
         name: "Carteira CAC",
         short_name: "Carteira CAC",
-        description: "Passarinho Assessoria Bélica",
+        description: marca.nome,
         start_url: `${window.location.origin}/carteira/${id}`,
         display: "standalone",
         background_color: "#0f172a",
@@ -289,7 +297,7 @@ export default function CarteiraCliente() {
       if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
       document.title = "RW Investimentos Financeiros";
     };
-  }, [id]);
+  }, [id, marca.nome]);
 
   // Puxar a tela para baixo (no topo) recarrega a carteira: recarga muda e a busca roda de novo
   const [recarga, setRecarga] = useState(0);
@@ -412,7 +420,7 @@ export default function CarteiraCliente() {
         <p style={{ fontSize:14, fontFamily:FONT }}>{navigator.onLine
           ? "Este link pode estar incorreto ou expirado."
           : "Esta carteira ainda não foi aberta com internet neste celular, então não há cópia salva. Conecte-se e abra uma vez."}</p>
-        <a href="https://wa.me/5592993161828" style={{ display:"inline-block", marginTop:20, padding:"10px 20px", background:"#25d366", color:"#fff", borderRadius:8, textDecoration:"none", fontSize:14, fontWeight:600, fontFamily:FONT }}>
+        <a href={`https://wa.me/${marca.whatsapp}`} style={{ display:"inline-block", marginTop:20, padding:"10px 20px", background:"#25d366", color:"#fff", borderRadius:8, textDecoration:"none", fontSize:14, fontWeight:600, fontFamily:FONT }}>
           📱 Falar com a Assessoria
         </a>
       </div>
@@ -537,13 +545,13 @@ export default function CarteiraCliente() {
           textAlign:"center",
           marginBottom:20,
         }}>
-          <img
-            src="https://rwinvestimentos.com.br/logo-passarinho.png"
-            alt="Passarinho Assessoria Bélica"
+          {marca.logo && <img
+            src={marca.logo.startsWith("/") ? "https://rwinvestimentos.com.br" + marca.logo : marca.logo}
+            alt={marca.nome}
             style={{ height:140, objectFit:"contain", display:"block", margin:"0 auto 10px", filter:"drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }}
             onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
-          />
-          <p style={{ color:GOLD, fontSize:10, margin:0, letterSpacing:"0.20em", fontWeight:700, fontFamily:FONT }}>PASSARINHO ASSESSORIA BÉLICA</p>
+          />}
+          <p style={{ color:GOLD, fontSize:10, margin:0, letterSpacing:"0.20em", fontWeight:700, fontFamily:FONT }}>{marca.nome.toUpperCase()}</p>
         </div>
 
         <div style={{ maxWidth:440, margin:"0 auto", padding:"0 14px" }}>
@@ -625,8 +633,8 @@ export default function CarteiraCliente() {
                         </div>
                       );
                     })}
-                    <a href="https://wa.me/5592993161828" style={{ display:"block", marginTop:4, color:"#5fda8a", fontSize:12, fontWeight:600, textDecoration:"none", fontFamily:FONT }}>
-                      📱 Para renovar, fale com a Passarinho no WhatsApp
+                    <a href={`https://wa.me/${marca.whatsapp}`} style={{ display:"block", marginTop:4, color:"#5fda8a", fontSize:12, fontWeight:600, textDecoration:"none", fontFamily:FONT }}>
+                      📱 Para renovar, fale com {marca.nome} no WhatsApp
                     </a>
                   </>
                 )}
@@ -828,7 +836,7 @@ export default function CarteiraCliente() {
           </div>
 
           {/* Contato WhatsApp */}
-          <a href="https://wa.me/5592993161828" style={{
+          <a href={`https://wa.me/${marca.whatsapp}`} style={{
             display:"flex", alignItems:"center", gap:12, padding:"14px 18px",
             background:"rgba(37,211,102,0.08)", borderRadius:16, textDecoration:"none",
             color:"#fff", border:"1px solid rgba(37,211,102,0.25)",
@@ -836,7 +844,7 @@ export default function CarteiraCliente() {
             <span style={{ fontSize:24 }}>📱</span>
             <div>
               <p style={{ margin:0, fontWeight:700, fontSize:14, color:"#5fda8a" }}>Dúvidas? WhatsApp</p>
-              <p style={{ margin:0, fontSize:11, color:"#3a7a52" }}>Passarinho Assessoria Bélica</p>
+              <p style={{ margin:0, fontSize:11, color:"#3a7a52" }}>{marca.nome}</p>
             </div>
           </a>
 

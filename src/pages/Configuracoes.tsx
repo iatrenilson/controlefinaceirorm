@@ -14,9 +14,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
+import { MinhaMarca } from "@/components/MinhaMarca";
 
 const tabs = [
   { id: "geral", label: "GERAL" },
+  { id: "marca", label: "MINHA MARCA" },
   { id: "notificacoes", label: "NOTIFICAÇÕES" },
   { id: "seguranca", label: "SEGURANÇA" },
   { id: "privacidade", label: "PRIVACIDADE" },
@@ -330,6 +332,9 @@ const Configuracoes = () => {
           </CardContent>
         </Card>
       )}
+
+      {/* MINHA MARCA (2026-12-04): nome, WhatsApp e logo da conta */}
+      {activeTab === "marca" && <MinhaMarca />}
 
       {/* NOTIFICAÇÕES */}
       {activeTab === "notificacoes" && (

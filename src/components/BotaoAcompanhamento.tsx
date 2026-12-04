@@ -6,6 +6,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { linkCarteira } from "@/components/BotaoCarteira";
+import { MARCA_PADRAO, useMarca } from "@/lib/marca";
 
 // Link público do acompanhamento do processo (status do Sinarm CAC / Portal PF que o Passarinho grava ao entrar na
 // conta gov do cliente)
@@ -41,7 +42,7 @@ function explicarStatus(status: string) {
 // cliente entende. Deferido antigo não entra (só o dos últimos 2 dias, que é novidade); rascunho também não. Serviço
 // que já tem um deferido não mostra o indeferido antigo dele. O mesmo serviço com o mesmo status vira uma linha só.
 // link: o da Carteira Digital do cliente (todo cliente tem uma desde 2026-11-22); app: nome do ícone instalado
-async function montarMensagem(clienteId: string, nome: string, link: string, app = "Carteira CAC") {
+async function montarMensagem(clienteId: string, nome: string, link: string, app = "Carteira CAC", nomeMarca = MARCA_PADRAO.nome) {
   const { data } = await supabase.from("processos_pf" as any) // eslint-disable-line @typescript-eslint/no-explicit-any
     .select("servico, status, descricao, status_mudou_em").eq("cliente_id", clienteId);
   const DOIS_DIAS = 2 * 86400000;
@@ -63,7 +64,7 @@ async function montarMensagem(clienteId: string, nome: string, link: string, app
     "• *iPhone:* Safari → ⋯ → *Compartilhar* → *Ver mais* → *Adicionar à Tela de Início*",
     `Depois abra o ícone *${app}* e toque no 🔔.`,
     "",
-    "*Passarinho Assessoria Bélica*",
+    `*${nomeMarca}*`,
   ].join("\n");
   if (!lista.length) return `${ola}\nNo momento você não tem processo em andamento na Polícia Federal.\n\n${fimMsg}`;
   const grupos = new Map<string, { servico: string; status: string; n: number }>();
@@ -95,6 +96,7 @@ export function BotaoAcompanhamento({ clienteId, codigo, carteira, nome, telefon
   const ref = codigo || clienteId;
   const linkCliente = carteira ? linkCarteira(carteira) : linkAcompanhamento(ref);
   const app = carteira ? "Carteira CAC" : "Meu processo";
+  const marca = useMarca();
   // ver a página do processo em si (com ?carteira=1 ela não redireciona para a carteira)
   const linkProcesso = linkAcompanhamento(ref) + (carteira ? "?carteira=1" : "");
   const tam = pequeno ? "h-6 w-6" : "h-7 w-7";
@@ -106,7 +108,7 @@ export function BotaoAcompanhamento({ clienteId, codigo, carteira, nome, telefon
     // abre a aba já no clique (depois de esperar o banco o navegador bloquearia a janela nova)
     const aba = window.open("", "_blank");
     try {
-      const url = linkWhatsApp(telefone, await montarMensagem(clienteId, nome, linkCliente, app));
+      const url = linkWhatsApp(telefone, await montarMensagem(clienteId, nome, linkCliente, app, marca.nome));
       if (aba) aba.location.href = url; else window.location.href = url;
     } catch {
       aba?.close();
@@ -125,7 +127,7 @@ export function BotaoAcompanhamento({ clienteId, codigo, carteira, nome, telefon
         <DropdownMenuItem onClick={enviarWhatsApp} className="gap-2 text-xs">
           <MessageCircle className="h-3.5 w-3.5" />Enviar status pelo WhatsApp
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={async () => copiar(await montarMensagem(clienteId, nome, linkCliente, app), "Mensagem copiada!")} className="gap-2 text-xs">
+        <DropdownMenuItem onClick={async () => copiar(await montarMensagem(clienteId, nome, linkCliente, app, marca.nome), "Mensagem copiada!")} className="gap-2 text-xs">
           <FileText className="h-3.5 w-3.5" />Copiar mensagem com o status
         </DropdownMenuItem>
         <DropdownMenuSeparator />

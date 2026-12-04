@@ -8,6 +8,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useEscComPdf } from "@/hooks/useEscComPdf";
 import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
 import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, type EstadoConferencia } from "@/components/ConferirDocumento";
+import { carregarMarca, logoDataUrl, useMarca } from "@/lib/marca";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
@@ -247,21 +248,9 @@ function formatDate(value: string) {
   return `${d}/${m}/${y}`;
 }
 
-let _logoPassarinhoCache: string | null = null;
+// logo da conta logada (Configurações → Minha marca); sem marca própria, a do dono do sistema (2026-12-04)
 async function loadLogoPassarinho(): Promise<string | null> {
-  if (_logoPassarinhoCache) return _logoPassarinhoCache;
-  try {
-    const base = (import.meta as any).env?.BASE_URL ?? "/";
-    const resp = await fetch(base + "logo-passarinho.png");
-    if (!resp.ok) return null;
-    const blob = await resp.blob();
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => { _logoPassarinhoCache = reader.result as string; resolve(_logoPassarinhoCache); };
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
-  } catch { return null; }
+  return logoDataUrl((await carregarMarca()).logo);
 }
 
 let _watermarkCache: string | null = null;
@@ -553,16 +542,19 @@ async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
   }
 
   const logo = await loadLogoPassarinho();
+  const marca = await carregarMarca();
 
   // Pré-processa a logo em tamanhos otimizados (evita embedar PNG 1535×1024 bruto)
   let logoHeaderData: string | null = null;   // PNG 270×180 — preserva transparência
   let logoWatermarkData: string | null = null; // JPEG 500×333 a 15% qualidade — ~5KB
+  // proporção da logo (a de cada conta é diferente; a padrão é 1535×1024)
+  let ratio = 1024 / 1535;
   if (logo) {
     const img = new Image();
     img.src = logo;
     await new Promise<void>(r => { img.onload = () => r(); img.onerror = () => r(); });
     const nw = img.naturalWidth || 1535, nh = img.naturalHeight || 1024;
-    const ratio = nh / nw;
+    ratio = nh / nw;
 
     // Cabeçalho: 900px JPEG 92% com fundo branco
     const cvH = document.createElement("canvas");
@@ -588,12 +580,13 @@ async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
 
   // Marca d'água (200mm de largura na página, centrada) — omitida em modo semLogo
   if (logoWatermarkData) {
-    const wmW = 200, wmH = wmW * (1024 / 1535);
+    const wmW = ratio > 1 ? 200 / ratio : 200, wmH = wmW * ratio;
     doc.addImage(logoWatermarkData, "JPEG", W / 2 - wmW / 2, H / 2 - wmH / 2, wmW, wmH);
   }
 
   // Cabeçalho: logo centralizada + linhas laterais
-  const logoW = 45, logoH = logoW * (1024 / 1535);
+  // logo alta (quadrada ou em pé) fica com no máximo 30 mm de altura no cabeçalho
+  const logoW = Math.min(45, 30 / ratio), logoH = logoW * ratio;
   const logoX = W / 2 - logoW / 2, logoY = 4;
   const lineGap = 5;
   const leftEnd = logoX - lineGap, rightStart = logoX + logoW + lineGap;
@@ -622,9 +615,10 @@ async function aplicarLayoutPassarinho(doc: any, semLogo = false) {
   doc.line(0, barY, W, barY);
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
-  doc.text("PASSARINHO ASSESSORIA BÉLICA", W / 2, barY + 7, { align: "center" });
+  // nome da conta (Minha marca); a linha de baixo é a descrição da Passarinho e só sai na marca padrão
+  doc.text(marca.nome.toUpperCase(), W / 2, barY + (marca.propria ? 9.5 : 7), { align: "center" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(7.5);
-  doc.text("Assessoria Bélica Especializada | CR, CRAF, Guias de Tráfego, Compras, Transferências e Regularizações — Manaus/AM", W / 2, barY + 13, { align: "center" });
+  if (!marca.propria) doc.text("Assessoria Bélica Especializada | CR, CRAF, Guias de Tráfego, Compras, Transferências e Regularizações — Manaus/AM", W / 2, barY + 13, { align: "center" });
 
   doc.setTextColor(0, 0, 0);
   // Reset estado de linha para o conteúdo (verde escuro fino = igual DSA original)
@@ -1366,7 +1360,7 @@ async function gerarPDFContrato(f: FormContrato, ct: DadosContratado, semLogo = 
 
   // ── Partes ──
   await par([n("CONTRATANTE: "), n(f.nome.trim().toUpperCase()), t(", " + qualificacao(f, true) + ".")]);
-  await par([n("CONTRATADO: "), n(ct.nome.trim().toUpperCase()), t(", " + qualificacao(ct, false) + ", que atua sob o nome PASSARINHO ASSESSORIA BÉLICA.")]);
+  await par([n("CONTRATADO: "), n(ct.nome.trim().toUpperCase()), t(", " + qualificacao(ct, false) + ", que atua sob o nome " + (await carregarMarca()).nome.toUpperCase() + ".")]);
   await par([t("As partes acima identificadas têm entre si justo e contratado o presente contrato de prestação de serviços, que se regerá pelas cláusulas a seguir.")], ML, CW, 1);
 
   // ── Cláusula 1 – Objeto ──
@@ -1593,7 +1587,7 @@ async function gerarPDFProcuracao(f: FormProcuracao, ct: DadosContratado, semLog
   doc.text("PROCURAÇÃO", W / 2, y, { align: "center" }); y += 10;
 
   await par([n("OUTORGANTE: "), n(f.nome.trim().toUpperCase()), t(", " + qualificacao(f, true) + ".")]);
-  await par([n("OUTORGADO: "), n(ct.nome.trim().toUpperCase()), t(", " + qualificacao(ct, false) + ", representante da PASSARINHO ASSESSORIA BÉLICA.")]);
+  await par([n("OUTORGADO: "), n(ct.nome.trim().toUpperCase()), t(", " + qualificacao(ct, false) + ", representante da " + (await carregarMarca()).nome.toUpperCase() + ".")]);
 
   await par([n("PODERES: "), t("pelo presente instrumento particular, o(a) OUTORGANTE nomeia e constitui o OUTORGADO seu procurador, para representá-lo(a) "),
     n("perante a Polícia Federal"), t(", em suas unidades, por e-mail e pelos demais canais de atendimento, em todos os processos e pedidos de seu interesse relativos à atividade de colecionador, atirador desportivo e caçador (CAC), como a concessão e a renovação do Certificado de Registro (CR), a autorização de aquisição, o registro e a renovação do registro de arma de fogo (CRAF) e as guias de trânsito ou de tráfego, podendo, para isso:")], ML, CW, 1);
@@ -1876,6 +1870,7 @@ function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; d
 export default function Declaracoes() {
   const { toast } = useToast();
   const { isAdmin } = useUserRole();
+  const marcaConta = useMarca();
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -4467,7 +4462,7 @@ export default function Declaracoes() {
               <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Outorgado (procurador)</p>
               <p className="text-xs text-muted-foreground mt-1">
                 {contratado.nome
-                  ? `${contratado.nome}${contratado.cpf ? ` · CPF ${contratado.cpf}` : ""} · representante da Passarinho Assessoria Bélica`
+                  ? `${contratado.nome}${contratado.cpf ? ` · CPF ${contratado.cpf}` : ""} · representante da ${marcaConta.nome}`
                   : "Sem dados: preencha o Contratado no Contrato de Assessoria (são os mesmos)."}
               </p>
             </div>

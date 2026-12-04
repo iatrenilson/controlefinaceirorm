@@ -9,6 +9,8 @@ import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcar
 // O cliente pode ativar o aviso no celular: o GitHub (avisos-acompanhamento.yml) avisa quando um status muda.
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// marca do escritório deste cliente (logo e nome — Configurações → Minha marca, 2026-12-04)
+import { MARCA_PADRAO, marcaDoCliente, type Marca } from "@/lib/marca";
 
 // Layout do Sinarm CAC nas cores da logo da Passarinho (dourado e preto). VERDE/VERDE_CLARO ficaram com o nome antigo,
 // mas são o dourado da logo
@@ -137,6 +139,8 @@ function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
 export default function AcompanhamentoCliente() {
   const { id } = useParams();
   const [dados, setDados] = useState<Dados | null>(null);
+  const [marca, setMarca] = useState<Marca>(MARCA_PADRAO);
+  useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(setMarca); }, [id]);
   const [estado, setEstado] = useState<"carregando" | "ok" | "erro">("carregando");
   const [avisos, setAvisos] = useState<"?" | "ativo" | "inativo" | "ocupado">("?");
   const [msgAviso, setMsgAviso] = useState("");
@@ -329,7 +333,7 @@ export default function AcompanhamentoCliente() {
     <div style={{ ...tela, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 16 }}>
       <div>
         <p style={{ fontSize: 16, fontWeight: 600 }}>Link não encontrado</p>
-        <p style={{ color: APAGADO, fontSize: 13, marginTop: 6 }}>Confira o link com a Passarinho Assessoria.</p>
+        <p style={{ color: APAGADO, fontSize: 13, marginTop: 6 }}>Confira o link com {marca.nome}.</p>
       </div>
     </div>
   );
@@ -369,8 +373,12 @@ export default function AcompanhamentoCliente() {
             {msgAviso}
           </p>
         )}
-        <img src="/logo-passarinho-topo.jpg" alt="Passarinho Assessoria Bélica"
-          style={{ display: "block", margin: "0 auto", width: "min(260px, 70vw)", height: "auto" }} />
+        {/* marca padrão: a logo larga do topo; marca de outra conta: a logo dela, ou o nome se não tiver logo */}
+        {!marca.propria
+          ? <img src="/logo-passarinho-topo.jpg" alt={marca.nome} style={{ display: "block", margin: "0 auto", width: "min(260px, 70vw)", height: "auto" }} />
+          : marca.logo
+            ? <img src={marca.logo} alt={marca.nome} style={{ display: "block", margin: "0 auto", maxWidth: "min(260px, 70vw)", maxHeight: 120, objectFit: "contain" }} />
+            : <p style={{ fontSize: 18, fontWeight: 700, color: VERDE_CLARO }}>{marca.nome}</p>}
         <p style={{ fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: APAGADO, marginTop: 6 }}>Acompanhamento do processo</p>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: "4px 0 2px", lineHeight: 1.2, color: VERDE_CLARO }}>{dados.nome}</h1>
       </div>
@@ -558,7 +566,7 @@ export default function AcompanhamentoCliente() {
         })}
 
         <p style={{ color: APAGADO, fontSize: 11, lineHeight: 1.5 }}>
-          O status é atualizado a cada consulta ao sistema da Polícia Federal. Dúvidas? Fale com a Passarinho Assessoria.
+          O status é atualizado a cada consulta ao sistema da Polícia Federal. Dúvidas? Fale com {marca.nome}.
         </p>
       </div>
     </div>

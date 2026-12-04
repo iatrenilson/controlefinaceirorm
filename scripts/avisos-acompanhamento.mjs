@@ -33,6 +33,17 @@ const inscricoes = await sb("push_acompanhamento?select=endpoint,p256dh,auth,cli
 const rascunho = p => /rascunho/i.test(p.descricao || "");
 const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status || ""));
 
+// Nome do escritório de cada cliente nos avisos (2026-12-04, o sistema vai ser alugado): a marca da conta dona do
+// cliente (Configurações → Minha marca); sem marca, a Passarinho
+const PADRAO = "A Passarinho Assessoria Bélica";
+const marcaPorDono = new Map(), donoDoCliente = new Map();
+try {
+  for (const m of await sb("marca_conta?select=owner_id,nome")) if (m.nome) marcaPorDono.set(m.owner_id, m.nome);
+  for (const c of await sb("declaracao_clientes?select=id,owner_id")) donoDoCliente.set(c.id, c.owner_id);
+} catch { /* sem a tabela de marcas: tudo com a padrão */ }
+const escritorio = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? PADRAO;
+const escritorioCurto = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? "Passarinho";
+
 // dia em Manaus (o GitHub roda em UTC): "AAAA-MM-DD"
 const diaManaus = d => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date(d));
 const HOJE = diaManaus(Date.now());
@@ -109,7 +120,7 @@ function situacao(status) {
 // aparelho: a extensão regrava a lista a cada 10 minutos enquanto ela fica aberta.
 const INTERVALO_CONSULTA = 6 * 3600 * 1000;
 let avisosConsulta = 0;
-function avisoDeConsulta(dele, url, tag) {
+function avisoDeConsulta(dele, url, tag, quem = PADRAO) {
   const DOIS_DIAS = 2 * 86400000;
   const deferido = p => /^deferid/i.test(String(p.status || "").trim());
   const comDeferido = new Set(dele.filter(deferido).map(p => nomeServico(p.servico)));
@@ -131,7 +142,7 @@ function avisoDeConsulta(dele, url, tag) {
     : "Seus processos estão em dia, sem pendências.";
   return {
     titulo: "✅ Seu processo foi acompanhado hoje",
-    corpo: `A Passarinho Assessoria Bélica conferiu hoje seu processo na Polícia Federal. ${resumo} ` +
+    corpo: `${quem} conferiu hoje seu processo na Polícia Federal. ${resumo} ` +
       "Seguimos acompanhando e avisamos assim que houver novidade. Toque para ver os detalhes.",
     url, tag,
   };
@@ -160,17 +171,17 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   if (esperaram.has(cliente)) {
     const dele = processos.filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
     const resumo = mudaram.length ? `Novidade: ${listar(mudaram)}.`
-      : dele.length ? avisoDeConsulta(dele, url, tag).corpo.replace(/^A Passarinho Assessoria Bélica conferiu hoje seu processo na Polícia Federal\. /, "").replace(/ Seguimos acompanhando.*$/, "")
+      : dele.length ? avisoDeConsulta(dele, url, tag).corpo.replace(/^.*? conferiu hoje seu processo na Polícia Federal\. /, "").replace(/ Seguimos acompanhando.*$/, "")
       : "Ainda não há solicitação enviada à Polícia Federal.";
     const aviso = { titulo: "📌 A consulta que você pediu foi feita",
-      corpo: `A Passarinho Assessoria Bélica consultou seu processo na Polícia Federal. ${resumo} Toque para ver os detalhes.`, url, tag };
+      corpo: `${escritorio(cliente)} consultou seu processo na Polícia Federal. ${resumo} Toque para ver os detalhes.`, url, tag };
     for (const a of aparelhos) if (await enviar(a, aviso)) { avisosPedido++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
     continue;
   }
 
   // 1) Status mudou: avisa a mudança (vale também como o aviso desta consulta)
   if (mudaram.length) {
-    const aviso = { titulo: "Passarinho — atualização do seu processo", corpo: listar(mudaram) + ". Toque para ver.", url, tag };
+    const aviso = { titulo: `${escritorioCurto(cliente)} — atualização do seu processo`, corpo: listar(mudaram) + ". Toque para ver.", url, tag };
     for (const a of aparelhos) if (await enviar(a, aviso)) { avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
     continue;
   }
@@ -179,7 +190,7 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   const ultimaConsulta = Math.max(0, ...dele.map(p => p.consultado_em ? new Date(p.consultado_em).getTime() : 0));
   // só consulta recente (o texto diz "hoje"; e quem ativou depois não recebe aviso de consulta antiga)
   if (ultimaConsulta && Date.now() - ultimaConsulta < 12 * 3600 * 1000) {
-    const aviso = avisoDeConsulta(dele, url, tag);
+    const aviso = avisoDeConsulta(dele, url, tag, escritorio(cliente));
     for (const a of aparelhos) {
       const ultimoAviso = a.avisado_consulta_ts ? new Date(a.avisado_consulta_ts).getTime() : 0;
       if (ultimaConsulta <= ultimoAviso || Date.now() - ultimoAviso < INTERVALO_CONSULTA) continue;

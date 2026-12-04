@@ -5,14 +5,16 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { MARCA_PADRAO, useMarca } from "@/lib/marca";
 
 // Link público da carteira digital do cliente (o mesmo do botão "Link" na página Carteira Digital)
 export const linkCarteira = (carteiraId: string) =>
   `${window.location.origin}${import.meta.env.BASE_URL}carteira/${carteiraId}`;
 
 // Texto copiado junto com o link: lembra o cliente de instalar a carteira e ativar os avisos (sem isso não chega notificação)
-export const mensagemCarteira = (link: string) => [
-  "Olá! Esta é a sua Carteira Digital da Passarinho Assessoria Bélica:",
+// nomeMarca: o nome da conta (Configurações → Minha marca, 2026-12-04)
+export const mensagemCarteira = (link: string, nomeMarca = MARCA_PADRAO.nome) => [
+  `Olá! Esta é a sua Carteira Digital da ${nomeMarca}:`,
   link,
   "",
   "🔔 Com os avisos ativados, você recebe uma notificação no celular sempre que algum documento seu estiver *perto de vencer* ou *vencido* (CR, CRAF e principalmente a *GT, que vale só 6 meses*), para renovar a tempo e não correr o risco de ficar irregular.",
@@ -44,12 +46,13 @@ export const mensagemCarteira = (link: string) => [
 // codigo: o primeiro nome do link (/carteira/carlos); sem ele, o link usa o id
 export function BotaoCarteira({ carteiraId, codigo, clienteId, pequeno }: { carteiraId?: string; codigo?: string; clienteId: string; pequeno?: boolean }) {
   const navigate = useNavigate();
+  const marca = useMarca();
   const tam = pequeno ? "h-6 w-6" : "h-7 w-7";
   const icone = pequeno ? "h-3 w-3" : "h-3.5 w-3.5";
 
   const copiar = () => {
     if (!carteiraId) return;
-    navigator.clipboard.writeText(mensagemCarteira(linkCarteira(codigo || carteiraId)))
+    navigator.clipboard.writeText(mensagemCarteira(linkCarteira(codigo || carteiraId), marca.nome))
       .then(() => toast.success("Link da carteira copiado, com o aviso para instalar e ativar as notificações!"))
       .catch(() => toast.error("Não consegui copiar o link."));
   };
