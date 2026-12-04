@@ -40,8 +40,8 @@ serve(async (req) => {
 
     // Create PIX payment directly (Checkout Transparente) — no MP login required
     const payment = {
-      transaction_amount: 29.90,
-      description: "RW Investimentos — Plano Mensal",
+      transaction_amount: 199.90, // plano mensal (o usuário pediu, 2026-12-04; antes 29,90)
+      description: "Assessoria Bélica Tecnológica — Plano Mensal",
       payment_method_id: "pix",
       payer: {
         email: user.email,

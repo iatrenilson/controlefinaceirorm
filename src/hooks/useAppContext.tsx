@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
 
-const TRIAL_HOURS = 24;
+const TRIAL_HOURS = 72; // teste de 3 dias (o usuário pediu, 2026-12-04; antes 24 h)
 
 interface AppContextValue {
   user: User | null;

@@ -80,12 +80,20 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
     setTimeout(() => setCopiedPix(false), 2500);
   };
 
+  // o que o plano inclui (o usuário pediu, 2026-12-04: o sistema é alugado para assessorias bélicas)
   const features = [
-    "Gestão completa de empréstimos",
-    "Controle Pessoal Mensal",
-    "Relatórios e históricos",
-    "Suporte prioritário",
+    "Assessoria Bélica Tecnológica",
+    "Emissão automática de certidões negativas",
+    "Declarações e procurações em PDF",
+    "Carteira Digital CAC para seus clientes",
+    "Acompanhamento dos processos na Polícia Federal",
+    "Sua marca: nome e logotipo próprios",
+    "E muito mais",
   ];
+  // tempo que falta do teste: "2 dias e 5h" ou "5h 30min"
+  const restante = (h: number) => h >= 24
+    ? `${Math.floor(h / 24)} ${Math.floor(h / 24) === 1 ? "dia" : "dias"} e ${Math.floor(h % 24)}h`
+    : `${Math.floor(h)}h ${Math.floor((h % 1) * 60)}min`;
 
   // Payment confirmed screen
   if (paid) {
@@ -125,7 +133,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
             <Badge variant="destructive" className="text-sm px-3 py-1">Período de teste encerrado</Badge>
             <h1 className="text-2xl font-bold">Sua avaliação gratuita expirou</h1>
             <p className="text-muted-foreground text-sm">
-              Seu período gratuito de 24 horas chegou ao fim. Adquira um plano para continuar usando o RW Investimentos.
+              Seu período gratuito de 3 dias chegou ao fim. Assine o plano para continuar usando o sistema.
             </p>
           </div>
         ) : (
@@ -136,7 +144,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
             </Badge>
             <h1 className="text-2xl font-bold">Você está no período de teste</h1>
             <p className="text-muted-foreground text-sm">
-              Restam <span className="font-bold text-foreground">{Math.floor(hoursLeft)}h {Math.floor((hoursLeft % 1) * 60)}min</span> de avaliação gratuita.
+              Restam <span className="font-bold text-foreground">{restante(hoursLeft)}</span> de avaliação gratuita.
             </p>
           </div>
         )}
@@ -155,7 +163,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
         {/* Price */}
         <div className="rounded-xl border bg-card p-3">
           <p className="text-xs text-muted-foreground uppercase tracking-wider">Plano Mensal</p>
-          <p className="text-3xl font-bold text-primary mt-1">R$ 29,90<span className="text-base font-normal text-muted-foreground">/mês</span></p>
+          <p className="text-3xl font-bold text-primary mt-1">R$ 199,90<span className="text-base font-normal text-muted-foreground">/mês</span></p>
           <p className="text-xs text-muted-foreground mt-1">Acesso renovado automaticamente após o pagamento</p>
         </div>
 
@@ -253,7 +261,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
                 />
               )}
               <span className="relative z-10 tracking-wide">
-                {loadingPayment ? "Gerando PIX..." : "Gerar PIX — R$ 29,90"}
+                {loadingPayment ? "Gerando PIX..." : "Gerar PIX — R$ 199,90"}
               </span>
             </button>
           )}

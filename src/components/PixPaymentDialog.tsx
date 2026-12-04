@@ -83,7 +83,7 @@ export function PixPaymentDialog({ open, onOpenChange, currentExpiresAt }: PixPa
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[95vw] sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Plano Mensal — R$ 29,90</DialogTitle>
+          <DialogTitle>Plano Mensal — R$ 199,90</DialogTitle>
         </DialogHeader>
 
         {paid ? (

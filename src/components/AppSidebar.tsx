@@ -54,7 +54,7 @@ function PlanCard() {
   // Compute expiry label
   const fmtDate = (d: string) => new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const trialEndDate = trialStartedAt
-    ? new Date(new Date(trialStartedAt).getTime() + 24 * 60 * 60 * 1000)
+    ? new Date(new Date(trialStartedAt).getTime() + 72 * 60 * 60 * 1000) // teste de 3 dias
     : null;
 
   const color = isActive ? "#22c55e" : isTrialActive ? "#eab308" : "#ef4444";
@@ -79,7 +79,7 @@ function PlanCard() {
             {isActive && subscriptionExpiresAt
               ? `Expira ${fmtDate(subscriptionExpiresAt)}`
               : isTrialActive && trialEndDate
-              ? `${Math.floor(hoursLeft)}h ${Math.floor((hoursLeft % 1) * 60)}min restantes`
+              ? (hoursLeft >= 24 ? `${Math.floor(hoursLeft / 24)}d ${Math.floor(hoursLeft % 24)}h restantes` : `${Math.floor(hoursLeft)}h ${Math.floor((hoursLeft % 1) * 60)}min restantes`)
               : "Expirado"}
           </p>
         </div>

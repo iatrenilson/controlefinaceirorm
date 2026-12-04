@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Clock, X, ShoppingCart } from "lucide-react";
 import { PixPaymentDialog } from "@/components/PixPaymentDialog";
 
-const TRIAL_HOURS = 24;
+const TRIAL_HOURS = 72; // teste de 3 dias (o usuário pediu, 2026-12-04; antes 24 h)
 
 interface TrialBannerProps {
   trialStartedAt: string;
