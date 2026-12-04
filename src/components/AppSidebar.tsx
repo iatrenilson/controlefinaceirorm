@@ -261,33 +261,26 @@ export function AppSidebar() {
             </SidebarGroup>
             </>)}
 
-            {/* Carteira CAC (todos) */}
+            {/* Banco de Dados (todos; 2026-12-04, o usuário pediu: um grupo só, "Clientes" no lugar de "Clientes Armas" e a
+                Carteira Digital logo abaixo dele, sem o título "Carteira CAC") */}
             <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Carteira CAC</SidebarGroupLabel>
+              <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Banco de Dados</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="Clientes">
+                      <NavLink to="/declaracoes" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <Users className="h-[18px] w-[18px]" />
+                        <span>Clientes</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild tooltip="Carteira Digital">
                       <NavLink to="/carteira-digital" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <Wallet className="h-[18px] w-[18px]" />
                         <span>Carteira Digital</span>
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            {/* Sinarm CAC */}
-            <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary/80">Sinarm CAC</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton asChild tooltip="Clientes Armas">
-                      <NavLink to="/declaracoes" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
-                        <Users className="h-[18px] w-[18px]" />
-                        <span>Clientes Armas</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
