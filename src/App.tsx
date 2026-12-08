@@ -146,7 +146,9 @@ const ProtectedLayout = () => {
           <ConsultaGeralAoVivo />
           <Suspense fallback={<Carregando />}>
           <Routes>
-            <Route path="/" element={<DelayRoute><Dashboard /></DelayRoute>} />
+            {/* o site abre em Anotações (o usuário pediu, 2026-12-08: "assim eu não esqueço o que tenho que fazer") */}
+            <Route path="/" element={<Navigate to="/anotacoes" replace />} />
+            <Route path="/dashboard" element={<DelayRoute><Dashboard /></DelayRoute>} />
             <Route path="/financeiro" element={<DelayRoute><Index /></DelayRoute>} />
             <Route path="/emprestimos" element={<DelayRoute><Emprestimos /></DelayRoute>} />
             <Route path="/relatorios" element={<DelayRoute><Relatorios /></DelayRoute>} />
