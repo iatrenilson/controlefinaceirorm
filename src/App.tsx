@@ -11,7 +11,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { AppProvider, useAppContext } from "@/hooks/useAppContext";
@@ -95,6 +95,36 @@ const Inicio = () => {
   return <DelayRoute><Dashboard /></DelayRoute>;
 };
 
+// O Chrome do admin está em "continuar de onde parou" e reabria o site na última página (Contrato Clientes).
+// O usuário pediu (2026-12-08): "quero que pra mim abra em anotacoes". Então, quando o admin ABRE o site de novo
+// (site fechado há mais de 10 min, sem ser F5 e sem endereço com detalhes, como os links da Passarinho),
+// vai para Anotações. Navegar dentro do site e apertar F5 continuam como antes.
+const VISTO_EM = "rw_site_visto_em";
+const ultimaVisita = Number(localStorage.getItem(VISTO_EM) || 0);
+let aberturaConferida = false;
+const AbrirEmAnotacoes = () => {
+  const { isAdmin, loading } = useAppContext();
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    const marcar = () => localStorage.setItem(VISTO_EM, String(Date.now()));
+    marcar();
+    const t = setInterval(marcar, 60000);
+    window.addEventListener("pagehide", marcar);
+    return () => { clearInterval(t); window.removeEventListener("pagehide", marcar); };
+  }, []);
+  useEffect(() => {
+    if (loading || aberturaConferida) return;
+    aberturaConferida = true;
+    if (!isAdmin || pathname === "/anotacoes" || search || hash) return;
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (nav?.type === "reload") return;
+    if (Date.now() - ultimaVisita < 10 * 60000) return;
+    navigate("/anotacoes", { replace: true });
+  }, [loading, isAdmin, pathname, search, hash, navigate]);
+  return null;
+};
+
 const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
@@ -152,6 +182,7 @@ const ProtectedLayout = () => {
           </div>
           <PassarinhoDesatualizada />
           <ConsultaGeralAoVivo />
+          <AbrirEmAnotacoes />
           <Suspense fallback={<Carregando />}>
           <Routes>
             {/* admin abre em Anotações; moderador no Dashboard; usuário comum em Clientes */}
