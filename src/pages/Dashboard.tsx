@@ -107,7 +107,7 @@ const Dashboard = () => {
     </Card>
   );
 
-  const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+  const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const renderFinanceiroCards = () => (
     <motion.div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4" variants={containerVariants} initial="hidden" animate="visible">
@@ -306,7 +306,7 @@ const Dashboard = () => {
                           </p>
                         </div>
                         <p className="text-xs font-bold font-mono text-destructive">
-                          R$ {Number(c.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          R$ {Number(c.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                       </div>
                     ))}

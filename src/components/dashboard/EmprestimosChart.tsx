@@ -64,7 +64,7 @@ const EmprestimosChart = ({ clientes }: EmprestimosChartProps) => {
                     color: "hsl(210, 20%, 95%)",
                     fontSize: "12px",
                   }}
-                  formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, ""]}
+                  formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, ""]}
                 />
                 <Legend />
                 <Bar dataKey="capital" fill="hsl(145, 65%, 42%)" name="Capital" radius={[4, 4, 0, 0]} />
@@ -105,7 +105,7 @@ const EmprestimosChart = ({ clientes }: EmprestimosChartProps) => {
                     color: "hsl(210, 20%, 95%)",
                     fontSize: "12px",
                   }}
-                  formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, ""]}
+                  formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, ""]}
                 />
                 <Legend />
               </PieChart>

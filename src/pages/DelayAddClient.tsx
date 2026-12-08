@@ -465,7 +465,7 @@ const DelayAddClient = () => {
                     <span>Banco: <span className="text-foreground font-medium">{getBancoLabel(c.banco_deposito)}</span></span>
                     {c.deposito_pendente > 0 && c.depositos === 0 && (
                       <Badge className="ml-2 text-[10px] px-1.5 py-0 bg-orange-500/20 text-orange-400 animate-pulse">
-                        Aguardando: R$ {c.deposito_pendente.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        Aguardando: R$ {c.deposito_pendente.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Badge>
                     )}
                   </div>

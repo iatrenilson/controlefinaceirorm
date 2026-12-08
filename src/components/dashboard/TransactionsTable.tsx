@@ -44,7 +44,7 @@ const TransactionsTable = ({ transactions }: TransactionsTableProps) => {
                 </TableCell>
                 <TableCell className="text-muted-foreground">{t.date}</TableCell>
                 <TableCell className={`text-right font-mono font-medium ${t.type === "income" ? "text-success" : "text-destructive"}`}>
-                  {t.type === "income" ? "+" : ""}R$ {Math.abs(t.value).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  {t.type === "income" ? "+" : ""}R$ {Math.abs(t.value).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </TableCell>
               </TableRow>
             ))}

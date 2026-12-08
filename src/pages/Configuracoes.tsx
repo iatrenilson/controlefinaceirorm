@@ -374,7 +374,7 @@ const Configuracoes = () => {
                       <p className="text-sm font-semibold">Progresso Atual</p>
                     </div>
                     <p className="text-sm font-mono text-muted-foreground">
-                      R$ {currentRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} / R$ {prefs.meta_mensal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      R$ {currentRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / R$ {prefs.meta_mensal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                   <Progress value={metaProgress} className="h-2.5" />

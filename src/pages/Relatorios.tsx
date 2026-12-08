@@ -233,7 +233,7 @@ const Relatorios = () => {
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Emprestado</p>
                   <p className="text-lg sm:text-xl font-bold font-mono tracking-tight mt-0.5">
-                    R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
@@ -248,7 +248,7 @@ const Relatorios = () => {
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Juros</p>
                   <p className="text-lg sm:text-xl font-bold font-mono tracking-tight text-amber-500 mt-0.5">
-                    R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
@@ -263,7 +263,7 @@ const Relatorios = () => {
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Lucro Total</p>
                   <p className="text-lg sm:text-xl font-bold font-mono tracking-tight text-green-500 mt-0.5">
-                    R$ {stats.totalReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R$ {stats.totalReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
@@ -375,7 +375,7 @@ const Relatorios = () => {
                     <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
                     <Tooltip
                       contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
-                      formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, ""]}
+                      formatter={(value: number) => [`R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, ""]}
                     />
                     <Bar dataKey="valor" name="Emprestado" fill="hsl(145, 65%, 42%)" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="juros" name="Juros" fill="hsl(38, 92%, 50%)" radius={[4, 4, 0, 0]} />
@@ -501,10 +501,10 @@ const Relatorios = () => {
                       return (
                         <TableRow key={c.id} className={c.status !== "ativo" ? "opacity-60" : ""}>
                           <TableCell className="font-medium">{c.nome}</TableCell>
-                          <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                          <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                           <TableCell className="font-mono">{c.juros}%</TableCell>
-                          <TableCell className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
-                          <TableCell className="font-mono font-semibold text-success">R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                          <TableCell className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                          <TableCell className="font-mono font-semibold text-success">R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                           <TableCell className="text-muted-foreground">{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</TableCell>
                           <TableCell className="text-muted-foreground">{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</TableCell>
                           <TableCell>
@@ -558,9 +558,9 @@ const Relatorios = () => {
                 </Table>
                 {/* Totals row */}
                 <div className="mt-3 flex flex-wrap gap-4 text-sm border-t pt-3">
-                  <span className="text-muted-foreground">Total emprestado: <strong className="font-mono text-foreground">R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></span>
-                  <span className="text-muted-foreground">Total juros: <strong className="font-mono text-warning">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></span>
-                  <span className="text-muted-foreground">Total a receber: <strong className="font-mono text-success">R$ {stats.totalReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong></span>
+                  <span className="text-muted-foreground">Total emprestado: <strong className="font-mono text-foreground">R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                  <span className="text-muted-foreground">Total juros: <strong className="font-mono text-warning">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                  <span className="text-muted-foreground">Total a receber: <strong className="font-mono text-success">R$ {stats.totalReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
                 </div>
               </div>
             )}

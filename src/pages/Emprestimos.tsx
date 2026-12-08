@@ -233,12 +233,12 @@ const Emprestimos = () => {
       return;
     }
 
-    await logTransaction("deposito", val, saldo, newSaldo, `Depósito manual de R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
+    await logTransaction("deposito", val, saldo, newSaldo, `Depósito manual de R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     setSaldo(newSaldo);
     setDepositValor("");
     setDepositOpen(false);
     fetchTransactions();
-    toast({ title: `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} adicionado à carteira` });
+    toast({ title: `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} adicionado à carteira` });
   };
 
   const handleWithdraw = async () => {
@@ -264,12 +264,12 @@ const Emprestimos = () => {
       return;
     }
 
-    await logTransaction("retirada", val, saldo, newSaldo, `Retirada manual de R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
+    await logTransaction("retirada", val, saldo, newSaldo, `Retirada manual de R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     setSaldo(newSaldo);
     setWithdrawValor("");
     setWithdrawOpen(false);
     fetchTransactions();
-    toast({ title: `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} retirado da carteira` });
+    toast({ title: `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} retirado da carteira` });
   };
 
   const handleClearHistory = async () => {
@@ -378,7 +378,7 @@ const Emprestimos = () => {
     setSaldo(newSaldo);
     fetchClientes();
     fetchTransactions();
-    toast({ title: "Movimentação excluída", description: `Saldo revertido para R$ ${newSaldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` });
+    toast({ title: "Movimentação excluída", description: `Saldo revertido para R$ ${newSaldo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
   };
 
   const handleZerar = async () => {
@@ -558,7 +558,7 @@ const Emprestimos = () => {
   };
 
   const gerarMensagemConfirmacaoPagamento = (nome: string, valorPago: number, proxVencimento?: string) => {
-    const valorFmt = valorPago.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+    const valorFmt = valorPago.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (proxVencimento) {
       return `Olá, ${nome}! Tudo bem?\n\nAgradecemos pelo pagamento da parcela no valor de R$ ${valorFmt}. ✅\nPróximo vencimento: ${proxVencimento}.\nEstamos sempre à disposição caso precise de algo!\nAgradeço sua atenção! 😊`;
     }
@@ -568,7 +568,7 @@ const Emprestimos = () => {
   const gerarMensagemConfirmacaoJuros = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }, novaDataPagamento: string) => {
     const valorJuros = cliente.valor * (cliente.juros / 100);
     const novaDataFmt = novaDataPagamento.split("-").reverse().join("/");
-    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para confirmar que o pagamento dos encargos no valor de R$ ${valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} foi recebido com sucesso. ✅\nPróximo vencimento: ${novaDataFmt}.\nCaso tenha alguma dúvida, estou à disposição.\nAgradeço sua atenção! 😊`;
+    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para confirmar que o pagamento dos encargos no valor de R$ ${valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} foi recebido com sucesso. ✅\nPróximo vencimento: ${novaDataFmt}.\nCaso tenha alguma dúvida, estou à disposição.\nAgradeço sua atenção! 😊`;
   };
 
   const gerarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
@@ -578,7 +578,7 @@ const Emprestimos = () => {
     const soAcrescimo = valorAcrescimo > 0
       ? `Caso prefira pagar somente o acréscimo, o valor é de R$ ${valorAcrescimo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.\n\n`
       : "";
-    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar que o pagamento no valor de R$ ${valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}, com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, ainda está em aberto.\n\n${soAcrescimo}Se já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
+    return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar que o pagamento no valor de R$ ${valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, ainda está em aberto.\n\n${soAcrescimo}Se já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
   };
 
   const copiarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
@@ -655,7 +655,7 @@ const Emprestimos = () => {
 
     setClientes((prev) => ordenarPorPagamento(prev.map((c) => (c.id === id ? { ...c, dataPagamento: novaDataPagamento } : c))));
     setSaldo((s) => s + valorJuros);
-    toast({ title: "Juros recebidos! 📋 Mensagem copiada", description: `R$ ${valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} creditado. Mensagem de confirmação copiada para o cliente.` });
+    toast({ title: "Juros recebidos! 📋 Mensagem copiada", description: `R$ ${valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} creditado. Mensagem de confirmação copiada para o cliente.` });
 
     naFila(async () => {
       const { error } = await supabase.from("clientes").update({ data_pagamento: novaDataPagamento }).eq("id", id);
@@ -689,7 +689,7 @@ const Emprestimos = () => {
       setSaldo((s) => s + valorParcela);
       toast({
         title: `Parcela recebida! 📋 Mensagem copiada (${cliente.parcelas - novaParcelaAtual}/${cliente.parcelas})`,
-        description: `R$ ${valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} · Próximo vencimento: ${proxFmt}`,
+        description: `R$ ${valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Próximo vencimento: ${proxFmt}`,
       });
 
       naFila(async () => {
@@ -711,7 +711,7 @@ const Emprestimos = () => {
 
     setClientes((prev) => prev.filter((c) => c.id !== id));
     setSaldo((s) => s + valorParcela);
-    toast({ title: "Empréstimo quitado! 📋 Mensagem copiada 🎉", description: `R$ ${valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} recebidos. Mensagem de agradecimento copiada para o cliente.` });
+    toast({ title: "Empréstimo quitado! 📋 Mensagem copiada 🎉", description: `R$ ${valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} recebidos. Mensagem de agradecimento copiada para o cliente.` });
 
     naFila(async () => {
       await archiveCliente(cliente, "pago");
@@ -1025,7 +1025,7 @@ const Emprestimos = () => {
                         <Label>Valor (R$)</Label>
                         <Input type="number" step="0.01" min="0.01" placeholder="0,00" value={withdrawValor} onChange={(e) => setWithdrawValor(e.target.value)} />
                       </div>
-                      <p className="text-xs text-muted-foreground">Saldo disponível: R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                      <p className="text-xs text-muted-foreground">Saldo disponível: R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       <Button className="w-full" onClick={handleWithdraw}>Confirmar Retirada</Button>
                     </div>
                   </DialogContent>
@@ -1036,7 +1036,7 @@ const Emprestimos = () => {
           <CardContent className="pt-0">
             <div className="flex flex-col items-center gap-2 mb-4">
               <p className="text-3xl font-bold font-mono text-primary">
-                {walletLoading ? "..." : `R$ ${saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
+                {walletLoading ? "..." : `R$ ${saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               </p>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -1051,7 +1051,7 @@ const Emprestimos = () => {
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Zerar saldo da carteira?</AlertDialogTitle>
-                      <AlertDialogDescription>O saldo atual de R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} será zerado.</AlertDialogDescription>
+                      <AlertDialogDescription>O saldo atual de R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} será zerado.</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -1114,7 +1114,7 @@ const Emprestimos = () => {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className={`font-mono font-medium ${isPositive ? "text-green-500" : "text-destructive"}`}>
-                              {isPositive ? "+" : "-"}R$ {Number(t.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                              {isPositive ? "+" : "-"}R$ {Number(t.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
@@ -1155,7 +1155,7 @@ const Emprestimos = () => {
                     <TrendingUp className="h-6 w-6 text-green-500" />
                   </div>
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Lucro Total</p>
-                  <p className="text-2xl sm:text-3xl font-bold font-mono text-green-500">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                  <p className="text-2xl sm:text-3xl font-bold font-mono text-green-500">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                   <p className="text-[11px] text-muted-foreground">Total de Juros</p>
                 </CardContent>
               </Card>
@@ -1168,7 +1168,7 @@ const Emprestimos = () => {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Total Emprestado</p>
-                  <p className="text-lg font-bold font-mono">R$ {stats.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                  <p className="text-lg font-bold font-mono">R$ {stats.total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                 </div>
               </CardContent>
             </Card>
@@ -1192,7 +1192,7 @@ const Emprestimos = () => {
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">Em Atraso</p>
                     <p className="text-lg font-bold font-mono text-destructive">{stats.atrasados}</p>
-                    <p className="text-[11px] text-muted-foreground">Juros: <span className="font-mono font-semibold text-destructive">R$ {stats.jurosAtraso.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></p>
+                    <p className="text-[11px] text-muted-foreground">Juros: <span className="font-mono font-semibold text-destructive">R$ {stats.jurosAtraso.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></p>
                   </div>
                 </CardContent>
               </Card>
@@ -1203,7 +1203,7 @@ const Emprestimos = () => {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">Juros a Vencer</p>
-                    <p className="text-lg font-bold font-mono text-amber-500">R$ {stats.jurosAVencer.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                    <p className="text-lg font-bold font-mono text-amber-500">R$ {stats.jurosAVencer.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                     <p className="text-[11px] text-muted-foreground">{stats.aVencer} cliente(s) em dia</p>
                   </div>
                 </CardContent>
@@ -1298,8 +1298,8 @@ const Emprestimos = () => {
                                     <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (parcela ${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                     <AlertDialogDescription>
                                       {c.parcelas > 1
-                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança 1 mês.</>
-                                        : <>O valor de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong> será devolvido à carteira.</>}
+                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança 1 mês.</>
+                                        : <>O valor de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> será devolvido à carteira.</>}
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter>
@@ -1320,7 +1320,7 @@ const Emprestimos = () => {
                                   <AlertDialogHeader>
                                     <AlertDialogTitle>Pagar somente os juros?</AlertDialogTitle>
                                     <AlertDialogDescription>
-                                      O valor de <strong>R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong> (juros) será creditado na carteira. O cliente continuará ativo.
+                                      O valor de <strong>R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (juros) será creditado na carteira. O cliente continuará ativo.
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter>
@@ -1363,10 +1363,10 @@ const Emprestimos = () => {
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-                            <span>Valor: <span className="font-mono text-foreground">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                            <span>Valor: <span className="font-mono text-foreground">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                             <span>Juros: <span className="font-mono text-foreground">{c.juros}%</span></span>
-                            <span>Juros R$: <span className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
-                            <span>Receber: <span className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                            <span>Juros R$: <span className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
+                            <span>Receber: <span className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                             <span>Emp: {format(parseISO(c.dataEmprestimo), "dd/MM/yy")}</span>
                             <span>Pag: {format(parseISO(c.dataPagamento), "dd/MM/yy")}</span>
                           </div>
@@ -1423,10 +1423,10 @@ const Emprestimos = () => {
                                   </div>
                                 )}
                               </TableCell>
-                              <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                              <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                               <TableCell className="font-mono">{c.juros}%</TableCell>
-                              <TableCell className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
-                              <TableCell className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                              <TableCell className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                              <TableCell className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                               <TableCell className="text-muted-foreground">{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</TableCell>
                               <TableCell className="text-muted-foreground">{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</TableCell>
                               <TableCell className="text-muted-foreground font-mono text-xs">{c.telefone || "—"}</TableCell>
@@ -1453,8 +1453,8 @@ const Emprestimos = () => {
                                         <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                         <AlertDialogDescription>
                                           {c.parcelas > 1
-                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança 1 mês.</>
-                                            : <>O valor total de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong> (valor + juros) será devolvido à sua carteira.</>}
+                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança 1 mês.</>
+                                            : <>O valor total de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (valor + juros) será devolvido à sua carteira.</>}
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
                                       <AlertDialogFooter>
@@ -1475,7 +1475,7 @@ const Emprestimos = () => {
                                       <AlertDialogHeader>
                                         <AlertDialogTitle>Pagar somente os juros?</AlertDialogTitle>
                                         <AlertDialogDescription>
-                                          O valor de <strong>R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong> (juros) será creditado na sua carteira. O cliente continuará ativo.
+                                          O valor de <strong>R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (juros) será creditado na sua carteira. O cliente continuará ativo.
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
                                       <AlertDialogFooter>
@@ -1542,7 +1542,7 @@ const Emprestimos = () => {
           const totalEmprestado = clientes.reduce((s, c) => s + c.valor, 0);
           const totalJuros = clientes.reduce((s, c) => s + c.valor * (c.juros / 100), 0);
           const totalGeral = totalEmprestado + totalJuros;
-          const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+          const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
           return (
             <div style={{ display: "flex", gap: "16px", marginBottom: "16px" }}>
               <div style={{ background: "#1e293b", borderRadius: "8px", padding: "10px 16px", flex: 1 }}>
@@ -1576,9 +1576,9 @@ const Emprestimos = () => {
               return (
                 <tr key={c.id} style={{ background: i % 2 === 0 ? "#0f172a" : "#1e293b" }}>
                   <td style={{ padding: "8px 10px", fontWeight: 600 }}>{c.nome}</td>
-                  <td style={{ padding: "8px 10px" }}>R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</td>
+                  <td style={{ padding: "8px 10px" }}>R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   <td style={{ padding: "8px 10px", color: "#fb923c" }}>{c.juros}%</td>
-                  <td style={{ padding: "8px 10px", color: "#34d399" }}>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</td>
+                  <td style={{ padding: "8px 10px", color: "#34d399" }}>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px" }}>

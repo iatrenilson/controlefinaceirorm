@@ -684,7 +684,7 @@ const DelayEsportivo = () => {
       setBankBalances(prev => ({ ...prev, [banco]: -depositoVal }));
     }
 
-    toast({ title: "Depósito aprovado!", description: `R$ ${depositoVal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} debitado de ${banco === "santander" ? "Santander" : "Carteira Pessoal"}` });
+    toast({ title: "Depósito aprovado!", description: `R$ ${depositoVal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} debitado de ${banco === "santander" ? "Santander" : "Carteira Pessoal"}` });
     fetchClientes();
     fetchBankBalances();
   };
@@ -1139,7 +1139,7 @@ const DelayEsportivo = () => {
     summaryBar.innerHTML = `
       <span style="font-size:20px;font-weight:600;color:#94a3b8;font-family:sans-serif;">Total de Lucro (${selectedClientIds.length} contas):</span>
       <span style="font-size:28px;font-weight:bold;color:${totalLucroSelecionado >= 0 ? '#22c55e' : '#ef4444'};font-family:sans-serif;">
-        ${totalLucroSelecionado >= 0 ? '+' : ''}R$ ${totalLucroSelecionado.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+        ${totalLucroSelecionado >= 0 ? '+' : ''}R$ ${totalLucroSelecionado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       </span>
     `;
     wrapper.appendChild(summaryBar);
@@ -1780,7 +1780,7 @@ const DelayEsportivo = () => {
       setBankBalances(prev => ({ ...prev, [banco]: newBalance }));
     }
 
-    toast({ title: "Depósito pendente!", description: `R$ ${valorDeposito.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} devolvido ao ${banco === "santander" ? "Santander" : "Carteira Pessoal"}.` });
+    toast({ title: "Depósito pendente!", description: `R$ ${valorDeposito.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} devolvido ao ${banco === "santander" ? "Santander" : "Carteira Pessoal"}.` });
     await fetchClientes();
     await fetchBankBalances();
   };
@@ -2055,7 +2055,7 @@ const DelayEsportivo = () => {
                 <Check className="h-4 w-4 text-emerald-400" /> Aprovar Depósito
               </DialogTitle>
               <DialogDescription>
-                <span className="font-semibold">{approveDialog?.nome}</span> — R$ {(approveDialog?.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                <span className="font-semibold">{approveDialog?.nome}</span> — R$ {(approveDialog?.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3 py-1">
@@ -2108,7 +2108,7 @@ const DelayEsportivo = () => {
                 : clientes.filter(c => c.status !== "system" && c.depositos > 0 && c.saques === 0 && c.status !== "saque_pendente" && (c.deposito_pendente ?? 0) <= 0).map(c => (
                   <div key={c.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
                     <span className="font-medium">{c.nome}</span>
-                    <span className="font-mono text-primary">R$ {c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-primary">R$ {c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 ))
               }
@@ -2128,7 +2128,7 @@ const DelayEsportivo = () => {
                 : clientes.filter(c => c.status === "saque_pendente").map(c => (
                   <div key={c.id} className="flex items-center justify-between rounded-lg border border-orange-500/20 bg-orange-500/5 px-3 py-2 text-sm">
                     <span className="font-medium">{c.nome}</span>
-                    <span className="font-mono text-orange-400">R$ {c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-orange-400">R$ {c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 ))
               }
@@ -2162,7 +2162,7 @@ const DelayEsportivo = () => {
                 return lista.map((item, i) => (
                   <div key={i} className="flex items-center justify-between rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm">
                     <span className="font-medium">{item.nome}</span>
-                    <span className="font-mono text-red-400">R$ {item.custo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-red-400">R$ {item.custo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 ));
               })()}
@@ -2196,7 +2196,7 @@ const DelayEsportivo = () => {
                 return lista.map((item, i) => (
                   <div key={i} className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
                     <span className="font-medium">{item.nome}</span>
-                    <span className="font-mono text-primary">+R$ {item.lucro.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-primary">+R$ {item.lucro.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 ));
               })()}
@@ -2677,7 +2677,7 @@ const DelayEsportivo = () => {
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-medium text-primary whitespace-nowrap">
-                      {c.depositos > 0 ? `R$ ${c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "—"}
+                      {c.depositos > 0 ? `R$ ${c.depositos.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{c.fornecedor || "—"}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
@@ -2894,8 +2894,8 @@ const DelayEsportivo = () => {
                             Saque aguardando confirmação
                           </p>
                           <p className="text-foreground font-mono font-bold mt-0.5">
-                            R$ {(c.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                            {c.custos > 0 && <span className="text-muted-foreground font-normal ml-1">· Custo: R$ {c.custos.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>}
+                            R$ {(c.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {c.custos > 0 && <span className="text-muted-foreground font-normal ml-1">· Custo: R$ {c.custos.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
                           </p>
                         </div>
                         <div className="flex gap-1.5 shrink-0">
@@ -2922,7 +2922,7 @@ const DelayEsportivo = () => {
                             Depósito pendente de aprovação
                           </p>
                           <p className="text-foreground font-mono font-bold mt-0.5">
-                            R$ {(c.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                            R$ {(c.deposito_pendente ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             <span className="text-muted-foreground font-normal ml-1">→ {c.banco_deposito === "c6" ? "Carteira Pessoal" : "Santander"}</span>
                           </p>
                         </div>

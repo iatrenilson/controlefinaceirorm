@@ -576,7 +576,7 @@ const Admin = () => {
               <div className="rounded-xl bg-primary/10 p-2.5"><Banknote className="h-5 w-5 text-primary" /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Total Emprestado</p>
-                <p className="text-xl font-bold font-mono">R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                <p className="text-xl font-bold font-mono">R$ {stats.totalEmprestado.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               </div>
             </CardContent>
           </Card>
@@ -585,7 +585,7 @@ const Admin = () => {
               <div className="rounded-xl bg-warning/10 p-2.5"><Percent className="h-5 w-5 text-warning" /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Total Juros</p>
-                <p className="text-xl font-bold font-mono text-warning">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p>
+                <p className="text-xl font-bold font-mono text-warning">R$ {stats.totalJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               </div>
             </CardContent>
           </Card>
@@ -831,7 +831,7 @@ const Admin = () => {
                             const totalJuros = group.clients.reduce((sum, c) => sum + c.valor * (c.juros / 100), 0);
                             const totalReceber = totalEmprestado + totalJuros;
                             const temVencido = group.clients.some(c => isPast(parseISO(c.data_pagamento)));
-                            const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+                            const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             return (
                               <>
                                 <Badge variant="outline" className="text-xs font-mono text-muted-foreground">
@@ -862,9 +862,9 @@ const Admin = () => {
                                 </div>
                                 <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
                                   <span>Tel: {c.telefone || "—"}</span>
-                                  <span>Valor: <span className="font-mono text-foreground">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                                  <span>Valor: <span className="font-mono text-foreground">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                                   <span>Juros: <span className="font-mono text-foreground">{c.juros}%</span></span>
-                                  <span>Total: <span className="font-mono font-semibold text-foreground">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                                  <span>Total: <span className="font-mono font-semibold text-foreground">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                                   <span>Emp: {format(parseISO(c.data_emprestimo), "dd/MM/yy")}</span>
                                   <span>Pag: {format(parseISO(c.data_pagamento), "dd/MM/yy")}</span>
                                 </div>
@@ -895,9 +895,9 @@ const Admin = () => {
                                   <TableRow key={c.id}>
                                     <TableCell className="font-medium">{c.nome}</TableCell>
                                     <TableCell className="text-muted-foreground">{c.telefone || "—"}</TableCell>
-                                    <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                                    <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                                     <TableCell className="font-mono">{c.juros}%</TableCell>
-                                    <TableCell className="font-mono font-semibold">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                                    <TableCell className="font-mono font-semibold">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                                     <TableCell>{format(parseISO(c.data_emprestimo), "dd/MM/yyyy")}</TableCell>
                                     <TableCell>{format(parseISO(c.data_pagamento), "dd/MM/yyyy")}</TableCell>
                                     <TableCell>
@@ -965,7 +965,7 @@ const Admin = () => {
                           <TableRow key={e.id}>
                             <TableCell className="text-xs text-muted-foreground">{e.user_email}</TableCell>
                             <TableCell className="font-medium">{e.nome}</TableCell>
-                            <TableCell className="font-mono font-semibold">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                            <TableCell className="font-mono font-semibold">R$ {valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                             <TableCell>{format(parseISO(e.data_pagamento), "dd/MM/yyyy")}</TableCell>
                             <TableCell>
                               <Badge variant={atrasado ? "destructive" : "default"} className={`text-xs ${!atrasado ? "bg-green-600 hover:bg-green-700 text-white" : ""}`}>

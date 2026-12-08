@@ -683,7 +683,7 @@ const Index = () => {
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Receitas</p>
                   <p className="text-lg sm:text-xl font-bold font-mono tracking-tight text-green-500 mt-0.5">
-                    R$ {stats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R$ {stats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
@@ -698,7 +698,7 @@ const Index = () => {
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Despesas</p>
                   <p className="text-lg sm:text-xl font-bold font-mono tracking-tight text-orange-500 mt-0.5">
-                    R$ {stats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R$ {stats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
@@ -770,7 +770,7 @@ const Index = () => {
                   Despesas {filtroMes === "todos" ? "— Todos os Meses" : `— ${format(parseISO(filtroMes + "-01"), "MMM yyyy", { locale: ptBR })}`}
                 </p>
                 <p className="text-lg sm:text-xl font-bold font-mono tracking-tight text-orange-500 mt-0.5">
-                  R$ {despesasMensal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  R$ {despesasMensal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
             </div>
@@ -794,12 +794,12 @@ const Index = () => {
                       const isNu = nome === "NUBANK";
                       return (
                         <span key={nome} className={`text-xs font-mono rounded px-1.5 py-0.5 border ${isMp ? "text-blue-300 bg-blue-600/15 border-blue-500/30" : isNu ? "text-purple-300 bg-purple-600/15 border-purple-500/30" : "text-blue-300 bg-blue-500/10 border-blue-500/20"}`}>
-                          {nome}: R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          {nome}: R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       );
                     })}
                     <span className="text-xs font-mono text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded px-1.5 py-0.5">
-                      Total: R$ {cartaoTotalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      Total: R$ {cartaoTotalGeral.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
@@ -911,7 +911,7 @@ const Index = () => {
                             </div>
                             <div className="flex items-center gap-3">
                               <span className={`text-sm font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>
-                                -R$ {totalCartao.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                -R$ {totalCartao.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                               {expandido ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
                             </div>
@@ -935,7 +935,7 @@ const Index = () => {
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 ml-2 shrink-0">
-                                    <span className="font-mono text-sm text-destructive">-R$ {item.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                                    <span className="font-mono text-sm text-destructive">-R$ {item.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" onClick={() => openCartaoEdit(item)}>
                                       <Pencil className="h-3 w-3" />
                                     </Button>
@@ -1026,7 +1026,7 @@ const Index = () => {
                         </div>
                         <p className={`text-sm font-bold ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</p>
                         <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-                          <span>Valor: <span className={`font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>-R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                          <span>Valor: <span className={`font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>-R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                           <span>Itens: <span className="text-foreground">{itens.length}</span></span>
                           <span>Vencimento: <span className="text-foreground">{vencMin ? format(parseISO(vencMin), "dd/MM/yy") : "—"}</span></span>
                         </div>
@@ -1088,7 +1088,7 @@ const Index = () => {
                         </div>
                         <p className="text-sm font-medium text-foreground">{t.descricao}</p>
                         <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-                          <span>Valor: <span className="font-mono font-semibold text-foreground">R$ {t.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></span>
+                          <span>Valor: <span className="font-mono font-semibold text-foreground">R$ {t.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                           <span>Parcelas: <span className="font-mono text-foreground">{getParcelaExibida(t) ?? "-"}</span></span>
                           <span>Vencimento: <span className="text-foreground">{format(parseISO(getVencimentoExibido(t)), "dd/MM/yy")}</span></span>
                         </div>
@@ -1130,7 +1130,7 @@ const Index = () => {
                             </TableCell>
                             <TableCell className={`font-bold ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</TableCell>
                             <TableCell className={`font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>
-                              -R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                              -R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                             <TableCell className="text-center text-muted-foreground">—</TableCell>
                             <TableCell className="text-foreground">{vencMin ? format(parseISO(vencMin), "dd/MM/yyyy") : "—"}</TableCell>
@@ -1181,7 +1181,7 @@ const Index = () => {
                           </TableCell>
                           <TableCell className="font-medium text-foreground">{t.descricao}</TableCell>
                           <TableCell className="font-mono font-semibold text-foreground">
-                            R$ {t.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                            R$ {t.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </TableCell>
                           <TableCell className="text-foreground text-center">
                             {getParcelaExibida(t) ?? "-"}
