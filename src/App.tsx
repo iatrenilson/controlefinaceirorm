@@ -87,6 +87,14 @@ const DelayRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+// Tela inicial: o admin abre em Anotações (o usuário pediu, 2026-12-08: "só o meu"); os outros, como antes
+const Inicio = () => {
+  const { isAdmin, loading } = useAppContext();
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Carregando...</p></div>;
+  if (isAdmin) return <Navigate to="/anotacoes" replace />;
+  return <DelayRoute><Dashboard /></DelayRoute>;
+};
+
 const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
@@ -146,8 +154,8 @@ const ProtectedLayout = () => {
           <ConsultaGeralAoVivo />
           <Suspense fallback={<Carregando />}>
           <Routes>
-            {/* o site abre em Anotações (o usuário pediu, 2026-12-08: "assim eu não esqueço o que tenho que fazer") */}
-            <Route path="/" element={<Navigate to="/anotacoes" replace />} />
+            {/* admin abre em Anotações; moderador no Dashboard; usuário comum em Clientes */}
+            <Route path="/" element={<Inicio />} />
             <Route path="/dashboard" element={<DelayRoute><Dashboard /></DelayRoute>} />
             <Route path="/financeiro" element={<DelayRoute><Index /></DelayRoute>} />
             <Route path="/emprestimos" element={<DelayRoute><Emprestimos /></DelayRoute>} />
