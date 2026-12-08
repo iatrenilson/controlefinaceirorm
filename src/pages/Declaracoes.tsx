@@ -1560,6 +1560,9 @@ const PODERES_PROCURACAO: Array<{ key: string; label: string; texto: string }> =
     texto: "agendar atendimentos e comparecer às unidades da Polícia Federal para tratar dos processos do(a) OUTORGANTE, acompanhando-o(a) ou não;" },
   { key: "gru", label: "Emitir GRU",
     texto: "emitir Guias de Recolhimento da União (GRU) relativas aos serviços requeridos e acompanhar a confirmação do seu pagamento;" },
+  // o usuário pediu (2026-12-07): poder pagar a GRU em nome do cliente
+  { key: "pagar_gru", label: "Pagar GRU",
+    texto: "efetuar, em nome do(a) OUTORGANTE, o pagamento das Guias de Recolhimento da União (GRU) e das taxas relativas aos serviços requeridos, com recursos fornecidos pelo(a) OUTORGANTE, e receber os respectivos comprovantes;" },
   { key: "substabelecer", label: "Pode substabelecer",
     texto: "substabelecer esta procuração, no todo ou em parte, com reserva de iguais poderes;" },
 ];
