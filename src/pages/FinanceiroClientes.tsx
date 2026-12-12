@@ -62,6 +62,9 @@ export default function FinanceiroClientes() {
   const [fValor, setFValor] = useState("");
   const [fData, setFData] = useState(hoje());
   const [salvando, setSalvando] = useState(false);
+  // 2026-12-12, o usuário: "Cadastrar" põe o valor numa lista (ainda não grava); "Salvar" grava tudo de uma vez no fim
+  type Pendente = { chave: number; tipo: Tipo; categoria: string; descricao: string; valor: number; data: string };
+  const [pendentes, setPendentes] = useState<Pendente[]>([]);
 
   const carregar = async () => {
     const u = await usuarioAtual();
@@ -111,33 +114,48 @@ export default function FinanceiroClientes() {
       .sort((a, b) => b.ls.length - a.ls.length || a.c.nome.localeCompare(b.c.nome));
   }, [clientes, porCliente, busca, mes, soComMovimento]);
 
-  const abrirNovo = (clienteId = "", tipo: Tipo = "custo") => {
+  const abrirNovo = (clienteId = "", tipo: Tipo = "recebido") => {
     setFCliente(clienteId); setFBuscaCli(""); setFTipo(tipo); setFCat(""); setFDesc(""); setFValor(""); setFData(hoje());
+    setPendentes([]);
     setDlg(true);
   };
-  // rapido = salvo pelo clique no tipo (valor guardado): a janela fica aberta para lançar mais de um, e dá para desfazer
-  const salvar = async (rapido?: { categoria: string; valor: number }) => {
-    const valor = rapido ? rapido.valor : lerValor(fValor);
-    const categoria = rapido ? rapido.categoria : fCat || (fTipo === "custo" ? "Outro" : "");
+  // o que está nos campos agora vira um item da lista (ou null, com o aviso do que falta)
+  const itemDosCampos = (): Pendente | null => {
+    const valor = lerValor(fValor);
+    if (!fCliente) { toast.error("Escolha o cliente primeiro."); return null; }
+    if (fTipo === "recebido" && !fCat) { toast.error("Escolha o serviço (CR, Registro de arma…)."); return null; }
+    if (valor === null || valor <= 0) { toast.error("Digite o valor (ex.: 1.900,00)."); return null; }
+    if (!fData) { toast.error("Escolha a data."); return null; }
+    return { chave: Date.now() + Math.random(), tipo: fTipo, categoria: fCat || (fTipo === "custo" ? "Outro" : ""),
+      descricao: (fTipo === "recebido" ? [fForma, fDesc.trim()] : [fDesc.trim()]).filter(Boolean).join(" — "), valor, data: fData };
+  };
+  const cadastrar = () => {
+    const it = itemDosCampos();
+    if (!it) return;
+    setPendentes(p => [...p, it]);
+    setFCat(""); setFDesc(""); setFValor("");
+  };
+  const salvar = async () => {
+    // valor digitado e ainda não cadastrado também entra
+    let lista = pendentes;
+    if (fValor.trim()) { const it = itemDosCampos(); if (!it) return; lista = [...lista, it]; }
     if (!fCliente) { toast.error("Escolha o cliente primeiro."); return; }
-    if (valor === null || valor <= 0) { toast.error("Digite o valor (ex.: 150,00)."); return; }
-    if (!fData) { toast.error("Escolha a data."); return; }
+    if (!lista.length) { toast.error("Cadastre pelo menos um valor antes de salvar."); return; }
     setSalvando(true);
-    const { data, error } = await supabase.from("cliente_lancamentos" as any).insert({ // eslint-disable-line @typescript-eslint/no-explicit-any
-      cliente_id: fCliente, tipo: fTipo, categoria, descricao: (fTipo === "recebido" ? [fForma, fDesc.trim()] : [fDesc.trim()]).filter(Boolean).join(" — "), valor, data: fData,
-    }).select("id").single();
+    const { error } = await supabase.from("cliente_lancamentos" as any).insert( // eslint-disable-line @typescript-eslint/no-explicit-any
+      lista.map(p => ({ cliente_id: fCliente, tipo: p.tipo, categoria: p.categoria, descricao: p.descricao, valor: p.valor, data: p.data })));
     setSalvando(false);
     if (error) { toast.error("Não consegui salvar: " + error.message); return; }
-    const id = (data as unknown as { id: string } | null)?.id;
-    toast.success(`${NOME_TIPO[fTipo]} salvo: ${categoria ? categoria + " — " : ""}${reais(valor)}`, {
-      action: id ? { label: "Desfazer", onClick: async () => {
-        await supabase.from("cliente_lancamentos" as any).delete().eq("id", id); // eslint-disable-line @typescript-eslint/no-explicit-any
-        carregar();
-      } } : undefined,
-    });
-    if (!rapido) setDlg(false);
+    toast.success(lista.length === 1 ? "1 lançamento salvo." : `${lista.length} lançamentos salvos.`);
+    setPendentes([]);
+    setDlg(false);
     setAberto(fCliente);
     carregar();
+  };
+  const fecharJanela = (abrir: boolean) => {
+    if (!abrir && pendentes.length && !confirm(`Você cadastrou ${pendentes.length} valor(es) e não salvou. Fechar e perder?`)) return;
+    if (!abrir) setPendentes([]);
+    setDlg(abrir);
   };
   const excluir = async (l: Lancamento) => {
     if (!confirm(`Apagar ${NOME_TIPO[l.tipo].toLowerCase()} de ${reais(l.valor)} (${fmtData(l.data)})?`)) return;
@@ -157,12 +175,13 @@ export default function FinanceiroClientes() {
     for (const l of lancs) if (l.categoria && !m.has(l.tipo + "|" + l.categoria)) m.set(l.tipo + "|" + l.categoria, l.valor);
     return m;
   }, [lancs]);
-  // 2026-12-12, o usuário: "salvar no clique". Tipo com valor guardado: o clique já salva. Sem valor guardado: marca
-  // o tipo e espera o valor (o primeiro lançamento dele)
+  // clicar no tipo só marca. Gasto com valor guardado: já preenche o valor (dá para mudar). Serviço (Recebido): o valor
+  // é sempre digitado (2026-12-12, o usuário: "não é pra ter preço aqui, o preço eu que escolho")
   const escolherCategoria = (c: string) => {
-    const v = ultimoValor.get(fTipo + "|" + c);
-    if (v !== undefined) { salvar({ categoria: c, valor: v }); return; }
-    setFCat(fCat === c ? "" : c);
+    if (fCat === c) { setFCat(""); return; }
+    setFCat(c);
+    const v = fTipo === "custo" ? ultimoValor.get("custo|" + c) : undefined;
+    if (v !== undefined) setFValor(v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   };
   const nomeCliente = (id: string) => clientes.find(c => c.id === id)?.nome || "";
 
@@ -280,7 +299,7 @@ export default function FinanceiroClientes() {
         </table>
       </CardContent></Card>
 
-      <Dialog open={dlg} onOpenChange={setDlg}>
+      <Dialog open={dlg} onOpenChange={fecharJanela}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Novo lançamento</DialogTitle></DialogHeader>
           <div className="space-y-3">
@@ -302,7 +321,7 @@ export default function FinanceiroClientes() {
                   </>}
             </div>
             {fCliente && (() => {
-              const ls = porCliente.get(fCliente) || [];
+              const ls = [...(porCliente.get(fCliente) || []), ...pendentes.map(p => ({ ...p, id: "", cliente_id: fCliente }))];
               const gas = somar(ls, "custo"), rec = somar(ls, "recebido");
               return (
                 <div className="rounded-md border px-3 py-2 text-sm space-y-0.5">
@@ -321,14 +340,14 @@ export default function FinanceiroClientes() {
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground -mt-1">
-              {fTipo === "recebido" ? "O valor do serviço que o cliente te pagou. Marque a forma de pagamento (embaixo) antes de clicar no serviço." : "O que você pagou pelo cliente."}
-              {" "}Tipo com valor: o clique já salva. Para outro valor, digite abaixo e clique em Salvar.
+              {fTipo === "recebido" ? "Escolha o serviço e a forma de pagamento, digite o valor e clique em Cadastrar." : "Escolha o gasto (o último valor dele já vem preenchido) e clique em Cadastrar."}
+              {" "}No fim, clique em Salvar para gravar tudo.
             </p>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIAS[fTipo].map(c => (
-                <button key={c} type="button" onClick={() => escolherCategoria(c)} disabled={salvando}
+                <button key={c} type="button" onClick={() => escolherCategoria(c)}
                   className={`rounded-full border px-2.5 py-1 text-xs ${fCat === c ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}>
-                  {c}{ultimoValor.has(fTipo + "|" + c) && <b className="ml-1 font-mono">{reais(ultimoValor.get(fTipo + "|" + c)!)}</b>}
+                  {c}{fTipo === "custo" && ultimoValor.has("custo|" + c) && <b className="ml-1 font-mono">{reais(ultimoValor.get("custo|" + c)!)}</b>}
                 </button>
               ))}
             </div>
@@ -346,10 +365,26 @@ export default function FinanceiroClientes() {
             <Input placeholder="Observação (opcional)" value={fDesc} onChange={e => setFDesc(e.target.value)} />
             <div className="grid grid-cols-2 gap-2">
               <Input placeholder="Valor (ex.: 150,00)" inputMode="decimal" value={fValor} onChange={e => setFValor(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") salvar(); }} />
+                onKeyDown={e => { if (e.key === "Enter") cadastrar(); }} />
               <Input type="date" value={fData} onChange={e => setFData(e.target.value)} />
             </div>
-            <Button className="w-full" disabled={salvando} onClick={() => salvar()}>{salvando ? "Salvando…" : "Salvar"}</Button>
+            {pendentes.length > 0 && (
+              <div className="rounded-md border divide-y text-sm">
+                {pendentes.map(p => (
+                  <div key={p.chave} className="flex items-center gap-2 px-2 py-1">
+                    <span className={`w-16 font-semibold ${COR_TIPO[p.tipo]}`}>{NOME_TIPO[p.tipo]}</span>
+                    <span className="flex-1 truncate">{[p.categoria, p.descricao].filter(Boolean).join(" — ")}</span>
+                    <span className={`font-mono ${COR_TIPO[p.tipo]}`}>{reais(p.valor)}</span>
+                    <button type="button" className="text-destructive px-1" title="Tirar da lista"
+                      onClick={() => setPendentes(ps => ps.filter(x => x.chave !== p.chave))}>✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" disabled={salvando} onClick={cadastrar}>Cadastrar</Button>
+              <Button disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : pendentes.length ? `Salvar (${pendentes.length})` : "Salvar"}</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
