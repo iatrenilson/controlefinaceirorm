@@ -64,6 +64,7 @@ const CarteiraDIgital = pagina(() => import("./pages/CarteiraDIgital"));
 const CadastrosAdmin = pagina(() => import("./pages/CadastrosAdmin"));
 const DocsCR = pagina(() => import("./pages/DocsCR"));
 const Anotacoes = pagina(() => import("./pages/Anotacoes"));
+const FinanceiroClientes = pagina(() => import("./pages/FinanceiroClientes"));
 const Cpa = pagina(() => import("./pages/Cpa"));
 const ImageToPdf = pagina(() => import("./pages/ImageToPdf"));
 const ColaboradorPortal = pagina(() => import("./pages/ColaboradorPortal"));
@@ -201,6 +202,7 @@ const ProtectedLayout = () => {
             <Route path="/cadastros" element={<DelayRoute><CadastrosAdmin /></DelayRoute>} />
             <Route path="/docs-cr" element={<DocsCR />} />
             <Route path="/anotacoes" element={<Anotacoes />} />
+            <Route path="/financeiro-clientes" element={<FinanceiroClientes />} />
             <Route path="/cpa" element={<DelayRoute><Cpa /></DelayRoute>} />
             <Route path="/imagem-para-pdf" element={<ImageToPdf />} />
             <Route path="/carteira-digital" element={<CarteiraDIgital />} />

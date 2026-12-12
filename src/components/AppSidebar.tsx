@@ -1,4 +1,4 @@
-import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, FolderOpen, StickyNote, Coins } from "lucide-react";
+import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, FolderOpen, StickyNote, Coins, PiggyBank } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -281,6 +281,16 @@ export function AppSidebar() {
                       <NavLink to="/carteira-digital" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <Wallet className="h-[18px] w-[18px]" />
                         <span>Carteira Digital</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  {/* Financeiro dos clientes (2026-12-11): cobrado, recebido, gastos e lucro por cliente */}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="Financeiro">
+                      <NavLink to="/financeiro-clientes" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <PiggyBank className="h-[18px] w-[18px]" />
+                        <span>Financeiro</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

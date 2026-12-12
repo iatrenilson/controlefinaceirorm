@@ -1,0 +1,320 @@
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { usuarioAtual } from "@/lib/usuarioAtual";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { Wallet, Plus, Trash2, ChevronDown, ChevronRight, Search } from "lucide-react";
+
+// Financeiro dos clientes do Banco de Dados (o usuário pediu, 2026-12-11): por cliente, o que foi COBRADO, o que o
+// cliente já PAGOU (recebido) e o que o escritório GASTOU por ele (exame psicológico, clube de tiro, exame de tiro...).
+// Lucro = recebido − gastos. A receber = cobrado − recebido. Cada conta vê só os seus lançamentos (tabela
+// cliente_lancamentos, RLS pelo dono).
+type Tipo = "cobrado" | "recebido" | "custo";
+interface Lancamento { id: string; cliente_id: string; tipo: Tipo; categoria: string; descricao: string; valor: number; data: string }
+interface Cliente { id: string; nome: string }
+
+const CATEGORIAS: Record<Tipo, string[]> = {
+  cobrado: ["CR", "Registro de arma", "Autorização de compra", "Renovação de CRAF", "Guia de tráfego", "Outro serviço"],
+  recebido: ["PIX", "Dinheiro", "Cartão", "Transferência", "Outro"],
+  custo: ["Exame psicológico", "Clube de tiro", "Exame de tiro", "Laudo", "GRU", "Outro"],
+};
+const NOME_TIPO: Record<Tipo, string> = { cobrado: "Cobrado", recebido: "Recebido", custo: "Gasto" };
+const COR_TIPO: Record<Tipo, string> = { cobrado: "text-sky-500", recebido: "text-green-500", custo: "text-red-500" };
+
+const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// "1.950,00", "1950,5", "1950.50" e "1950" viram número
+const lerValor = (t: string): number | null => {
+  const s = t.replace(/[R$\s]/g, "");
+  if (!s) return null;
+  const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+};
+const hoje = () => new Date().toLocaleDateString("sv-SE"); // aaaa-mm-dd no horário daqui
+const fmtData = (d: string) => d.split("-").reverse().join("/");
+const nomeMes = (m: string) => {
+  const [a, mm] = m.split("-").map(Number);
+  const t = new Date(a, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const somar = (ls: Lancamento[], tipo: Tipo) => ls.filter(l => l.tipo === tipo).reduce((s, l) => s + l.valor, 0);
+
+export default function FinanceiroClientes() {
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [lancs, setLancs] = useState<Lancamento[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [mes, setMes] = useState<string>(hoje().slice(0, 7));
+  const [busca, setBusca] = useState("");
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [soComMovimento, setSoComMovimento] = useState(true);
+  // janela de novo lançamento
+  const [dlg, setDlg] = useState(false);
+  const [fCliente, setFCliente] = useState<string>("");
+  const [fBuscaCli, setFBuscaCli] = useState("");
+  const [fTipo, setFTipo] = useState<Tipo>("custo");
+  const [fCat, setFCat] = useState("");
+  const [fDesc, setFDesc] = useState("");
+  const [fValor, setFValor] = useState("");
+  const [fData, setFData] = useState(hoje());
+  const [salvando, setSalvando] = useState(false);
+
+  const carregar = async () => {
+    const u = await usuarioAtual();
+    if (!u) return;
+    const [c, l] = await Promise.all([
+      supabase.from("declaracao_clientes" as any).select("id,nome").eq("owner_id", u.id).order("nome"), // eslint-disable-line @typescript-eslint/no-explicit-any
+      supabase.from("cliente_lancamentos" as any).select("id,cliente_id,tipo,categoria,descricao,valor,data") // eslint-disable-line @typescript-eslint/no-explicit-any
+        .eq("owner_id", u.id).order("data", { ascending: false }),
+    ]);
+    if (c.error || l.error) toast.error("Não consegui carregar o financeiro. Aperte F5.");
+    setClientes((c.data || []) as unknown as Cliente[]);
+    setLancs(((l.data || []) as any[]).map(x => ({ ...x, valor: Number(x.valor) }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+    setCarregando(false);
+  };
+  useEffect(() => { carregar(); }, []);
+
+  const meses = useMemo(() => {
+    const s = new Set(lancs.map(l => l.data.slice(0, 7)));
+    s.add(hoje().slice(0, 7));
+    return [...s].sort().reverse();
+  }, [lancs]);
+  const doPeriodo = useMemo(() => mes === "todos" ? lancs : lancs.filter(l => l.data.startsWith(mes)), [lancs, mes]);
+
+  const cobrado = somar(doPeriodo, "cobrado"), recebido = somar(doPeriodo, "recebido"), gastos = somar(doPeriodo, "custo");
+  // a receber é sempre de todo o tempo (o cliente pode pagar meses depois de cobrado)
+  const porCliente = useMemo(() => {
+    const m = new Map<string, Lancamento[]>();
+    for (const l of lancs) m.set(l.cliente_id, [...(m.get(l.cliente_id) || []), l]);
+    return m;
+  }, [lancs]);
+  const aReceberTotal = clientes.reduce((s, c) => {
+    const ls = porCliente.get(c.id) || [];
+    return s + Math.max(0, somar(ls, "cobrado") - somar(ls, "recebido"));
+  }, 0);
+  const gastosPorCategoria = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of doPeriodo) if (l.tipo === "custo") m.set(l.categoria || "Outro", (m.get(l.categoria || "Outro") || 0) + l.valor);
+    return [...m].sort((a, b) => b[1] - a[1]);
+  }, [doPeriodo]);
+
+  const linhas = useMemo(() => {
+    const q = busca.trim().toUpperCase();
+    return clientes
+      .filter(c => !q || c.nome.toUpperCase().includes(q))
+      .map(c => {
+        const todos = porCliente.get(c.id) || [];
+        const ls = mes === "todos" ? todos : todos.filter(l => l.data.startsWith(mes));
+        const rec = somar(ls, "recebido"), gas = somar(ls, "custo");
+        return { c, ls, cob: somar(ls, "cobrado"), rec, gas, lucro: rec - gas,
+          aReceber: Math.max(0, somar(todos, "cobrado") - somar(todos, "recebido")) };
+      })
+      .filter(r => !soComMovimento || r.ls.length || r.aReceber > 0 || q)
+      .sort((a, b) => b.ls.length - a.ls.length || a.c.nome.localeCompare(b.c.nome));
+  }, [clientes, porCliente, busca, mes, soComMovimento]);
+
+  const abrirNovo = (clienteId = "", tipo: Tipo = "custo") => {
+    setFCliente(clienteId); setFBuscaCli(""); setFTipo(tipo); setFCat(""); setFDesc(""); setFValor(""); setFData(hoje());
+    setDlg(true);
+  };
+  const salvar = async () => {
+    const valor = lerValor(fValor);
+    if (!fCliente) { toast.error("Escolha o cliente."); return; }
+    if (valor === null || valor <= 0) { toast.error("Digite o valor (ex.: 150,00)."); return; }
+    if (!fData) { toast.error("Escolha a data."); return; }
+    setSalvando(true);
+    const { error } = await supabase.from("cliente_lancamentos" as any).insert({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      cliente_id: fCliente, tipo: fTipo, categoria: fCat || (fTipo === "custo" ? "Outro" : ""), descricao: fDesc.trim(), valor, data: fData,
+    });
+    setSalvando(false);
+    if (error) { toast.error("Não consegui salvar: " + error.message); return; }
+    toast.success(`${NOME_TIPO[fTipo]} de ${reais(valor)} anotado.`);
+    setDlg(false);
+    setAberto(fCliente);
+    carregar();
+  };
+  const excluir = async (l: Lancamento) => {
+    if (!confirm(`Apagar ${NOME_TIPO[l.tipo].toLowerCase()} de ${reais(l.valor)} (${fmtData(l.data)})?`)) return;
+    const { error } = await supabase.from("cliente_lancamentos" as any).delete().eq("id", l.id); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (error) { toast.error("Não consegui apagar: " + error.message); return; }
+    setLancs(ls => ls.filter(x => x.id !== l.id));
+  };
+
+  const clientesDoDialogo = useMemo(() => {
+    const q = fBuscaCli.trim().toUpperCase();
+    return (q ? clientes.filter(c => c.nome.toUpperCase().includes(q)) : clientes).slice(0, 40);
+  }, [clientes, fBuscaCli]);
+  const nomeCliente = (id: string) => clientes.find(c => c.id === id)?.nome || "";
+
+  const Cartao = ({ titulo, valor, cor, dica }: { titulo: string; valor: number; cor: string; dica?: string }) => (
+    <Card><CardContent className="p-3">
+      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{titulo}</p>
+      <p className={`text-lg sm:text-xl font-bold font-mono ${cor}`}>{reais(valor)}</p>
+      {dica && <p className="text-[10px] text-muted-foreground">{dica}</p>}
+    </CardContent></Card>
+  );
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-[200px]">
+          <h1 className="text-xl font-bold flex items-center gap-2"><Wallet className="h-5 w-5 text-primary" />Financeiro dos Clientes</h1>
+          <p className="text-sm text-muted-foreground">O que você cobrou, recebeu e gastou com cada cliente. Só você vê.</p>
+        </div>
+        <select value={mes} onChange={e => setMes(e.target.value)}
+          className="h-9 rounded-md border bg-background px-2 text-sm">
+          {meses.map(m => <option key={m} value={m}>{nomeMes(m)}</option>)}
+          <option value="todos">Todos os meses</option>
+        </select>
+        <Button onClick={() => abrirNovo()} className="gap-1"><Plus className="h-4 w-4" />Lançamento</Button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <Cartao titulo="Cobrado" valor={cobrado} cor="text-sky-500" />
+        <Cartao titulo="Recebido" valor={recebido} cor="text-green-500" />
+        <Cartao titulo="Gastos" valor={gastos} cor="text-red-500" />
+        <Cartao titulo="Lucro" valor={recebido - gastos} cor={recebido - gastos >= 0 ? "text-primary" : "text-red-500"} dica="recebido − gastos" />
+        <Cartao titulo="A receber" valor={aReceberTotal} cor="text-amber-500" dica="de todos os meses" />
+      </div>
+
+      {gastosPorCategoria.length > 0 && (
+        <Card><CardContent className="p-3">
+          <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-2">Gastos por tipo {mes === "todos" ? "" : `— ${nomeMes(mes)}`}</p>
+          <div className="flex flex-wrap gap-2">
+            {gastosPorCategoria.map(([cat, v]) => (
+              <span key={cat} className="rounded-md border px-2 py-1 text-sm">{cat}: <b className="font-mono text-red-500">{reais(v)}</b></span>
+            ))}
+          </div>
+        </CardContent></Card>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-8 h-9" placeholder="Procurar cliente…" value={busca} onChange={e => setBusca(e.target.value)} />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
+          <input type="checkbox" checked={soComMovimento} onChange={e => setSoComMovimento(e.target.checked)} />
+          Só clientes com lançamento
+        </label>
+      </div>
+
+      <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-[11px] uppercase tracking-wider text-muted-foreground border-b">
+            <tr>
+              <th className="text-left p-2">Cliente</th>
+              <th className="text-right p-2">Cobrado</th>
+              <th className="text-right p-2">Recebido</th>
+              <th className="text-right p-2">Gastos</th>
+              <th className="text-right p-2">Lucro</th>
+              <th className="text-right p-2">A receber</th>
+              <th className="p-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {carregando && <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">Carregando…</td></tr>}
+            {!carregando && !linhas.length && (
+              <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">
+                {soComMovimento ? "Nenhum lançamento neste período. Clique em \"Lançamento\" para anotar." : "Nenhum cliente encontrado."}
+              </td></tr>
+            )}
+            {linhas.map(r => (<Fragment key={r.c.id}>
+              <tr key={r.c.id} className="border-b hover:bg-muted/40 cursor-pointer" onClick={() => setAberto(aberto === r.c.id ? null : r.c.id)}>
+                <td className="p-2 font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    {aberto === r.c.id ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}{r.c.nome.toUpperCase()}
+                  </span>
+                </td>
+                <td className="p-2 text-right font-mono text-sky-500">{r.cob ? reais(r.cob) : "—"}</td>
+                <td className="p-2 text-right font-mono text-green-500">{r.rec ? reais(r.rec) : "—"}</td>
+                <td className="p-2 text-right font-mono text-red-500">{r.gas ? reais(r.gas) : "—"}</td>
+                <td className={`p-2 text-right font-mono font-semibold ${r.lucro >= 0 ? "text-primary" : "text-red-500"}`}>{r.rec || r.gas ? reais(r.lucro) : "—"}</td>
+                <td className="p-2 text-right font-mono text-amber-500">{r.aReceber ? reais(r.aReceber) : "—"}</td>
+                <td className="p-2 text-right">
+                  <Button size="sm" variant="ghost" className="h-7 px-2" title="Novo lançamento para este cliente"
+                    onClick={e => { e.stopPropagation(); abrirNovo(r.c.id); }}><Plus className="h-4 w-4" /></Button>
+                </td>
+              </tr>
+              {aberto === r.c.id && (
+                <tr key={r.c.id + "-det"} className="border-b bg-muted/20">
+                  <td colSpan={7} className="p-2">
+                    {!(porCliente.get(r.c.id) || []).length
+                      ? <p className="text-muted-foreground text-sm px-2">Nenhum lançamento ainda.</p>
+                      : <div className="space-y-1">
+                          {(porCliente.get(r.c.id) || []).map(l => (
+                            <div key={l.id} className="flex items-center gap-3 px-2 text-sm">
+                              <span className="w-20 text-muted-foreground font-mono">{fmtData(l.data)}</span>
+                              <span className={`w-20 font-semibold ${COR_TIPO[l.tipo]}`}>{NOME_TIPO[l.tipo]}</span>
+                              <span className="flex-1">{[l.categoria, l.descricao].filter(Boolean).join(" — ")}</span>
+                              <span className={`font-mono ${COR_TIPO[l.tipo]}`}>{reais(l.valor)}</span>
+                              <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" title="Apagar" onClick={() => excluir(l)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>}
+                    <div className="flex gap-2 px-2 pt-2">
+                      <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "cobrado")}>+ Cobrado</Button>
+                      <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "recebido")}>+ Recebido</Button>
+                      <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "custo")}>+ Gasto</Button>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </Fragment>))}
+          </tbody>
+        </table>
+      </CardContent></Card>
+
+      <Dialog open={dlg} onOpenChange={setDlg}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Novo lançamento</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Cliente</p>
+              {fCliente
+                ? <div className="flex items-center gap-2">
+                    <span className="flex-1 font-medium text-sm">{nomeCliente(fCliente).toUpperCase()}</span>
+                    <Button size="sm" variant="ghost" onClick={() => setFCliente("")}>Trocar</Button>
+                  </div>
+                : <>
+                    <Input placeholder="Digite o nome…" value={fBuscaCli} onChange={e => setFBuscaCli(e.target.value)} autoFocus />
+                    <div className="max-h-40 overflow-y-auto border rounded-md mt-1">
+                      {clientesDoDialogo.map(c => (
+                        <div key={c.id} className="px-2 py-1 text-sm hover:bg-muted cursor-pointer" onClick={() => setFCliente(c.id)}>{c.nome.toUpperCase()}</div>
+                      ))}
+                      {!clientesDoDialogo.length && <p className="p-2 text-sm text-muted-foreground">Nenhum cliente com esse nome.</p>}
+                    </div>
+                  </>}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(["cobrado", "recebido", "custo"] as Tipo[]).map(t => (
+                <Button key={t} type="button" variant={fTipo === t ? "default" : "outline"} onClick={() => { setFTipo(t); setFCat(""); }}>
+                  {NOME_TIPO[t]}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground -mt-1">
+              {fTipo === "cobrado" ? "Valor do serviço combinado com o cliente." : fTipo === "recebido" ? "O que o cliente te pagou." : "O que você pagou pelo cliente."}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIAS[fTipo].map(c => (
+                <button key={c} type="button" onClick={() => setFCat(fCat === c ? "" : c)}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${fCat === c ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}>{c}</button>
+              ))}
+            </div>
+            <Input placeholder="Observação (opcional)" value={fDesc} onChange={e => setFDesc(e.target.value)} />
+            <div className="grid grid-cols-2 gap-2">
+              <Input placeholder="Valor (ex.: 150,00)" inputMode="decimal" value={fValor} onChange={e => setFValor(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") salvar(); }} />
+              <Input type="date" value={fData} onChange={e => setFData(e.target.value)} />
+            </div>
+            <Button className="w-full" disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : "Salvar"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
