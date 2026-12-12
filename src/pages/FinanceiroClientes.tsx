@@ -10,19 +10,20 @@ import { Wallet, Plus, Trash2, ChevronDown, ChevronRight, Search } from "lucide-
 
 // Financeiro dos clientes do Banco de Dados (o usuário pediu, 2026-12-11): por cliente, o que foi COBRADO, o que o
 // cliente já PAGOU (recebido) e o que o escritório GASTOU por ele (exame psicológico, clube de tiro, exame de tiro...).
-// Lucro = recebido − gastos. A receber = cobrado − recebido. Cada conta vê só os seus lançamentos (tabela
+// Lucro = recebido − gastos. 2026-12-12, o usuário: "o cobrado seria o recebido, não tem por que ter duas abas": ficou só
+// Recebido (o valor do serviço) e Gasto; lançamentos antigos de "cobrado" contam como recebido. Cada conta vê só os seus lançamentos (tabela
 // cliente_lancamentos, RLS pelo dono).
-type Tipo = "cobrado" | "recebido" | "custo";
+type Tipo = "recebido" | "custo";
 interface Lancamento { id: string; cliente_id: string; tipo: Tipo; categoria: string; descricao: string; valor: number; data: string }
 interface Cliente { id: string; nome: string }
 
+const FORMAS_PAGAMENTO = ["PIX", "Cartão", "Transferência", "Dinheiro", "Outros"];
 const CATEGORIAS: Record<Tipo, string[]> = {
-  cobrado: ["CR", "Registro de arma", "Autorização de compra", "Renovação de CRAF", "Guia de tráfego", "Outro serviço"],
-  recebido: ["PIX", "Dinheiro", "Cartão", "Transferência", "Outro"],
+  recebido: ["CR", "Registro de arma", "Autorização de compra", "Renovação de CRAF", "Guia de tráfego", "Outro serviço"],
   custo: ["Exame psicológico", "Clube de tiro", "Exame de tiro", "Laudo", "GRU", "Outro"],
 };
-const NOME_TIPO: Record<Tipo, string> = { cobrado: "Cobrado", recebido: "Recebido", custo: "Gasto" };
-const COR_TIPO: Record<Tipo, string> = { cobrado: "text-sky-500", recebido: "text-green-500", custo: "text-red-500" };
+const NOME_TIPO: Record<Tipo, string> = { recebido: "Recebido", custo: "Gasto" };
+const COR_TIPO: Record<Tipo, string> = { recebido: "text-green-500", custo: "text-red-500" };
 
 const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // "1.950,00", "1950,5", "1950.50" e "1950" viram número
@@ -56,6 +57,8 @@ export default function FinanceiroClientes() {
   const [fTipo, setFTipo] = useState<Tipo>("custo");
   const [fCat, setFCat] = useState("");
   const [fDesc, setFDesc] = useState("");
+  // forma de pagamento do Recebido (2026-12-12, o usuário pediu, embaixo do serviço). Vai na observação do lançamento
+  const [fForma, setFForma] = useState("PIX");
   const [fValor, setFValor] = useState("");
   const [fData, setFData] = useState(hoje());
   const [salvando, setSalvando] = useState(false);
@@ -70,7 +73,7 @@ export default function FinanceiroClientes() {
     ]);
     if (c.error || l.error) toast.error("Não consegui carregar o financeiro. Aperte F5.");
     setClientes((c.data || []) as unknown as Cliente[]);
-    setLancs(((l.data || []) as any[]).map(x => ({ ...x, valor: Number(x.valor) }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+    setLancs(((l.data || []) as any[]).map(x => ({ ...x, tipo: x.tipo === "cobrado" ? "recebido" : x.tipo, valor: Number(x.valor) }))); // eslint-disable-line @typescript-eslint/no-explicit-any
     setCarregando(false);
   };
   useEffect(() => { carregar(); }, []);
@@ -82,17 +85,12 @@ export default function FinanceiroClientes() {
   }, [lancs]);
   const doPeriodo = useMemo(() => mes === "todos" ? lancs : lancs.filter(l => l.data.startsWith(mes)), [lancs, mes]);
 
-  const cobrado = somar(doPeriodo, "cobrado"), recebido = somar(doPeriodo, "recebido"), gastos = somar(doPeriodo, "custo");
-  // a receber é sempre de todo o tempo (o cliente pode pagar meses depois de cobrado)
+  const recebido = somar(doPeriodo, "recebido"), gastos = somar(doPeriodo, "custo");
   const porCliente = useMemo(() => {
     const m = new Map<string, Lancamento[]>();
     for (const l of lancs) m.set(l.cliente_id, [...(m.get(l.cliente_id) || []), l]);
     return m;
   }, [lancs]);
-  const aReceberTotal = clientes.reduce((s, c) => {
-    const ls = porCliente.get(c.id) || [];
-    return s + Math.max(0, somar(ls, "cobrado") - somar(ls, "recebido"));
-  }, 0);
   const gastosPorCategoria = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of doPeriodo) if (l.tipo === "custo") m.set(l.categoria || "Outro", (m.get(l.categoria || "Outro") || 0) + l.valor);
@@ -107,10 +105,9 @@ export default function FinanceiroClientes() {
         const todos = porCliente.get(c.id) || [];
         const ls = mes === "todos" ? todos : todos.filter(l => l.data.startsWith(mes));
         const rec = somar(ls, "recebido"), gas = somar(ls, "custo");
-        return { c, ls, cob: somar(ls, "cobrado"), rec, gas, lucro: rec - gas,
-          aReceber: Math.max(0, somar(todos, "cobrado") - somar(todos, "recebido")) };
+        return { c, ls, rec, gas, lucro: rec - gas };
       })
-      .filter(r => !soComMovimento || r.ls.length || r.aReceber > 0 || q)
+      .filter(r => !soComMovimento || r.ls.length || q)
       .sort((a, b) => b.ls.length - a.ls.length || a.c.nome.localeCompare(b.c.nome));
   }, [clientes, porCliente, busca, mes, soComMovimento]);
 
@@ -118,19 +115,27 @@ export default function FinanceiroClientes() {
     setFCliente(clienteId); setFBuscaCli(""); setFTipo(tipo); setFCat(""); setFDesc(""); setFValor(""); setFData(hoje());
     setDlg(true);
   };
-  const salvar = async () => {
-    const valor = lerValor(fValor);
-    if (!fCliente) { toast.error("Escolha o cliente."); return; }
+  // rapido = salvo pelo clique no tipo (valor guardado): a janela fica aberta para lançar mais de um, e dá para desfazer
+  const salvar = async (rapido?: { categoria: string; valor: number }) => {
+    const valor = rapido ? rapido.valor : lerValor(fValor);
+    const categoria = rapido ? rapido.categoria : fCat || (fTipo === "custo" ? "Outro" : "");
+    if (!fCliente) { toast.error("Escolha o cliente primeiro."); return; }
     if (valor === null || valor <= 0) { toast.error("Digite o valor (ex.: 150,00)."); return; }
     if (!fData) { toast.error("Escolha a data."); return; }
     setSalvando(true);
-    const { error } = await supabase.from("cliente_lancamentos" as any).insert({ // eslint-disable-line @typescript-eslint/no-explicit-any
-      cliente_id: fCliente, tipo: fTipo, categoria: fCat || (fTipo === "custo" ? "Outro" : ""), descricao: fDesc.trim(), valor, data: fData,
-    });
+    const { data, error } = await supabase.from("cliente_lancamentos" as any).insert({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      cliente_id: fCliente, tipo: fTipo, categoria, descricao: (fTipo === "recebido" ? [fForma, fDesc.trim()] : [fDesc.trim()]).filter(Boolean).join(" — "), valor, data: fData,
+    }).select("id").single();
     setSalvando(false);
     if (error) { toast.error("Não consegui salvar: " + error.message); return; }
-    toast.success(`${NOME_TIPO[fTipo]} de ${reais(valor)} anotado.`);
-    setDlg(false);
+    const id = (data as unknown as { id: string } | null)?.id;
+    toast.success(`${NOME_TIPO[fTipo]} salvo: ${categoria ? categoria + " — " : ""}${reais(valor)}`, {
+      action: id ? { label: "Desfazer", onClick: async () => {
+        await supabase.from("cliente_lancamentos" as any).delete().eq("id", id); // eslint-disable-line @typescript-eslint/no-explicit-any
+        carregar();
+      } } : undefined,
+    });
+    if (!rapido) setDlg(false);
     setAberto(fCliente);
     carregar();
   };
@@ -152,11 +157,12 @@ export default function FinanceiroClientes() {
     for (const l of lancs) if (l.categoria && !m.has(l.tipo + "|" + l.categoria)) m.set(l.tipo + "|" + l.categoria, l.valor);
     return m;
   }, [lancs]);
+  // 2026-12-12, o usuário: "salvar no clique". Tipo com valor guardado: o clique já salva. Sem valor guardado: marca
+  // o tipo e espera o valor (o primeiro lançamento dele)
   const escolherCategoria = (c: string) => {
-    if (fCat === c) { setFCat(""); return; }
-    setFCat(c);
     const v = ultimoValor.get(fTipo + "|" + c);
-    if (v !== undefined) setFValor(v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    if (v !== undefined) { salvar({ categoria: c, valor: v }); return; }
+    setFCat(fCat === c ? "" : c);
   };
   const nomeCliente = (id: string) => clientes.find(c => c.id === id)?.nome || "";
 
@@ -183,12 +189,10 @@ export default function FinanceiroClientes() {
         <Button onClick={() => abrirNovo()} className="gap-1"><Plus className="h-4 w-4" />Lançamento</Button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Cartao titulo="Cobrado" valor={cobrado} cor="text-sky-500" />
+      <div className="grid grid-cols-3 gap-3">
         <Cartao titulo="Recebido" valor={recebido} cor="text-green-500" />
         <Cartao titulo="Gastos" valor={gastos} cor="text-red-500" />
         <Cartao titulo="Lucro" valor={recebido - gastos} cor={recebido - gastos >= 0 ? "text-primary" : "text-red-500"} dica="recebido − gastos" />
-        <Cartao titulo="A receber" valor={aReceberTotal} cor="text-amber-500" dica="de todos os meses" />
       </div>
 
       {gastosPorCategoria.length > 0 && (
@@ -218,18 +222,16 @@ export default function FinanceiroClientes() {
           <thead className="text-[11px] uppercase tracking-wider text-muted-foreground border-b">
             <tr>
               <th className="text-left p-2">Cliente</th>
-              <th className="text-right p-2">Cobrado</th>
               <th className="text-right p-2">Recebido</th>
               <th className="text-right p-2">Gastos</th>
               <th className="text-right p-2">Lucro</th>
-              <th className="text-right p-2">A receber</th>
               <th className="p-2" />
             </tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">Carregando…</td></tr>}
+            {carregando && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">Carregando…</td></tr>}
             {!carregando && !linhas.length && (
-              <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">
+              <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">
                 {soComMovimento ? "Nenhum lançamento neste período. Clique em \"Lançamento\" para anotar." : "Nenhum cliente encontrado."}
               </td></tr>
             )}
@@ -240,11 +242,9 @@ export default function FinanceiroClientes() {
                     {aberto === r.c.id ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}{r.c.nome.toUpperCase()}
                   </span>
                 </td>
-                <td className="p-2 text-right font-mono text-sky-500">{r.cob ? reais(r.cob) : "—"}</td>
                 <td className="p-2 text-right font-mono text-green-500">{r.rec ? reais(r.rec) : "—"}</td>
                 <td className="p-2 text-right font-mono text-red-500">{r.gas ? reais(r.gas) : "—"}</td>
                 <td className={`p-2 text-right font-mono font-semibold ${r.lucro >= 0 ? "text-primary" : "text-red-500"}`}>{r.rec || r.gas ? reais(r.lucro) : "—"}</td>
-                <td className="p-2 text-right font-mono text-amber-500">{r.aReceber ? reais(r.aReceber) : "—"}</td>
                 <td className="p-2 text-right">
                   <Button size="sm" variant="ghost" className="h-7 px-2" title="Novo lançamento para este cliente"
                     onClick={e => { e.stopPropagation(); abrirNovo(r.c.id); }}><Plus className="h-4 w-4" /></Button>
@@ -252,7 +252,7 @@ export default function FinanceiroClientes() {
               </tr>
               {aberto === r.c.id && (
                 <tr key={r.c.id + "-det"} className="border-b bg-muted/20">
-                  <td colSpan={7} className="p-2">
+                  <td colSpan={5} className="p-2">
                     {!(porCliente.get(r.c.id) || []).length
                       ? <p className="text-muted-foreground text-sm px-2">Nenhum lançamento ainda.</p>
                       : <div className="space-y-1">
@@ -269,7 +269,6 @@ export default function FinanceiroClientes() {
                           ))}
                         </div>}
                     <div className="flex gap-2 px-2 pt-2">
-                      <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "cobrado")}>+ Cobrado</Button>
                       <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "recebido")}>+ Recebido</Button>
                       <Button size="sm" variant="outline" onClick={() => abrirNovo(r.c.id, "custo")}>+ Gasto</Button>
                     </div>
@@ -302,32 +301,55 @@ export default function FinanceiroClientes() {
                     </div>
                   </>}
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(["cobrado", "recebido", "custo"] as Tipo[]).map(t => (
+            {fCliente && (() => {
+              const ls = porCliente.get(fCliente) || [];
+              const gas = somar(ls, "custo"), rec = somar(ls, "recebido");
+              return (
+                <div className="rounded-md border px-3 py-2 text-sm space-y-0.5">
+                  <div className="flex justify-between"><span>Recebido</span><span className="font-mono text-green-500">{reais(rec)}</span></div>
+                  <div className="flex justify-between"><span>− Gastos</span><span className="font-mono text-red-500">{reais(gas)}</span></div>
+                  <div className="flex justify-between font-semibold border-t pt-0.5"><span>= Lucro</span>
+                    <span className={`font-mono ${rec - gas >= 0 ? "text-primary" : "text-red-500"}`}>{reais(rec - gas)}</span></div>
+                </div>
+              );
+            })()}
+            <div className="grid grid-cols-2 gap-2">
+              {(["recebido", "custo"] as Tipo[]).map(t => (
                 <Button key={t} type="button" variant={fTipo === t ? "default" : "outline"} onClick={() => { setFTipo(t); setFCat(""); }}>
                   {NOME_TIPO[t]}
                 </Button>
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground -mt-1">
-              {fTipo === "cobrado" ? "Valor do serviço combinado com o cliente." : fTipo === "recebido" ? "O que o cliente te pagou." : "O que você pagou pelo cliente."}
-              {" "}Clique no tipo: o último valor usado nele já vem preenchido.
+              {fTipo === "recebido" ? "O valor do serviço que o cliente te pagou. Marque a forma de pagamento (embaixo) antes de clicar no serviço." : "O que você pagou pelo cliente."}
+              {" "}Tipo com valor: o clique já salva. Para outro valor, digite abaixo e clique em Salvar.
             </p>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIAS[fTipo].map(c => (
-                <button key={c} type="button" onClick={() => escolherCategoria(c)}
+                <button key={c} type="button" onClick={() => escolherCategoria(c)} disabled={salvando}
                   className={`rounded-full border px-2.5 py-1 text-xs ${fCat === c ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}>
                   {c}{ultimoValor.has(fTipo + "|" + c) && <b className="ml-1 font-mono">{reais(ultimoValor.get(fTipo + "|" + c)!)}</b>}
                 </button>
               ))}
             </div>
+            {fTipo === "recebido" && (
+              <div>
+                <p className="text-xs text-muted-foreground mb-1">Forma de pagamento</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {FORMAS_PAGAMENTO.map(fp => (
+                    <button key={fp} type="button" onClick={() => setFForma(fp)}
+                      className={`rounded-full border px-2.5 py-1 text-xs ${fForma === fp ? "bg-green-600 text-white border-green-600" : "hover:bg-muted"}`}>{fp}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <Input placeholder="Observação (opcional)" value={fDesc} onChange={e => setFDesc(e.target.value)} />
             <div className="grid grid-cols-2 gap-2">
               <Input placeholder="Valor (ex.: 150,00)" inputMode="decimal" value={fValor} onChange={e => setFValor(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") salvar(); }} />
               <Input type="date" value={fData} onChange={e => setFData(e.target.value)} />
             </div>
-            <Button className="w-full" disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : "Salvar"}</Button>
+            <Button className="w-full" disabled={salvando} onClick={() => salvar()}>{salvando ? "Salvando…" : "Salvar"}</Button>
           </div>
         </DialogContent>
       </Dialog>
