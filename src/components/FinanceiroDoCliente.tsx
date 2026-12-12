@@ -29,12 +29,35 @@ const lerValor = (t: string): number | null => {
 const hoje = () => new Date().toLocaleDateString("sv-SE");
 const fmtData = (d: string) => d.split("-").reverse().join("/");
 
-// grava a lista de uma vez (chamado pelo salvar do cadastro, com o id do cliente já salvo)
+// Preço guardado de cada gasto (tabela cliente_precos, 2026-12-12): não some quando os lançamentos são apagados.
+// Gasto que ainda não tem preço guardado usa o último lançamento dele.
+export async function carregarPrecosGastos(): Promise<Map<string, number>> {
+  const u = await usuarioAtual();
+  const m = new Map<string, number>();
+  if (!u) return m;
+  const [p, l] = await Promise.all([
+    supabase.from("cliente_precos" as any).select("categoria,valor").eq("owner_id", u.id), // eslint-disable-line @typescript-eslint/no-explicit-any
+    supabase.from("cliente_lancamentos" as any).select("categoria,valor") // eslint-disable-line @typescript-eslint/no-explicit-any
+      .eq("owner_id", u.id).eq("tipo", "custo").order("data", { ascending: false }).order("created_at", { ascending: false }).limit(300),
+  ]);
+  for (const x of (p.data || []) as any[]) if (x.categoria) m.set(x.categoria, Number(x.valor)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const x of (l.data || []) as any[]) if (x.categoria && !m.has(x.categoria)) m.set(x.categoria, Number(x.valor)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  return m;
+}
+
+// grava a lista de uma vez (com o id do cliente já salvo) e guarda o preço de cada gasto cadastrado
 export async function salvarLancamentos(clienteId: string, lista: LancPendente[]): Promise<string | null> {
   if (!lista.length) return null;
   const { error } = await supabase.from("cliente_lancamentos" as any).insert( // eslint-disable-line @typescript-eslint/no-explicit-any
     lista.map(p => ({ cliente_id: clienteId, tipo: p.tipo, categoria: p.categoria, descricao: p.descricao, valor: p.valor, data: p.data })));
-  return error ? error.message : null;
+  if (error) return error.message;
+  const precos = new Map<string, number>();
+  for (const p of lista) if (p.tipo === "custo" && p.categoria) precos.set(p.categoria, p.valor); // o último da lista vale
+  if (precos.size) {
+    await supabase.from("cliente_precos" as any).upsert( // eslint-disable-line @typescript-eslint/no-explicit-any
+      [...precos].map(([categoria, valor]) => ({ categoria, valor, updated_at: new Date().toISOString() })), { onConflict: "owner_id,categoria" });
+  }
+  return null;
 }
 
 export function FinanceiroDoCliente({ clienteId, pendentes, onPendentes }: {
@@ -57,11 +80,8 @@ export function FinanceiroDoCliente({ clienteId, pendentes, onPendentes }: {
     (async () => {
       const u = await usuarioAtual();
       if (!u) return;
-      // últimos valores de cada gasto (de todos os clientes), para já preencher
-      const { data: ult } = await supabase.from("cliente_lancamentos" as any).select("categoria,valor") // eslint-disable-line @typescript-eslint/no-explicit-any
-        .eq("owner_id", u.id).eq("tipo", "custo").order("data", { ascending: false }).order("created_at", { ascending: false }).limit(300);
-      const m = new Map<string, number>();
-      for (const x of (ult || []) as any[]) if (x.categoria && !m.has(x.categoria)) m.set(x.categoria, Number(x.valor)); // eslint-disable-line @typescript-eslint/no-explicit-any
+      // preço guardado de cada gasto, para já preencher
+      const m = await carregarPrecosGastos();
       if (vivo) setUltimoGasto(m);
       if (!clienteId) { if (vivo) setSalvos([]); return; }
       const { data: ls } = await supabase.from("cliente_lancamentos" as any) // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Wallet, Plus, Trash2, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { carregarPrecosGastos, salvarLancamentos } from "@/components/FinanceiroDoCliente";
 
 // Financeiro dos clientes do Banco de Dados (o usuário pediu, 2026-12-11): por cliente, o que foi COBRADO, o que o
 // cliente já PAGOU (recebido) e o que o escritório GASTOU por ele (exame psicológico, clube de tiro, exame de tiro...).
@@ -142,10 +143,9 @@ export default function FinanceiroClientes() {
     if (!fCliente) { toast.error("Escolha o cliente primeiro."); return; }
     if (!lista.length) { toast.error("Cadastre pelo menos um valor antes de salvar."); return; }
     setSalvando(true);
-    const { error } = await supabase.from("cliente_lancamentos" as any).insert( // eslint-disable-line @typescript-eslint/no-explicit-any
-      lista.map(p => ({ cliente_id: fCliente, tipo: p.tipo, categoria: p.categoria, descricao: p.descricao, valor: p.valor, data: p.data })));
+    const erro = await salvarLancamentos(fCliente, lista); // também guarda o preço de cada gasto
     setSalvando(false);
-    if (error) { toast.error("Não consegui salvar: " + error.message); return; }
+    if (erro) { toast.error("Não consegui salvar: " + erro); return; }
     toast.success(lista.length === 1 ? "1 lançamento salvo." : `${lista.length} lançamentos salvos.`);
     setPendentes([]);
     setDlg(false);
@@ -170,11 +170,10 @@ export default function FinanceiroClientes() {
   }, [clientes, fBuscaCli]);
   // Valor guardado de cada tipo (2026-12-12, o usuário: "o valor tem que ir cadastrando ao clicar"): o último valor
   // lançado em cada categoria fica salvo e aparece no botão; clicar nele já preenche o valor
-  const ultimoValor = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const l of lancs) if (l.categoria && !m.has(l.tipo + "|" + l.categoria)) m.set(l.tipo + "|" + l.categoria, l.valor);
-    return m;
-  }, [lancs]);
+  // preço guardado de cada gasto (tabela cliente_precos; não some quando o lançamento é apagado)
+  const [precos, setPrecos] = useState<Map<string, number>>(new Map());
+  useEffect(() => { carregarPrecosGastos().then(setPrecos); }, [lancs]);
+  const ultimoValor = useMemo(() => new Map([...precos].map(([c, v]) => ["custo|" + c, v] as [string, number])), [precos]);
   // clicar no tipo só marca. Gasto com valor guardado: já preenche o valor (dá para mudar). Serviço (Recebido): o valor
   // é sempre digitado (2026-12-12, o usuário: "não é pra ter preço aqui, o preço eu que escolho")
   const escolherCategoria = (c: string) => {

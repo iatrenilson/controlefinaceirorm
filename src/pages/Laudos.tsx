@@ -632,6 +632,22 @@ function CheckBtn({ checked, onClick, label }: { checked: boolean; onClick: () =
 // â"€â"€â"€ Component â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 const Laudos = () => {
   const [form, setForm] = useState<LaudoForm>(EMPTY);
+  // Clubes ligados/desligados por uma chavinha (o usuário pediu, 2026-12-12; antes o Juliet Papa era desligado no código).
+  // Fica no app_config ("laudos_clubes_desativados"), igual para todos; sem nada guardado, o Juliet Papa começa desligado
+  const [clubesOff, setClubesOff] = useState<string[]>(["juliet"]);
+  useEffect(() => {
+    supabase.from("app_config" as any).select("valor").eq("chave", "laudos_clubes_desativados").maybeSingle() // eslint-disable-line @typescript-eslint/no-explicit-any
+      .then(({ data }) => { const v = (data as { valor?: unknown } | null)?.valor; if (Array.isArray(v)) setClubesOff(v as string[]); });
+  }, []);
+  const ligarClube = async (id: string, ligar: boolean) => {
+    const antes = clubesOff;
+    const novo = ligar ? antes.filter(x => x !== id) : [...new Set([...antes, id])];
+    setClubesOff(novo);
+    if (!ligar && form.local === id) setForm(p => ({ ...p, local: "" }));
+    const { error } = await supabase.from("app_config" as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .upsert({ chave: "laudos_clubes_desativados", valor: novo, updated_at: new Date().toISOString() });
+    if (error) { setClubesOff(antes); toast.error("Não consegui mudar o clube (só o administrador pode)."); }
+  };
   const [laudoTipo, setLaudoTipo] = useState<"cr_cac" | "sinarm">("cr_cac");
   const [sinarmPorte, setSinarmPorte] = useState(false);
   const [pistOpen, setPistOpen] = useState(false);
@@ -1068,15 +1084,17 @@ const Laudos = () => {
               ["jorge",  "Arena Gun Clube - Jorge Mussa"],
               ["cta",    "CTA Iranduba"],
             ] as const).map(([id, nome]) => {
-              // Juliet Papa desativado por enquanto (o usuário pediu, 2026-11-25): aparece apagado e não deixa marcar
-              const desativado = id === "juliet";
-              if (desativado) return (
-                <div key={id} title="Desativado por enquanto" className="opacity-40 pointer-events-none select-none">
-                  <RadioBtn checked={false} onClick={() => {}} label={`${nome} (desativado)`} />
+              // desligado: aparece apagado e não deixa marcar; a chavinha no canto direito liga e desliga
+              const desativado = clubesOff.includes(id);
+              return (
+                <div key={id} className="flex items-center gap-2">
+                  <div className={desativado ? "flex-1 opacity-40 pointer-events-none select-none" : "flex-1"} title={desativado ? "Desativado" : undefined}>
+                    <RadioBtn checked={!desativado && form.local === id}
+                      onClick={() => set("local", form.local === id ? "" : id)} label={desativado ? `${nome} (desativado)` : nome} />
+                  </div>
+                  <Switch checked={!desativado} onCheckedChange={v => ligarClube(id, v)} title={desativado ? "Ativar clube" : "Desativar clube"} className="ml-auto" />
                 </div>
               );
-              return <RadioBtn key={id} checked={form.local === id}
-                onClick={() => set("local", form.local === id ? "" : id)} label={nome} />;
             })}
           </CardContent>
         </Card>
