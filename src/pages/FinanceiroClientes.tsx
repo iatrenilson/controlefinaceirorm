@@ -256,7 +256,7 @@ export default function FinanceiroClientes() {
                     {!(porCliente.get(r.c.id) || []).length
                       ? <p className="text-muted-foreground text-sm px-2">Nenhum lançamento ainda.</p>
                       : <div className="space-y-1">
-                          {(porCliente.get(r.c.id) || []).map(l => (
+                          {[...(porCliente.get(r.c.id) || [])].sort((a, b) => (a.tipo === "recebido" ? 0 : 1) - (b.tipo === "recebido" ? 0 : 1) || b.data.localeCompare(a.data)).map(l => /* Recebido sempre no topo (o usuário pediu, 2026-12-12) */ (
                             <div key={l.id} className="flex items-center gap-3 px-2 text-sm">
                               <span className="w-20 text-muted-foreground font-mono">{fmtData(l.data)}</span>
                               <span className={`w-20 font-semibold ${COR_TIPO[l.tipo]}`}>{NOME_TIPO[l.tipo]}</span>
