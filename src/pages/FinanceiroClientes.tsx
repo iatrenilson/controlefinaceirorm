@@ -145,6 +145,19 @@ export default function FinanceiroClientes() {
     const q = fBuscaCli.trim().toUpperCase();
     return (q ? clientes.filter(c => c.nome.toUpperCase().includes(q)) : clientes).slice(0, 40);
   }, [clientes, fBuscaCli]);
+  // Valor guardado de cada tipo (2026-12-12, o usuário: "o valor tem que ir cadastrando ao clicar"): o último valor
+  // lançado em cada categoria fica salvo e aparece no botão; clicar nele já preenche o valor
+  const ultimoValor = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of lancs) if (l.categoria && !m.has(l.tipo + "|" + l.categoria)) m.set(l.tipo + "|" + l.categoria, l.valor);
+    return m;
+  }, [lancs]);
+  const escolherCategoria = (c: string) => {
+    if (fCat === c) { setFCat(""); return; }
+    setFCat(c);
+    const v = ultimoValor.get(fTipo + "|" + c);
+    if (v !== undefined) setFValor(v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  };
   const nomeCliente = (id: string) => clientes.find(c => c.id === id)?.nome || "";
 
   const Cartao = ({ titulo, valor, cor, dica }: { titulo: string; valor: number; cor: string; dica?: string }) => (
@@ -298,11 +311,14 @@ export default function FinanceiroClientes() {
             </div>
             <p className="text-[11px] text-muted-foreground -mt-1">
               {fTipo === "cobrado" ? "Valor do serviço combinado com o cliente." : fTipo === "recebido" ? "O que o cliente te pagou." : "O que você pagou pelo cliente."}
+              {" "}Clique no tipo: o último valor usado nele já vem preenchido.
             </p>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIAS[fTipo].map(c => (
-                <button key={c} type="button" onClick={() => setFCat(fCat === c ? "" : c)}
-                  className={`rounded-full border px-2.5 py-1 text-xs ${fCat === c ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}>{c}</button>
+                <button key={c} type="button" onClick={() => escolherCategoria(c)}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${fCat === c ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"}`}>
+                  {c}{ultimoValor.has(fTipo + "|" + c) && <b className="ml-1 font-mono">{reais(ultimoValor.get(fTipo + "|" + c)!)}</b>}
+                </button>
               ))}
             </div>
             <Input placeholder="Observação (opcional)" value={fDesc} onChange={e => setFDesc(e.target.value)} />
