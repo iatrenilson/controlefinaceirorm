@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
 import { cn, norm } from "@/lib/utils";
 import { format, parseISO, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -1965,6 +1966,9 @@ export default function Declaracoes() {
     () => sessionStorage.getItem("decl_clientes_cache") === null
   );
   const [dialogClienteOpen, setDialogClienteOpen] = useState(false);
+  // valores do Financeiro cadastrados no formulário do cliente, gravados junto ao salvar (2026-12-12)
+  const [finPendentes, setFinPendentes] = useState<LancPendente[]>([]);
+  useEffect(() => { if (dialogClienteOpen) setFinPendentes([]); }, [dialogClienteOpen]);
   const [mostrarClientes, setMostrarClientes] = useState(true);
   // Carteira digital de cada cliente: a carteira guarda o CPF do cliente → id da carteira por CPF (só números)
   const [carteiraPorCpf, setCarteiraPorCpf] = useState<Record<string, string>>({});
@@ -2752,7 +2756,13 @@ export default function Declaracoes() {
       }
     };
     // Cliente novo salvo: manda os documentos que ficaram pendentes no cadastro
+    // e os valores do Financeiro cadastrados no formulário (cliente novo ou edição)
     const mandarPendentes = async (id: string | null) => {
+      if (id && finPendentes.length) {
+        const erroFin = await salvarLancamentos(id, finPendentes);
+        if (erroFin) sonnerToast.error("O cliente foi salvo, mas os valores do Financeiro não: " + erroFin);
+        else setFinPendentes([]);
+      }
       if (editandoId || !id || docsPendentes.size === 0) return;
       const tid = sonnerToast.loading(`Enviando ${docsPendentes.size} documento(s)...`);
       try { await enviarPendentes(id); } finally { sonnerToast.dismiss(tid); }
@@ -4167,6 +4177,8 @@ export default function Declaracoes() {
               )}
             </div>
           </div>
+          {/* Financeiro do cliente: fechado (um botão), abre só quando clicar (o usuário pediu, 2026-12-12) */}
+          <FinanceiroDoCliente clienteId={editandoId || null} pendentes={finPendentes} onPendentes={setFinPendentes} />
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { setDialogClienteOpen(false); setAbaDocsForm(false); }}>Cancelar</Button>
             <Button size="sm" className="h-8 text-xs gap-1.5" onClick={salvarCliente} disabled={savingCliente}>
