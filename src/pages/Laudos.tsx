@@ -1092,7 +1092,7 @@ const Laudos = () => {
                     <RadioBtn checked={!desativado && form.local === id}
                       onClick={() => set("local", form.local === id ? "" : id)} label={desativado ? `${nome} (desativado)` : nome} />
                   </div>
-                  <Switch checked={!desativado} onCheckedChange={v => ligarClube(id, v)} title={desativado ? "Ativar clube" : "Desativar clube"} className="ml-auto" />
+                  <Switch checked={!desativado} onCheckedChange={v => ligarClube(id, v)} title={desativado ? "Ativar clube" : "Desativar clube"} className="ml-auto scale-[0.7] origin-right" />
                 </div>
               );
             })}
