@@ -53,6 +53,41 @@ const partesConsultaGeral = (msg: string) => {
   };
 };
 
+// "Consulta feita" arrumado (2026-12-12, o usuário: "fica tudo embaralhado, não consigo ver o que está em análise"):
+// o texto vem do banco como "🔵 Portal PF: Serviço: status · … ‖ 🟢 Sinarm CAC: …". Aqui vira um processo por linha,
+// separado por sistema; o que ainda não terminou (em análise, aguardando pagamento…) fica em amarelo, em cima.
+const TERMINADO = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid)/i;
+function ResumoConsulta({ mensagem }: { mensagem: string }) {
+  const sistemas = mensagem.split(" ‖ ").map(parte => {
+    const m = parte.match(/^([\s\S]*?(?:Portal PF|Sinarm CAC)):\s*([\s\S]*)$/);
+    if (!m) return null;
+    const itens = m[2].split(" · ").map(t => {
+      const i = t.lastIndexOf(": ");
+      const servico = i > 0 ? t.slice(0, i) : t, status = i > 0 ? t.slice(i + 2) : "";
+      return { servico, status, andamento: !!status && !TERMINADO.test(status.trim()) };
+    }).sort((a, b) => Number(b.andamento) - Number(a.andamento));
+    return { nome: m[1].trim(), itens };
+  }).filter(Boolean) as { nome: string; itens: { servico: string; status: string; andamento: boolean }[] }[];
+  if (!sistemas.length) return <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{mensagem}</p>;
+  return (
+    <div className="mt-1 space-y-1.5">
+      {sistemas.map(sis => (
+        <div key={sis.nome}>
+          <p className="text-[11px] font-semibold text-foreground/80">{sis.nome}</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {sis.itens.map((it, k) => (
+              <li key={k} className={`text-xs leading-snug pl-2 border-l-2 ${it.andamento ? "border-amber-500" : "border-green-600/60"}`}>
+                <span className="text-muted-foreground">{it.servico}</span>
+                {it.status && <> — <b className={it.andamento ? "text-amber-500" : "text-green-500"}>{it.status}</b></>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boolean }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [avisos, setAvisos] = useState<AvisoDoc[]>([]);
@@ -380,7 +415,9 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
                       <p className="text-sm font-semibold">{n.titulo}</p>
                       {ehConsultaGeral(n.titulo)
                         ? <p className="text-xs text-primary mt-0.5 font-medium">Toque para ver cliente por cliente ›</p>
-                        : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>}
+                        : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
+                          ? <ResumoConsulta mensagem={n.mensagem} />
+                          : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>}
                       <p className="text-[10px] text-muted-foreground/70 mt-1">
                         {format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}
                       </p>
