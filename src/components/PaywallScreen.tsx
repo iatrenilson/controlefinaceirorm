@@ -163,7 +163,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
         {/* Price */}
         <div className="rounded-xl border bg-card p-3">
           <p className="text-xs text-muted-foreground uppercase tracking-wider">Plano Mensal</p>
-          <p className="text-3xl font-bold text-primary mt-1">R$ 199,90<span className="text-base font-normal text-muted-foreground">/mês</span></p>
+          <p className="text-3xl font-bold text-primary mt-1">R$ 349,99<span className="text-base font-normal text-muted-foreground">/mês</span></p>
           <p className="text-xs text-muted-foreground mt-1">Acesso renovado automaticamente após o pagamento</p>
         </div>
 
@@ -261,7 +261,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
                 />
               )}
               <span className="relative z-10 tracking-wide">
-                {loadingPayment ? "Gerando PIX..." : "Gerar PIX — R$ 199,90"}
+                {loadingPayment ? "Gerando PIX..." : "Gerar PIX — R$ 349,99"}
               </span>
             </button>
           )}
