@@ -1874,19 +1874,46 @@ function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; d
     return () => { vivo = false; criadas.forEach(u => URL.revokeObjectURL(u)); };
   }, [docs]);
   const irPara = (num: string) => corpo.current?.querySelector(`[data-doc="${num}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Qual documento está no topo da janela agora (o número dele fica aceso lá em cima)
+  const [atual, setAtual] = useState(0);
+  const docNoTopo = () => {
+    const c = corpo.current;
+    if (!c) return 0;
+    const topo = c.getBoundingClientRect().top + 40;
+    const secoes = Array.from(c.querySelectorAll<HTMLElement>("[data-doc]"));
+    let i = 0;
+    secoes.forEach((sec, k) => { if (sec.getBoundingClientRect().top <= topo) i = k; });
+    return i;
+  };
+  // Setas ← e → (e PageUp/PageDown) passam para o documento anterior/seguinte (2026-12-12)
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      const alvo = e.target as HTMLElement | null;
+      if (alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName))) return;
+      const passo = e.key === "ArrowRight" || e.key === "PageDown" ? 1 : e.key === "ArrowLeft" || e.key === "PageUp" ? -1 : 0;
+      if (!passo || !docs.length) return;
+      e.preventDefault();
+      const novo = Math.min(docs.length - 1, Math.max(0, docNoTopo() + passo));
+      setAtual(novo);
+      irPara(docs[novo].num);
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs]);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent ref={janela} aria-describedby={undefined} className="max-w-[96vw] w-[96vw] h-[94vh] p-0 gap-0 flex flex-col overflow-hidden">
         <div className="px-4 py-3 pr-12 border-b border-border/40 flex-shrink-0 space-y-2">
-          <DialogTitle className="text-sm font-semibold truncate">Documentos de {nomeCliente} ({docs.length})</DialogTitle>
+          <DialogTitle className="text-sm font-semibold truncate">Documentos de {nomeCliente} ({docs.length}) <span className="ml-2 text-[11px] font-normal text-muted-foreground">use as setas ← → para passar</span></DialogTitle>
           <div className="flex flex-wrap gap-1">
             {docs.map(d => (
-              <button key={d.num} type="button" title={d.titulo} onClick={() => irPara(d.num)}
-                className="text-[11px] font-bold min-w-7 px-2 py-0.5 rounded-md border border-primary/40 text-primary hover:bg-primary/15">{d.num}</button>
+              <button key={d.num} type="button" title={d.titulo} onClick={() => { setAtual(docs.indexOf(d)); irPara(d.num); }}
+                className={`text-[11px] font-bold min-w-7 px-2 py-0.5 rounded-md border border-primary/40 ${docs[atual]?.num === d.num ? "bg-primary text-primary-foreground" : "text-primary hover:bg-primary/15"}`}>{d.num}</button>
             ))}
           </div>
         </div>
-        <div ref={corpo} className="flex-1 min-h-0 overflow-y-auto bg-black/40 p-3 space-y-4">
+        <div ref={corpo} onScroll={() => setAtual(docNoTopo())} className="flex-1 min-h-0 overflow-y-auto bg-black/40 p-3 space-y-4">
           {docs.map(d => {
             const u = urls[d.storagePath];
             const imagem = /\.(png|jpg|jpeg|gif|webp)$/i.test(d.fileName);
