@@ -77,7 +77,12 @@ function ResumoConsulta({ mensagem }: { mensagem: string }) {
           <ul className="mt-0.5 space-y-0.5">
             {sis.itens.map((it, k) => (
               <li key={k} className={`text-xs leading-snug pl-2 border-l-2 ${it.andamento ? "border-amber-500" : "border-green-600/60"}`}>
-                <span className="text-muted-foreground">{it.servico}</span>
+                {(() => { // desde 14/12/2026 vem "Serviço (protocolo)": o protocolo fica menor
+                  const p = it.servico.match(/^(.*) \(([\d.\-\/]+)\)$/);
+                  return p
+                    ? <><span className="text-muted-foreground">{p[1]}</span> <span className="text-[10px] text-muted-foreground/70">nº {p[2]}</span></>
+                    : <span className="text-muted-foreground">{it.servico}</span>;
+                })()}
                 {it.status && <> — <b className={it.andamento ? "text-amber-500" : "text-green-500"}>{it.status}</b></>}
               </li>
             ))}

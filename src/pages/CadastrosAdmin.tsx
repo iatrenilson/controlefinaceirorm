@@ -18,6 +18,7 @@ interface CacCadastro {
   id: string;
   nome: string;
   cpf: string | null;
+  telefone?: string | null;
   endereco: string | null;
   numero: string | null;
   complemento: string | null;
@@ -760,6 +761,19 @@ export default function CadastrosAdmin() {
                       <p className="font-semibold text-sm truncate">{c.nome.toUpperCase()}</p>
                       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                         {c.cpf      && <span>CPF: {c.cpf}</span>}
+                        {/* telefone com botão de copiar, para chamar no WhatsApp (2026-12-14, o usuário pediu) */}
+                        {c.telefone && (
+                          <span className="inline-flex items-center gap-1">
+                            Tel: <span className="text-foreground/90">{c.telefone}</span>
+                            <button type="button" title="Copiar o número"
+                              onClick={() => navigator.clipboard.writeText(c.telefone!.replace(/\D/g, "")).then(
+                                () => toast.success("Número copiado! É só colar no WhatsApp."),
+                                () => toast.error("Não deu para copiar"))}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-primary/30 text-primary hover:bg-primary/15">
+                              <Copy className="h-3 w-3" />Copiar
+                            </button>
+                          </span>
+                        )}
                         {c.endereco && <span>{c.endereco}{c.numero ? `, Nº ${c.numero}` : ""}{c.complemento ? ` - ${c.complemento}` : ""}</span>}
                         {c.bairro   && <span>Bairro: {c.bairro}</span>}
                         {(c.cidade || c.estado) && <span>{c.cidade}{c.cidade && c.estado ? " - " : ""}{c.estado}</span>}
