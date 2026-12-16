@@ -2051,7 +2051,8 @@ export default function Declaracoes() {
   // processo em andamento e login gov no cadastro (a mesma regra da consulta do dia, criarConsultaGeral em site-funcs.js
   // da extensão). Os pedidos dos próprios clientes continuam passando na frente.
   const consultarTodos = async () => {
-    const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid)/i;
+    // "Iniciado" (Sinarm CAC) = pedido começado e nunca enviado: não é processo em andamento (2026-12-16, ALEXANDRE AXL)
+    const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid|iniciad)/i;
     const tid = sonnerToast.loading("Montando a lista de consultas…");
     try {
       const { data: procs, error } = await supabase.from("processos_pf" as any).select("cliente_id,status,descricao");
