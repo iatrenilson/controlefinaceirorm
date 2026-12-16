@@ -2051,8 +2051,7 @@ export default function Declaracoes() {
   // processo em andamento e login gov no cadastro (a mesma regra da consulta do dia, criarConsultaGeral em site-funcs.js
   // da extensão). Os pedidos dos próprios clientes continuam passando na frente.
   const consultarTodos = async () => {
-    // "Iniciado" (Sinarm CAC) = pedido começado e nunca enviado: não é processo em andamento (2026-12-16, ALEXANDRE AXL)
-    const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid|iniciad)/i;
+    const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid)/i;
     const tid = sonnerToast.loading("Montando a lista de consultas…");
     try {
       const { data: procs, error } = await supabase.from("processos_pf" as any).select("cliente_id,status,descricao");
@@ -2062,7 +2061,8 @@ export default function Declaracoes() {
         .map(p => p.cliente_id as string));
       const { data: fila } = await supabase.from("pedidos_atualizacao" as any).select("cliente_id").in("status", ["pendente", "rodando"]);
       for (const f of (fila ?? []) as any[]) andamento.delete(f.cliente_id);
-      const com = clientes.filter(c => andamento.has(c.id) && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true }));
+      // etiqueta "Concluído" = nada mais a consultar; só aparece se o próprio cliente pedir pelo app (2026-12-16, o usuário)
+      const com = clientes.filter(c => andamento.has(c.id) && c.status !== "completo" && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true }));
       if (!com.length) { sonnerToast.info("Nenhum processo em andamento para consultar (ou já estão na fila)."); return; }
       const { error: e2 } = await supabase.from("pedidos_atualizacao" as any).insert(com as any);
       if (e2) throw e2;
