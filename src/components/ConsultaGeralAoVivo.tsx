@@ -65,7 +65,7 @@ export default function ConsultaGeralAoVivo() {
         const novosFeitos = doLote.filter(p => p.status === "feito" && !feitosRef.current.has(p.id));
         if (novosFeitos.length) {
           const ids = novosFeitos.map(p => p.cliente_id);
-          const { data: procs } = await supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao,origem").in("cliente_id", ids);
+          const { data: procs } = await supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao,origem,protocolo").in("cliente_id", ids);
           setStatus(ant => {
             const n = { ...ant };
             for (const id of ids) {
@@ -73,7 +73,8 @@ export default function ConsultaGeralAoVivo() {
                 .filter(p => p.cliente_id === id && p.status && !/rascunho/i.test(p.descricao || ""))
                 // em andamento primeiro e com o sistema na frente (2026-12-01, o usuário pediu)
                 .sort((a, b) => Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(a.status)) - Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(b.status)))
-                .map(p => `${p.origem === "sinarm" ? "🟢 Sinarm CAC" : "🔵 Portal PF"} · ${curto(p.servico)}: ${p.status}`))];
+                // com o protocolo: dois pedidos iguais viravam uma linha só (2026-12-16, CARLOS WILLIAMS)
+                .map(p => `${p.origem === "sinarm" ? "🟢 Sinarm CAC" : "🔵 Portal PF"} · ${curto(p.servico)}${p.protocolo ? ` nº ${p.protocolo}` : ""}: ${p.status}`))];
             }
             return n;
           });
