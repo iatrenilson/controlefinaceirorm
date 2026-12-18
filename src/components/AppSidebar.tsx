@@ -1,4 +1,4 @@
-import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle } from "lucide-react";
+import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle, MessagesSquare } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -302,6 +302,16 @@ export function AppSidebar() {
                       <NavLink to="/anotacoes" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <StickyNote className="h-[18px] w-[18px]" />
                         <span>Anotações</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  {/* Atendimento (2026-12-18): caixa de entrada do WhatsApp (conversas, chat e ficha do cliente) */}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="Atendimento">
+                      <NavLink to="/atendimento" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <MessagesSquare className="h-[18px] w-[18px]" />
+                        <span>Atendimento</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

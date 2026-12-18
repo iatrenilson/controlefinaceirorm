@@ -3040,6 +3040,14 @@ export default function Declaracoes() {
     else if (open === "residencia") { setFormRes(EMPTY_FORM_RES); setConferenciaRes({ declarante: null, declarado: null }); clearRg(); clearComp(); setDialogResOpen(true); }
     else if (open === "dsa") { setFormDSA(EMPTY_FORM_DSA); setDialogDSAOpen(true); }
     else if (open === "craf") { setCrafNome(""); clearNotaFiscal(); clearAutorizacaoCompra(); clearCnhCraf(); setDialogCrafOpen(true); }
+    // "Cadastrar cliente" da tela Atendimento (WhatsApp, 2026-12-18): abre o cadastro já com o nome e o telefone
+    else if (open === "cliente") {
+      abrirNovoCliente();
+      let d: { nome?: string; tel?: string } = {};
+      try { d = JSON.parse(sessionStorage.getItem("novo_cliente_whats") || "{}"); } catch { /* sem dados */ }
+      sessionStorage.removeItem("novo_cliente_whats");
+      setFormCliente(p => ({ ...p, nome: String(d.nome || "").toUpperCase(), telefone: String(d.tel || "") }));
+    }
     setSearchParams({}, { replace: true });
   }, [searchParams]);
 
