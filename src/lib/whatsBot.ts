@@ -12,6 +12,8 @@ export interface ConfigWhats {
   semCadastro: string;     // pediu o andamento, mas o número não está no cadastro
   pausaMinutos: number;    // depois de responder, espera este tempo antes de mandar a saudação de novo para o mesmo contato
   quietoMinutos: number;   // você escreveu na conversa há menos que isso: o robô não responde (você está atendendo)
+  enquete: boolean;        // o menu ({menu}) vai como enquete do WhatsApp: o cliente toca na opção (2026-12-18)
+  enqueteTitulo: string;
 }
 
 const id = () => Math.random().toString(36).slice(2, 9);
@@ -34,6 +36,8 @@ export const CONFIG_PADRAO: ConfigWhats = {
   semCadastro: "Não encontrei seu cadastro por este número. 🤔 Um atendente vai te responder em instantes para ver o seu processo.",
   pausaMinutos: 240,
   quietoMinutos: 30,
+  enquete: true,
+  enqueteTitulo: "Toque na opção 👇",
 };
 
 const norm = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -43,7 +47,7 @@ export interface Contexto {
   primeira: boolean;                         // primeira mensagem do contato (ou depois da pausa)
   cliente?: { nome: string; link: string } | null;
 }
-export interface Resposta { texto: string; avisar: boolean; motivo: string }
+export interface Resposta { texto: string; avisar: boolean; motivo: string; enquete?: { titulo: string; opcoes: string[] } }
 
 export function menuNumerado(cfg: ConfigWhats) {
   return cfg.assuntos.map((a, i) => `*${i + 1}* – ${a.titulo}`).join("\n");
@@ -57,9 +61,16 @@ function preencher(t: string, cfg: ConfigWhats, ctx: Contexto) {
     .replace(/\{link\}/g, ctx.cliente?.link || "")
     .replace(/\{menu\}/g, menuNumerado(cfg));
 }
+// com a enquete ligada, o {menu} sai do texto e vai como enquete (até 12 opções)
+function comMenu(t: string, cfg: ConfigWhats, ctx: Contexto, base: Omit<Resposta, "texto">): Resposta {
+  if (cfg.enquete !== false && t.includes("{menu}"))
+    return { ...base, texto: preencher(t.replace(/\{menu\}/g, ""), cfg, ctx).trim().replace(/\s*(responda|digite|escolha)[^\n]*(n[uú]mero|op[cç][aã]o)[^\n]*:?\s*$/i, "").trim(),
+      enquete: { titulo: cfg.enqueteTitulo || "Toque na opção 👇", opcoes: cfg.assuntos.slice(0, 12).map(a => a.titulo) } };
+  return { ...base, texto: preencher(t, cfg, ctx) };
+}
 function doAssunto(a: Assunto, cfg: ConfigWhats, ctx: Contexto): Resposta {
-  if (a.tipo === "andamento" && !ctx.cliente) return { texto: preencher(cfg.semCadastro, cfg, ctx), avisar: true, motivo: "andamento sem cadastro" };
-  return { texto: preencher(a.resposta, cfg, ctx), avisar: a.tipo === "atendente", motivo: a.titulo };
+  if (a.tipo === "andamento" && !ctx.cliente) return comMenu(cfg.semCadastro, cfg, ctx, { avisar: true, motivo: "andamento sem cadastro" });
+  return comMenu(a.resposta, cfg, ctx, { avisar: a.tipo === "atendente", motivo: a.titulo });
 }
 
 // O que responder para a mensagem do cliente
@@ -79,8 +90,8 @@ export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto): Re
     if (p > pontos) { melhor = a; pontos = p; }
   }
   if (melhor) return doAssunto(melhor, cfg, ctx);
-  if (ctx.primeira || SAUDACAO.test(t)) return { texto: preencher(cfg.saudacao, cfg, ctx), avisar: false, motivo: "saudação" };
-  return { texto: preencher(cfg.naoEntendi, cfg, ctx), avisar: true, motivo: "não entendeu" };
+  if (ctx.primeira || SAUDACAO.test(t)) return comMenu(cfg.saudacao, cfg, ctx, { avisar: false, motivo: "saudação" });
+  return comMenu(cfg.naoEntendi, cfg, ctx, { avisar: true, motivo: "não entendeu" });
 }
 
 export const CHAVE_CONFIG = "whatsapp_bot";

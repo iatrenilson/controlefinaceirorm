@@ -18,7 +18,7 @@ const ROTULO_TIPO: Record<TipoAssunto, string> = {
   atendente: "Chamar atendente (avisa no sino)",
 };
 
-interface Bolha { de: "cliente" | "robo"; texto: string; aviso?: string }
+interface Bolha { de: "cliente" | "robo"; texto: string; aviso?: string; enquete?: { titulo: string; opcoes: string[] } }
 
 // *negrito* do WhatsApp na pré-visualização
 function TextoWhats({ t }: { t: string }) {
@@ -74,12 +74,14 @@ export default function WhatsAppBot() {
     if (!(await salvar(c))) setCfg(cfg);
   };
 
-  const enviarTeste = () => {
-    if (!cfg || !msg.trim()) return;
+  const enviarTeste = (escrito?: string, mostrar?: string) => {
+    const m = escrito ?? msg;
+    if (!cfg || !m.trim()) return;
     const primeira = !conversa.length;
-    const r = responder(cfg, msg, { primeira, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
-    setConversa(cv => [...cv, { de: "cliente", texto: msg }, { de: "robo", texto: r.texto, aviso: r.avisar ? `🔔 Aviso no sino: ${r.motivo}` : "" }]);
-    setMsg("");
+    const r = responder(cfg, m, { primeira, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
+    setConversa(cv => [...cv, { de: "cliente", texto: mostrar ?? m },
+      { de: "robo", texto: r.texto, aviso: r.avisar ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete }]);
+    if (escrito === undefined) setMsg("");
   };
 
   if (!cfg) return <div className="p-4 text-sm text-muted-foreground">Carregando…</div>;
@@ -103,6 +105,15 @@ export default function WhatsAppBot() {
       <div className="grid gap-4 lg:grid-cols-[1fr_380px] items-start">
         {/* mensagens */}
         <div className="space-y-4">
+          <section className="rounded-lg border p-3 space-y-2">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <Switch checked={cfg.enquete !== false} onCheckedChange={v => mudar({ enquete: v })} />
+              Mandar o menu como enquete (o cliente só toca na opção)
+            </label>
+            <p className="text-xs text-muted-foreground">Onde tiver <b>{"{menu}"}</b>, vai uma enquete do WhatsApp com os assuntos (até 12). O cliente também pode digitar o número ou a palavra.</p>
+            {cfg.enquete !== false && <Input className="h-8 text-sm" value={cfg.enqueteTitulo ?? "Toque na opção 👇"} onChange={e => mudar({ enqueteTitulo: e.target.value })} placeholder="Título da enquete" />}
+          </section>
+
           <section className="rounded-lg border p-3 space-y-2">
             <p className="font-semibold text-sm">Mensagem de boas-vindas</p>
             <p className="text-xs text-muted-foreground">Vai na primeira mensagem do cliente (e quando ele manda "oi" ou "menu"). <b>{"{menu}"}</b> vira a lista numerada dos assuntos; <b>{"{, nome}"}</b> põe o primeiro nome do cliente cadastrado.</p>
@@ -174,7 +185,19 @@ export default function WhatsAppBot() {
             {conversa.map((b, i) => (
               <div key={i} className={`flex ${b.de === "cliente" ? "justify-start" : "justify-end"}`}>
                 <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-[13px] whitespace-pre-wrap break-words ${b.de === "cliente" ? "bg-[#202c33] text-white" : "bg-[#005c4b] text-white"}`}>
-                  <TextoWhats t={b.texto} />
+                  {b.texto && <TextoWhats t={b.texto} />}
+                  {b.enquete && (
+                    <div className={`${b.texto ? "mt-2 pt-2 border-t border-white/15" : ""} space-y-1`}>
+                      <p className="font-semibold">📊 {b.enquete.titulo}</p>
+                      {b.enquete.opcoes.map((o, k) => (
+                        <button key={k} onClick={() => enviarTeste(String(k + 1), `[escolheu: ${o}]`)}
+                          className="w-full text-left flex items-center gap-2 rounded px-2 py-1 bg-black/20 hover:bg-black/35">
+                          <span className="h-3.5 w-3.5 rounded-full border border-white/60 flex-shrink-0" />{o}
+                        </button>
+                      ))}
+                      <p className="text-[10px] text-white/50">No celular o cliente toca numa opção (aqui você pode clicar para testar)</p>
+                    </div>
+                  )}
                   {b.aviso && <p className="text-[10px] text-amber-300 mt-1">{b.aviso}</p>}
                 </div>
               </div>
@@ -184,7 +207,7 @@ export default function WhatsAppBot() {
           <div className="flex gap-2 p-2 bg-[#202c33]">
             <Input className="h-9 bg-[#2a3942] border-0 text-white placeholder:text-white/40" placeholder="Mensagem do cliente…" value={msg}
               onChange={e => setMsg(e.target.value)} onKeyDown={e => { if (e.key === "Enter") enviarTeste(); }} />
-            <Button size="sm" className="h-9 bg-[#00a884] hover:bg-[#06cf9c]" onClick={enviarTeste}><Send className="h-4 w-4" /></Button>
+            <Button size="sm" className="h-9 bg-[#00a884] hover:bg-[#06cf9c]" onClick={() => enviarTeste()}><Send className="h-4 w-4" /></Button>
           </div>
         </div>
       </div>
