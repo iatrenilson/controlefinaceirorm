@@ -150,6 +150,12 @@ export default function WhatsAppBot() {
               <Input type="number" min={10} className="h-8 w-20" value={cfg.pausaMinutos} onChange={e => mudar({ pausaMinutos: Math.max(10, Number(e.target.value) || 0) })} />
               minutos
             </div>
+            <div className="flex items-center gap-2 text-sm">
+              Ficar quieto numa conversa depois que eu escrever nela por
+              <Input type="number" min={0} className="h-8 w-20" value={cfg.quietoMinutos ?? 30} onChange={e => mudar({ quietoMinutos: Math.max(0, Number(e.target.value) || 0) })} />
+              minutos
+            </div>
+            <p className="text-[11px] text-muted-foreground">Assim o robô não atropela quando você está atendendo. Para testar, pode pôr 0 (e depois volte para uns 30).</p>
           </section>
         </div>
 

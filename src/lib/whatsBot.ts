@@ -11,6 +11,7 @@ export interface ConfigWhats {
   naoEntendi: string;      // quando não reconhece o assunto (avisa no sino)
   semCadastro: string;     // pediu o andamento, mas o número não está no cadastro
   pausaMinutos: number;    // depois de responder, espera este tempo antes de mandar a saudação de novo para o mesmo contato
+  quietoMinutos: number;   // você escreveu na conversa há menos que isso: o robô não responde (você está atendendo)
 }
 
 const id = () => Math.random().toString(36).slice(2, 9);
@@ -32,6 +33,7 @@ export const CONFIG_PADRAO: ConfigWhats = {
   naoEntendi: "Recebi sua mensagem! 🙂 Um atendente vai te responder em instantes.\nSe preferir, responda com o número:\n\n{menu}",
   semCadastro: "Não encontrei seu cadastro por este número. 🤔 Um atendente vai te responder em instantes para ver o seu processo.",
   pausaMinutos: 240,
+  quietoMinutos: 30,
 };
 
 const norm = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
