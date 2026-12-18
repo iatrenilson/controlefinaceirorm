@@ -93,6 +93,57 @@ function ResumoConsulta({ mensagem }: { mensagem: string }) {
   );
 }
 
+// "Consultar agora" no aviso do pedido de consulta (2026-12-18, o usuário: "o pedido está faz tempo na fila e não foi
+// consultado; coloca um botão que eu clique para consultar"). Pedido com erro volta para a fila; a Passarinho deste
+// computador consulta na hora (sem esperar a vez dela nem a aba do Portal PF) e o resultado chega no próprio aviso, como
+// sempre (o cliente também vê no acompanhamento dele).
+function ConsultarAgora({ notifId }: { notifId: string }) {
+  const [msg, setMsg] = useState("");
+  const [rodando, setRodando] = useState(false);
+  const clicar = async (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    if (rodando) return;
+    if (!document.documentElement.dataset.passarinho) { setMsg("A Passarinho não respondeu nesta página. Aperte F5 e tente de novo."); return; }
+    setRodando(true); setMsg("Pedindo à Passarinho…");
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: p } = await supabase.from("pedidos_atualizacao" as any).select("id,status").eq("notificacao_id", notifId).maybeSingle();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const ped = p as any;
+      if (!ped) { setMsg("Não achei esse pedido (pode ter saído da fila)."); return; }
+      if (ped.status === "feito") { setMsg("Esse pedido já foi consultado."); return; }
+      if (ped.status === "erro") {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error } = await supabase.from("pedidos_atualizacao" as any).update({ status: "pendente", mensagem: "" } as any).eq("id", ped.id);
+        if (error) { setMsg("Não deu para pôr de volta na fila: " + error.message); return; }
+      }
+      const r = await new Promise<{ ok: boolean; ocupada?: boolean; erro?: string } | null>(res => {
+        const ao = (ev: MessageEvent) => {
+          if (ev.source !== window || ev.data?.passarinho !== "consultarAgoraResp") return;
+          window.removeEventListener("message", ao); res(ev.data);
+        };
+        window.addEventListener("message", ao);
+        setTimeout(() => { window.removeEventListener("message", ao); res(null); }, 4000);
+        window.postMessage({ passarinho: "consultarAgora" }, window.location.origin);
+      });
+      if (!r) setMsg("A Passarinho não respondeu. Aperte F5 (ela pode ter sido atualizada) e tente de novo.");
+      else if (!r.ok) setMsg("Não deu: " + (r.erro || "erro na Passarinho"));
+      else if (r.ocupada) setMsg("A Passarinho está consultando outro cliente agora; este vem logo em seguida.");
+      else setMsg(ped.status === "rodando" ? "Já está sendo consultado agora." : "Consultando agora… o resultado aparece aqui neste aviso.");
+    } finally { setRodando(false); }
+  };
+  return (
+    <span className="block mt-1.5">
+      <span role="button" tabIndex={0} onClick={clicar}
+        onKeyDown={e => { if (e.key === "Enter") clicar(e as unknown as React.MouseEvent); }}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-primary/50 text-primary text-[11px] font-semibold hover:bg-primary/15 cursor-pointer">
+        🔎 {rodando ? "Pedindo…" : "Consultar agora"}
+      </span>
+      {msg && <span className="block text-[11px] text-muted-foreground mt-1">{msg}</span>}
+    </span>
+  );
+}
+
 const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boolean }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [avisos, setAvisos] = useState<AvisoDoc[]>([]);
@@ -423,6 +474,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
                         : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
                           ? <ResumoConsulta mensagem={n.mensagem} />
                           : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>}
+                      {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
                       <p className="text-[10px] text-muted-foreground/70 mt-1">
                         {format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}
                       </p>
