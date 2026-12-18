@@ -13,7 +13,7 @@ import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
-import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, StickyNote } from "lucide-react";
+import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -3168,8 +3168,9 @@ export default function Declaracoes() {
                   <Search className="h-3.5 w-3.5" />Consultar todos os processos
                 </Button>
               )}
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={() => setAnotacoesAberta(true)} title="Ver e escrever suas anotações">
-                <StickyNote className="h-3.5 w-3.5" />Anotações
+              {/* caderneta em destaque (2026-12-18, o usuário pediu o símbolo da caderneta e uma cor) */}
+              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-amber-400/70 bg-amber-400/15 text-amber-300 font-semibold hover:bg-amber-400/25 hover:text-amber-200" onClick={() => setAnotacoesAberta(true)} title="Ver e escrever suas anotações">
+                <NotebookPen className="h-4 w-4" />Anotações
               </Button>
               {clientes.length > 0 && (
                 <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={exportarExcel} title="Exportar planilha Excel">
