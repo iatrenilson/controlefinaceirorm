@@ -1,4 +1,4 @@
-import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank } from "lucide-react";
+import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -302,6 +302,16 @@ export function AppSidebar() {
                       <NavLink to="/anotacoes" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <StickyNote className="h-[18px] w-[18px]" />
                         <span>Anotações</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  {/* WhatsApp (2026-12-18): mensagens do atendimento automático da Passarinho */}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="WhatsApp">
+                      <NavLink to="/whatsapp" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <MessageCircle className="h-[18px] w-[18px]" />
+                        <span>WhatsApp</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
