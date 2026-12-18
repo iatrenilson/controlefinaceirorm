@@ -1,4 +1,4 @@
-import { Fragment, useState, useRef, useEffect, useCallback } from "react";
+import { Fragment, useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { usuarioAtual } from "@/lib/usuarioAtual";
@@ -13,7 +13,7 @@ import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
-import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn } from "lucide-react";
+import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, StickyNote } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1941,7 +1941,12 @@ function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; d
   );
 }
 
+// Anotações numa janela por cima de Clientes Armas (2026-12-18, o usuário pediu: botão ao lado de Exportar Excel, Esc fecha).
+// É a mesma tela do menu Anotações (mesmos dados), carregada só quando a janela abre.
+const AnotacoesPagina = lazy(() => import("./Anotacoes"));
+
 export default function Declaracoes() {
+  const [anotacoesAberta, setAnotacoesAberta] = useState(false);
   const { toast } = useToast();
   const { isAdmin } = useUserRole();
   const marcaConta = useMarca();
@@ -3056,6 +3061,16 @@ export default function Declaracoes() {
     {docPreview && (
       <DocPreviewModal url={docPreview.url} nome={docPreview.nome} onClose={() => { URL.revokeObjectURL(docPreview.url); setDocPreview(null); }} />
     )}
+    <Dialog open={anotacoesAberta} onOpenChange={setAnotacoesAberta}>
+      <DialogContent aria-describedby={undefined} className="max-w-[96vw] w-[96vw] h-[90vh] p-0 gap-0 overflow-y-auto">
+        <DialogTitle className="sr-only">Anotações</DialogTitle>
+        {anotacoesAberta && (
+          <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando…</div>}>
+            <AnotacoesPagina />
+          </Suspense>
+        )}
+      </DialogContent>
+    </Dialog>
     {docsTodos && <DocsTodosModal nomeCliente={docsTodos.nome} docs={docsTodos.docs} onClose={() => setDocsTodos(null)} />}
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -3153,6 +3168,9 @@ export default function Declaracoes() {
                   <Search className="h-3.5 w-3.5" />Consultar todos os processos
                 </Button>
               )}
+              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={() => setAnotacoesAberta(true)} title="Ver e escrever suas anotações">
+                <StickyNote className="h-3.5 w-3.5" />Anotações
+              </Button>
               {clientes.length > 0 && (
                 <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={exportarExcel} title="Exportar planilha Excel">
                   <Download className="h-3.5 w-3.5" />Exportar Excel
