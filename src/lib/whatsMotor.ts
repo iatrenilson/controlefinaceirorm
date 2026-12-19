@@ -41,7 +41,9 @@ export function passoFluxo(cfg: any, mensagem: string, ctx: any): PassoFluxo | n
     // opções em enquete ou escritas no texto (o usuário: na saudação, escritas; a enquete só nos submenus)
     const como = b.opcoesComo || (b.id === fluxo.inicio || !comEnquete ? "texto" : "enquete");
     if (ops.length) {
-      if (como === "enquete") enquete = { titulo: cfg.enqueteTitulo || "Toque na opção 👇", opcoes: ops.slice(0, 12).map(o => o.titulo) };
+      // o WhatsApp não aceita enquete com uma opção só: vai junto "Voltar ao menu" (2026-12-18)
+      if (como === "enquete") enquete = { titulo: cfg.enqueteTitulo || "Toque na opção 👇",
+        opcoes: ops.length === 1 ? [ops[0].titulo, "↩️ Voltar ao menu"] : ops.slice(0, 12).map(o => o.titulo) };
       else texto = (texto ? texto + "\n\n" : "") + ops.map((o, i) => `*${i + 1}* – ${o.titulo}`).join("\n");
     }
     return { texto: texto.trim(), enquete, bloco: ops.length ? b.id : (ctx.blocoAtual || fluxo.inicio),
@@ -56,6 +58,9 @@ export function passoFluxo(cfg: any, mensagem: string, ctx: any): PassoFluxo | n
     const atual = blocos[ctx.blocoAtual] && (blocos[ctx.blocoAtual].opcoes || []).length ? blocos[ctx.blocoAtual] : inicio;
     const op = (atual.opcoes || []).filter(o => o.titulo)[Number(num[1]) - 1];
     if (op && op.destino && blocos[op.destino]) return ir(blocos[op.destino]);
+    // "Voltar ao menu" (2ª opção posta sozinha na enquete de uma opção só)
+    const opsAtual = (atual.opcoes || []).filter(o => o.titulo);
+    if (!op && opsAtual.length === 1 && Number(num[1]) === 2 && atual.id !== fluxo.inicio) return ir(inicio);
   }
   // 2) fora do horário, na primeira mensagem: ausência + as opções do início
   if (ctx.foraDoHorario && ctx.primeira) {
