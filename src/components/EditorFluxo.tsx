@@ -20,7 +20,8 @@ const TIPOS = [
 
 export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChange: (f: Fluxo) => void }) {
   const [sel, setSel] = useState<string>(fluxo.inicio);
-  const [arrasto, setArrasto] = useState<{ tipo: "bloco"; id: string; dx: number; dy: number } | { tipo: "seta"; bloco: string; op: string; x: number; y: number } | null>(null);
+  const [arrasto, setArrasto] = useState<{ tipo: "bloco"; id: string; dx: number; dy: number } | { tipo: "seta"; bloco: string; op: string; x: number; y: number } | { tipo: "fundo"; cx: number; cy: number; sl: number; st: number } | null>(null);
+  const fundoRef = useRef<HTMLDivElement>(null);
   const tela = useRef<HTMLDivElement>(null);
   const blocos = fluxo.blocos;
   const b = blocos[sel] || blocos[fluxo.inicio];
@@ -61,6 +62,11 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
 
   const aoMover = (e: React.MouseEvent) => {
     if (!arrasto) return;
+    if (arrasto.tipo === "fundo") { // arrastar o fundo: move a visão
+      tela.current!.scrollLeft = arrasto.sl - (e.clientX - arrasto.cx);
+      tela.current!.scrollTop = arrasto.st - (e.clientY - arrasto.cy);
+      return;
+    }
     const p = ponto(e);
     if (arrasto.tipo === "bloco") mudarBloco(arrasto.id, { x: Math.max(0, Math.round(p.x - arrasto.dx)), y: Math.max(0, Math.round(p.y - arrasto.dy)) });
     else setArrasto({ ...arrasto, x: p.x, y: p.y });
@@ -89,12 +95,13 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
         <div className="flex items-center gap-2 px-3 py-2 border-b bg-card/60 text-xs">
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => novoBloco(40 + (tela.current?.scrollLeft || 0), 40 + (tela.current?.scrollTop || 0))}><Plus className="h-3.5 w-3.5" />Bloco</Button>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={organizar}><LayoutGrid className="h-3.5 w-3.5" />Organizar</Button>
-          <span className="text-muted-foreground ml-1">Arraste a <b>bolinha</b> de uma opção até um bloco para ligar (solte no vazio para criar um bloco novo).</span>
+          <span className="text-muted-foreground ml-1">Arraste a <b>bolinha</b> de uma opção até um bloco para ligar (solte no vazio para criar um bloco novo). Arraste o <b>fundo</b> para mover a tela.</span>
         </div>
-        <div ref={tela} className="relative h-[620px] overflow-auto select-none"
+        <div ref={tela} className={`relative h-[calc(100vh-300px)] min-h-[520px] overflow-auto select-none ${arrasto?.tipo === "fundo" ? "cursor-grabbing" : "cursor-grab"}`}
+          onMouseDown={e => { if (e.button === 0 && (e.target === tela.current || e.target === fundoRef.current || (e.target as Element).tagName === "svg")) { e.preventDefault(); setArrasto({ tipo: "fundo", cx: e.clientX, cy: e.clientY, sl: tela.current!.scrollLeft, st: tela.current!.scrollTop }); } }}
           style={{ backgroundImage: "radial-gradient(circle, hsl(var(--muted-foreground) / 0.18) 1px, transparent 1px)", backgroundSize: "18px 18px" }}
           onMouseMove={aoMover} onMouseUp={aoSoltar} onMouseLeave={() => setArrasto(null)}>
-          <div className="relative" style={{ width: largura, height: altura }}>
+          <div ref={fundoRef} className="relative" style={{ width: largura, height: altura }}>
             <svg className="absolute inset-0 pointer-events-none" width={largura} height={altura}>
               <defs><marker id="ponta" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="hsl(var(--primary))" /></marker></defs>
               {Object.values(blocos).flatMap(x => x.opcoes.map((o, i) => {
@@ -110,7 +117,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
               const T = TIPOS.find(t => t.id === x.tipo) || TIPOS[0];
               const ini = x.id === fluxo.inicio;
               return (
-                <div key={x.id} className={`absolute rounded-lg border-2 bg-card shadow-lg ${sel === x.id ? "ring-2 ring-primary " + T.cor : T.cor}`}
+                <div key={x.id} className={`absolute cursor-default rounded-lg border-2 bg-card shadow-lg ${sel === x.id ? "ring-2 ring-primary " + T.cor : T.cor}`}
                   style={{ left: x.x, top: x.y, width: LARG }} onMouseDown={() => setSel(x.id)}>
                   <div className={`flex items-center gap-1.5 px-2 rounded-t-md cursor-grab active:cursor-grabbing ${T.topo}`} style={{ height: CAB }}
                     onMouseDown={e => { const p = ponto(e); setArrasto({ tipo: "bloco", id: x.id, dx: p.x - x.x, dy: p.y - x.y }); }}>

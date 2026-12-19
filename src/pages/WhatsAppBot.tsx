@@ -162,7 +162,7 @@ export default function WhatsAppBot() {
   );
 
   return (
-    <div className="p-4 space-y-4 max-w-6xl">
+    <div className="p-4 space-y-4 w-full">
       {/* topo */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-[240px] space-y-1.5">
