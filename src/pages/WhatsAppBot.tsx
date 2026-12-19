@@ -249,7 +249,13 @@ export default function WhatsAppBot() {
                   <p className="text-xs text-muted-foreground -mt-2">0 = responde sempre (só para testar).</p>
                   <div className="flex flex-wrap items-center gap-2">O robô responde no máximo
                     <Num v={cfg.limiteRespostas ?? 8} set={n => mudar({ limiteRespostas: n })} /> vezes por conversa; depois passa para mim</div>
-                  <p className="text-xs text-muted-foreground -mt-2">Conta dentro do período da saudação (aba Menu). 0 = sem limite. Evita o robô ficar num vai-e-vem sem fim.</p>
+                  <p className="text-xs text-muted-foreground -mt-2">Conta dentro do período da saudação (aba Fluxo). 0 = sem limite. Evita o robô ficar num vai-e-vem sem fim.</p>
+                  <div className="flex flex-wrap items-center gap-2">Responder também as mensagens que ficaram sem resposta nas últimas
+                    <Num v={cfg.retroHoras ?? 2} set={n => mudar({ retroHoras: n })} /> horas</div>
+                  <p className="text-xs text-muted-foreground -mt-2">Ex.: o WhatsApp Web estava fechado, ou a conversa estava com você. 0 = só responde mensagens novas.</p>
+                  <div className="flex flex-wrap items-center gap-2">Conversa que eu assumi volta sozinha para o robô depois de
+                    <Num v={cfg.devolverHoras ?? 2} set={n => mudar({ devolverHoras: n })} /> horas sem eu escrever nela</div>
+                  <p className="text-xs text-muted-foreground -mt-2">0 = só volta quando eu clicar em "Devolver ao robô" na tela Atendimento.</p>
                 </Cartao>
 
                 <Cartao titulo="👥 Quem o robô atende">

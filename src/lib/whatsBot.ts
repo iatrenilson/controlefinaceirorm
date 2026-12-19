@@ -31,6 +31,8 @@ export interface ConfigWhats {
   ignorar: string;         // números que o robô nunca responde (um por linha ou separados por vírgula)
   avisarSino: boolean;     // avisar no sino quando o cliente precisa de você
   naoEntendiModo: "quieto" | "mensagem"; // mensagem que não é opção do menu: o robô fica quieto (padrão) ou manda "não entendi"
+  retroHoras: number;      // responde também mensagens que ficaram sem resposta nas últimas X horas (0 = não)
+  devolverHoras: number;   // conversa assumida volta sozinha para o robô depois de X horas sem você escrever nela (0 = nunca)
   fluxo?: Fluxo;           // fluxo com blocos (editor de fluxo); sem ele, vale o menu simples (saudação + assuntos)
 }
 
@@ -86,6 +88,8 @@ export const CONFIG_PADRAO: ConfigWhats = {
   ignorar: "",
   avisarSino: true,
   naoEntendiModo: "quieto",
+  retroHoras: 2,
+  devolverHoras: 2,
 };
 
 // horário de atendimento (fuso de Manaus)
