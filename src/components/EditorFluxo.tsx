@@ -51,15 +51,26 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   const b = blocos[sel] || blocos[fluxo.inicio];
 
   const mudarBloco = (id: string, m: Partial<BlocoFluxo>) => onChange({ ...fluxo, blocos: { ...blocos, [id]: { ...blocos[id], ...m } } });
-  const mudarOpcao = (id: string, oid: string, m: Partial<OpcaoFluxo>) =>
-    mudarBloco(id, { opcoes: blocos[id].opcoes.map(o => (o.id === oid ? { ...o, ...m } : o)) });
+  const mudarOpcao = (id: string, oid: string, m: Partial<OpcaoFluxo>) => {
+    const antes = blocos[id].opcoes.find(o => o.id === oid);
+    let bs = { ...blocos, [id]: { ...blocos[id], opcoes: blocos[id].opcoes.map(o => (o.id === oid ? { ...o, ...m } : o)) } };
+    const dest = antes?.destino && bs[antes.destino];
+    if (m.titulo !== undefined && dest && (dest.nome === "Novo bloco" || dest.nome === (antes!.titulo || "").trim()))
+      bs = { ...bs, [dest.id]: { ...dest, nome: m.titulo.trim() || "Novo bloco" } };
+    // ligou o botão numa mensagem ainda sem nome: ela ganha o texto do botão
+    const novoDest = m.destino && bs[m.destino];
+    const tit = (m.titulo ?? antes?.titulo ?? "").trim();
+    if (novoDest && novoDest.nome === "Novo bloco" && tit) bs = { ...bs, [novoDest.id]: { ...novoDest, nome: tit } };
+    onChange({ ...fluxo, blocos: bs });
+  };
   const ponto = (e: React.MouseEvent) => {
     const r = tela.current!.getBoundingClientRect();
     return { x: e.clientX - r.left + tela.current!.scrollLeft, y: e.clientY - r.top + tela.current!.scrollTop };
   };
   const novoBloco = (x: number, y: number, ligarDe?: { bloco: string; op: string }) => {
     const id = "b" + nid();
-    const novo: BlocoFluxo = { id, nome: "Novo bloco", tipo: "mensagem", texto: "", opcoes: [], x, y };
+    const doBotao = ligarDe && (blocos[ligarDe.bloco]?.opcoes.find(o => o.id === ligarDe.op)?.titulo || "").trim();
+    const novo: BlocoFluxo = { id, nome: doBotao || "Novo bloco", tipo: "mensagem", texto: "", opcoes: [], x, y };
     let bs = { ...blocos, [id]: novo };
     if (ligarDe) bs = { ...bs, [ligarDe.bloco]: { ...bs[ligarDe.bloco], opcoes: bs[ligarDe.bloco].opcoes.map(o => (o.id === ligarDe.op ? { ...o, destino: id } : o)) } };
     onChange({ ...fluxo, blocos: bs }); setSel(id);
