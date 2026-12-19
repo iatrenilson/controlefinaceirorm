@@ -25,6 +25,17 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   const [sel, setSel] = useState<string>(fluxo.inicio);
   const [arrasto, setArrasto] = useState<{ tipo: "bloco"; id: string; dx: number; dy: number } | { tipo: "seta"; bloco: string; op: string; x: number; y: number } | { tipo: "fundo"; cx: number; cy: number; sl: number; st: number } | null>(null);
   const fundoRef = useRef<HTMLDivElement>(null);
+  // largura do painel da direita: puxe a barrinha entre a tela e o painel (fica guardada neste computador)
+  const [largPainel, setLargPainel] = useState<number>(() => Number(localStorage.getItem("fluxo_largura_painel")) || 360);
+  const puxarPainel = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX, l0 = largPainel;
+    let ultima = l0;
+    const mover = (ev: MouseEvent) => { ultima = Math.min(Math.max(300, l0 + (x0 - ev.clientX)), Math.round(window.innerWidth * 0.7)); setLargPainel(ultima); };
+    const soltar = () => { window.removeEventListener("mousemove", mover); window.removeEventListener("mouseup", soltar); document.body.style.cursor = ""; localStorage.setItem("fluxo_largura_painel", String(ultima)); };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("mousemove", mover); window.addEventListener("mouseup", soltar);
+  };
   const [focoOp, setFocoOp] = useState<string | null>(null); // botão recém-criado: o campo do texto já abre para escrever
   const novoBotao = (id: string) => { const oid = nid(); mudarBloco(id, { opcoes: [...blocos[id].opcoes, { id: oid, titulo: "", palavras: "", destino: null }] }); setSel(id); setFocoOp(oid); };
   // menu do botão direito em cima de um bloco (2026-12-19: duplicar e só trocar os textos)
@@ -109,9 +120,9 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   };
 
   return (
-    <div className="grid gap-3 xl:grid-cols-[1fr_330px]">
+    <div className="grid gap-3 xl:flex xl:gap-0 xl:items-start">
       {/* tela com os blocos */}
-      <div className="rounded-lg border overflow-hidden">
+      <div className="rounded-lg border overflow-hidden xl:flex-1 xl:min-w-0">
         <div className="flex items-center gap-2 px-3 py-2 border-b bg-card/60 text-xs">
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => novoBloco(40 + (tela.current?.scrollLeft || 0), 40 + (tela.current?.scrollTop || 0))}><Plus className="h-3.5 w-3.5" />Bloco</Button>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={organizar}><LayoutGrid className="h-3.5 w-3.5" />Organizar</Button>
@@ -179,9 +190,14 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
         </div>
       </div>
 
+      {/* barrinha para puxar e mudar a largura do painel */}
+      <div className="hidden xl:flex w-4 self-stretch cursor-col-resize items-center justify-center group" onMouseDown={puxarPainel} onDoubleClick={() => { setLargPainel(360); localStorage.removeItem("fluxo_largura_painel"); }}
+        title="Arraste para os lados para mudar a largura do painel (duplo clique volta ao normal)">
+        <div className="h-16 w-1 rounded-full bg-border group-hover:bg-primary transition-colors" />
+      </div>
       {/* painel do bloco escolhido */}
       {b && (
-        <div className="rounded-lg border p-3 space-y-3 self-start">
+        <div className="rounded-lg border p-3 space-y-3 self-start xl:flex-shrink-0 xl:w-[var(--lp)]" style={{ ["--lp" as any]: largPainel + "px" }}>
           <div className="flex items-center gap-2">
             <Input className="h-8 font-semibold" value={b.nome} onChange={e => mudarBloco(b.id, { nome: e.target.value })} />
             {b.id !== fluxo.inicio && <button className="p-1.5 text-destructive hover:bg-destructive/10 rounded" title="Apagar bloco" onClick={() => apagarBloco(b.id)}><Trash2 className="h-4 w-4" /></button>}
