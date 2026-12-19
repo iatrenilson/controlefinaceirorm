@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CHAVE_CONFIG, CONFIG_PADRAO, type Assunto, type ConfigWhats, type TipoAssunto, responder } from "@/lib/whatsBot";
+import { CHAVE_CONFIG, CONFIG_PADRAO, NOMES_DIAS, textoHorario, type Assunto, type ConfigWhats, type Dia, type TipoAssunto, responder } from "@/lib/whatsBot";
 import { SeloWhats, useWhatsStatus } from "@/components/WhatsStatus";
 
 const novoId = () => Math.random().toString(36).slice(2, 9);
@@ -37,6 +37,17 @@ type Aba = "menu" | "outras" | "ajustes";
 const MENU_FIM = /\n\n\{menu\}$/;
 const semMenu = (t: string) => (MENU_FIM.test(t) && t.split("{menu}").length === 2 ? t.replace(MENU_FIM, "") : t);
 const comMenu = (antes: string, novo: string) => (MENU_FIM.test(antes) && antes.split("{menu}").length === 2 ? novo + "\n\n{menu}" : novo);
+
+// (fora do componente: definidos dentro, os campos perdiam o foco a cada letra)
+const Cartao = ({ titulo, dica, children }: { titulo: string; dica?: string; children: React.ReactNode }) => (
+  <section className="rounded-lg border p-4 space-y-3">
+    <div><p className="font-semibold text-sm">{titulo}</p>{dica && <p className="text-xs text-muted-foreground">{dica}</p>}</div>
+    {children}
+  </section>
+);
+const Num = ({ v, set, min = 0, w = "w-20" }: { v: number; set: (n: number) => void; min?: number; w?: string }) => (
+  <Input type="number" min={min} className={`h-8 ${w} inline-block`} value={v} onChange={e => set(Math.max(min, Number(e.target.value) || 0))} />
+);
 
 export default function WhatsAppBot() {
   const status = useWhatsStatus();
@@ -108,7 +119,8 @@ export default function WhatsAppBot() {
     const primeira = !conversa.length;
     const r = responder(cfg, m, { primeira, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
     setConversa(cv => [...cv, { de: "cliente", texto: mostrar ?? m },
-      { de: "robo", texto: r.texto, aviso: r.avisar ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete }]);
+      r ? { de: "robo", texto: r.texto, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete }
+        : { de: "robo", texto: "", aviso: "(o robô não responderia agora, pelo horário de atendimento)" }]);
     if (escrito === undefined) setMsg("");
   };
 
@@ -195,33 +207,86 @@ export default function WhatsAppBot() {
             </div>
           )}
 
-          {aba === "ajustes" && (
-            <div className="p-4 space-y-4 text-sm">
-              <label className="flex items-start gap-3 cursor-pointer">
-                <Switch className="mt-0.5" checked={cfg.enquete !== false} onCheckedChange={v => mudar({ enquete: v })} />
-                <span><b>Menu como enquete</b><br /><span className="text-xs text-muted-foreground">O cliente só toca na opção. Ele também pode digitar o número ou o assunto.</span></span>
-              </label>
-              {cfg.enquete !== false && (
-                <div className="pl-12 space-y-1">
-                  <p className="text-xs text-muted-foreground">Título da enquete</p>
-                  <Input className="h-9 max-w-sm" value={cfg.enqueteTitulo ?? "Toque na opção 👇"} onChange={e => mudar({ enqueteTitulo: e.target.value })} />
-                </div>
-              )}
-              <div className="border-t pt-4 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  Quando eu escrever numa conversa, o robô fica quieto nela por
-                  <Input type="number" min={0} className="h-8 w-20" value={cfg.quietoMinutos ?? 30} onChange={e => mudar({ quietoMinutos: Math.max(0, Number(e.target.value) || 0) })} />
-                  minutos
-                </div>
-                <p className="text-xs text-muted-foreground -mt-2">Assim ele não atrapalha quando você está atendendo. 0 = responde sempre (bom só para testar).</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  Mandar a primeira mensagem de novo para o mesmo cliente só depois de
-                  <Input type="number" min={10} className="h-8 w-20" value={cfg.pausaMinutos} onChange={e => mudar({ pausaMinutos: Math.max(10, Number(e.target.value) || 0) })} />
-                  minutos
-                </div>
+          {aba === "ajustes" && (() => {
+            const hs = cfg.horario?.length === 7 ? cfg.horario : CONFIG_PADRAO.horario;
+            const mudarDia = (i: number, m: Partial<Dia>) => mudar({ horario: hs.map((h, k) => (k === i ? { ...h, ...m } : h)) });
+            const sel = "h-8 rounded-md border bg-background px-2 text-sm";
+            return (
+              <div className="p-4 space-y-4 text-sm">
+                <Cartao titulo="🕘 Horário de atendimento" dica="Horário de Manaus. Fora dele, o robô pode mandar uma mensagem de ausência.">
+                  <label className="flex items-center gap-2 cursor-pointer"><Switch checked={!!cfg.horarioAtivo} onCheckedChange={v => mudar({ horarioAtivo: v })} />Usar horário de atendimento</label>
+                  {cfg.horarioAtivo && <>
+                    <div className="rounded-md border divide-y">
+                      {[1, 2, 3, 4, 5, 6, 0].map(i => (
+                        <div key={i} className="flex items-center gap-3 px-3 py-1.5">
+                          <Switch checked={hs[i].aberto} onCheckedChange={v => mudarDia(i, { aberto: v })} />
+                          <span className={`w-20 ${hs[i].aberto ? "" : "text-muted-foreground"}`}>{NOMES_DIAS[i]}</span>
+                          {hs[i].aberto ? <>
+                            <Input type="time" className="h-8 w-28" value={hs[i].abre} onChange={e => mudarDia(i, { abre: e.target.value })} />
+                            <span className="text-muted-foreground">até</span>
+                            <Input type="time" className="h-8 w-28" value={hs[i].fecha} onChange={e => mudarDia(i, { fecha: e.target.value })} />
+                          </> : <span className="text-xs text-muted-foreground">fechado</span>}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="space-y-1"><span className="text-xs text-muted-foreground">Dentro do horário</span>
+                        <select className={sel + " w-full"} value={cfg.dentroModo || "robo"} onChange={e => mudar({ dentroModo: e.target.value as ConfigWhats["dentroModo"] })}>
+                          <option value="robo">O robô responde</option>
+                          <option value="silencio">O robô fica quieto (eu atendo)</option>
+                        </select></label>
+                      <label className="space-y-1"><span className="text-xs text-muted-foreground">Fora do horário</span>
+                        <select className={sel + " w-full"} value={cfg.foraModo || "ausencia"} onChange={e => mudar({ foraModo: e.target.value as ConfigWhats["foraModo"] })}>
+                          <option value="ausencia">Mensagem de ausência + menu</option>
+                          <option value="robo">O robô responde normal</option>
+                          <option value="silencio">Não responde nada</option>
+                        </select></label>
+                    </div>
+                    {(cfg.foraModo || "ausencia") === "ausencia" && (
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">Mensagem de ausência — <b>{"{horario}"}</b> põe os seus horários; o menu vai logo depois</p>
+                        <Textarea rows={3} value={semMenu(cfg.ausencia ?? CONFIG_PADRAO.ausencia)} onChange={e => mudar({ ausencia: comMenu(cfg.ausencia ?? CONFIG_PADRAO.ausencia, e.target.value) })} />
+                        <p className="text-[11px] text-muted-foreground">Vai assim: {textoHorario({ ...cfg, horario: hs }) || "(nenhum dia aberto)"}</p>
+                      </div>
+                    )}
+                  </>}
+                </Cartao>
+
+                <Cartao titulo="⏱️ Jeito de responder">
+                  <div className="flex flex-wrap items-center gap-2">Esperar entre <Num v={cfg.atrasoMin ?? 2} set={n => mudar({ atrasoMin: n })} /> e <Num v={cfg.atrasoMax ?? 5} set={n => mudar({ atrasoMax: n })} /> segundos antes de responder</div>
+                  <p className="text-xs text-muted-foreground -mt-2">Um tempo sorteado, para parecer gente e não chamar atenção do WhatsApp.</p>
+                  <label className="flex items-center gap-2 cursor-pointer"><Switch checked={cfg.digitando !== false} onCheckedChange={v => mudar({ digitando: v })} />Mostrar "digitando…" antes da resposta</label>
+                  <label className="flex items-center gap-2 cursor-pointer"><Switch checked={cfg.enquete !== false} onCheckedChange={v => mudar({ enquete: v })} />Menu como enquete (o cliente só toca na opção)</label>
+                  {cfg.enquete !== false && <div className="pl-12 flex items-center gap-2"><span className="text-xs text-muted-foreground">Título da enquete</span>
+                    <Input className="h-8 max-w-xs" value={cfg.enqueteTitulo ?? "Toque na opção 👇"} onChange={e => mudar({ enqueteTitulo: e.target.value })} /></div>}
+                </Cartao>
+
+                <Cartao titulo="🔁 Repetição e limites">
+                  <div className="flex flex-wrap items-center gap-2">Mandar a primeira mensagem de novo para o mesmo cliente só depois de
+                    <Num v={Math.round((cfg.pausaMinutos || 240) / 60 * 10) / 10} min={1} set={n => mudar({ pausaMinutos: Math.max(10, Math.round(n * 60)) })} /> horas</div>
+                  <div className="flex flex-wrap items-center gap-2">Quando eu escrever numa conversa, o robô fica quieto nela por
+                    <Num v={cfg.quietoMinutos ?? 30} set={n => mudar({ quietoMinutos: n })} /> minutos</div>
+                  <p className="text-xs text-muted-foreground -mt-2">0 = responde sempre (só para testar).</p>
+                  <div className="flex flex-wrap items-center gap-2">O robô responde no máximo
+                    <Num v={cfg.limiteRespostas ?? 8} set={n => mudar({ limiteRespostas: n })} /> vezes por conversa; depois passa para mim</div>
+                  <p className="text-xs text-muted-foreground -mt-2">Conta dentro do período acima. 0 = sem limite. Evita o robô ficar num vai-e-vem sem fim.</p>
+                </Cartao>
+
+                <Cartao titulo="👥 Quem o robô atende">
+                  <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={(cfg.quem || "todos") === "todos"} onChange={() => mudar({ quem: "todos" })} />Todo mundo que me escrever (menos grupos)</label>
+                  <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={cfg.quem === "naoSalvos"} onChange={() => mudar({ quem: "naoSalvos" })} />Só números que não estão salvos na minha agenda do WhatsApp</label>
+                  <div className="space-y-1 pt-1">
+                    <p className="text-xs text-muted-foreground">Números que o robô nunca responde (família, fornecedores…), um por linha</p>
+                    <Textarea rows={3} className="text-sm" placeholder="(92) 99999-9999" value={cfg.ignorar || ""} onChange={e => mudar({ ignorar: e.target.value })} />
+                  </div>
+                </Cartao>
+
+                <Cartao titulo="🔔 Avisos">
+                  <label className="flex items-center gap-2 cursor-pointer"><Switch checked={cfg.avisarSino !== false} onCheckedChange={v => mudar({ avisarSino: v })} />Avisar no sino quando o cliente pedir atendente ou o robô não entender</label>
+                </Cartao>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* simulador em forma de celular */}

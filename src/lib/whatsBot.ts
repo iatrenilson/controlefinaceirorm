@@ -14,7 +14,23 @@ export interface ConfigWhats {
   quietoMinutos: number;   // você escreveu na conversa há menos que isso: o robô não responde (você está atendendo)
   enquete: boolean;        // o menu ({menu}) vai como enquete do WhatsApp: o cliente toca na opção (2026-12-18)
   enqueteTitulo: string;
+  // ── comportamento (2026-12-18, o usuário: "tá muito cru", como nos CRMs de WhatsApp)
+  horarioAtivo: boolean;   // usar horário de atendimento
+  horario: Dia[];          // 0 = domingo … 6 = sábado (fuso de Manaus)
+  dentroModo: "robo" | "silencio";            // no horário: o robô responde, ou fica quieto (você atende)
+  foraModo: "ausencia" | "robo" | "silencio"; // fora do horário: mensagem de ausência + menu, robô normal, ou nada
+  ausencia: string;        // mensagem de fora do horário; {horario} = os horários, {menu} = o menu
+  atrasoMin: number;       // segundos antes de responder (sorteado entre min e max)
+  atrasoMax: number;
+  digitando: boolean;      // mostra "digitando…" antes de responder
+  limiteRespostas: number; // respostas do robô por conversa (no período de "pausa"); depois passa para você. 0 = sem limite
+  quem: "todos" | "naoSalvos"; // responder todo mundo ou só números que não estão salvos na agenda do WhatsApp
+  ignorar: string;         // números que o robô nunca responde (um por linha ou separados por vírgula)
+  avisarSino: boolean;     // avisar no sino quando o cliente precisa de você
 }
+export interface Dia { aberto: boolean; abre: string; fecha: string }
+export const NOMES_DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const SEMANA: Dia[] = [0, 1, 2, 3, 4, 5, 6].map(d => ({ aberto: d >= 1 && d <= 5, abre: "08:00", fecha: d === 6 ? "12:00" : "18:00" }));
 
 const id = () => Math.random().toString(36).slice(2, 9);
 export const CONFIG_PADRAO: ConfigWhats = {
@@ -38,7 +54,46 @@ export const CONFIG_PADRAO: ConfigWhats = {
   quietoMinutos: 30,
   enquete: true,
   enqueteTitulo: "Toque na opção 👇",
+  horarioAtivo: false,
+  horario: SEMANA,
+  dentroModo: "robo",
+  foraModo: "ausencia",
+  ausencia: "Olá{, nome}! 🌙 No momento estamos fora do horário de atendimento.\n🕘 {horario}\nAssim que voltarmos, te respondemos. Enquanto isso, veja se uma destas opções te ajuda:\n\n{menu}",
+  atrasoMin: 2,
+  atrasoMax: 5,
+  digitando: true,
+  limiteRespostas: 8,
+  quem: "todos",
+  ignorar: "",
+  avisarSino: true,
 };
+
+// horário de atendimento (fuso de Manaus)
+export function agoraManaus(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Manaus", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(d).map(x => [x.type, x.value]));
+  return { dia: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday), hhmm: `${p.hour}:${p.minute}` };
+}
+export function noHorario(cfg: ConfigWhats, d = new Date()) {
+  if (!cfg.horarioAtivo) return true;
+  const { dia, hhmm } = agoraManaus(d);
+  const h = (cfg.horario || SEMANA)[dia];
+  return !!h?.aberto && hhmm >= h.abre && hhmm < h.fecha;
+}
+// "Atendimento: seg a sex 8h–18h · sáb 8h–12h" (dias seguidos com o mesmo horário ficam juntos)
+export function textoHorario(cfg: ConfigWhats) {
+  const hs = cfg.horario || SEMANA;
+  const h = (x: string) => x.replace(/^0/, "").replace(":00", "h").replace(/:(\d\d)$/, "h$1");
+  const curto = (i: number) => NOMES_DIAS[i].slice(0, 3).toLowerCase().replace("sab", "sáb");
+  const ordem = [1, 2, 3, 4, 5, 6, 0], partes: string[] = [];
+  for (let k = 0; k < 7; k++) {
+    const d = ordem[k]; if (!hs[d]?.aberto) continue;
+    let f = k; while (f + 1 < 7 && hs[ordem[f + 1]]?.aberto && hs[ordem[f + 1]].abre === hs[d].abre && hs[ordem[f + 1]].fecha === hs[d].fecha) f++;
+    partes.push(`${curto(d)}${f > k ? (f - k > 1 ? " a " : " e ") + curto(ordem[f]) : ""} ${h(hs[d].abre)}–${h(hs[d].fecha)}`);
+    k = f;
+  }
+  return partes.length ? "Atendimento: " + partes.join(" · ") : "";
+}
 
 const norm = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const SAUDACAO = /^(oi+|ola|ol[aá]|bom dia|boa tarde|boa noite|e ai|eai|opa|hello|hi|menu|inicio|comecar|ajuda|tudo bem|blz)\b/;
@@ -59,6 +114,7 @@ function preencher(t: string, cfg: ConfigWhats, ctx: Contexto) {
     .replace(/\{, ?nome\}/g, nomeBonito ? `, ${nomeBonito}` : "")
     .replace(/\{nome\}/g, nomeBonito || "Olá")
     .replace(/\{link\}/g, ctx.cliente?.link || "")
+    .replace(/\{horario\}/g, textoHorario(cfg))
     .replace(/\{menu\}/g, menuNumerado(cfg));
 }
 // com a enquete ligada, o {menu} sai do texto e vai como enquete (até 12 opções)
@@ -73,9 +129,15 @@ function doAssunto(a: Assunto, cfg: ConfigWhats, ctx: Contexto): Resposta {
   return comMenu(a.resposta, cfg, ctx, { avisar: a.tipo === "atendente", motivo: a.titulo });
 }
 
-// O que responder para a mensagem do cliente
-export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto): Resposta {
+// O que responder para a mensagem do cliente (null = o robô fica quieto)
+export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { agora?: Date }): Resposta | null {
   const t = norm(mensagem);
+  // horário de atendimento
+  if (cfg.horarioAtivo) {
+    if (noHorario(cfg, ctx.agora)) { if (cfg.dentroModo === "silencio") return null; }
+    else if (cfg.foraModo === "silencio") return null;
+    else if (cfg.foraModo !== "robo" && ctx.primeira) return comMenu(cfg.ausencia || CONFIG_PADRAO.ausencia, cfg, ctx, { avisar: true, motivo: "mensagem fora do horário" });
+  }
   // número do menu ("1", "2.", "opção 3")
   const num = t.match(/^(?:opcao\s*)?(\d{1,2})\s*[.)-]?$/);
   if (num) {
