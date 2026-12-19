@@ -25,7 +25,7 @@ const TIPOS: { id: TipoAssunto; nome: string; dica: string; icone: typeof Bot }[
   { id: "atendente", nome: "Chamar atendente", dica: "Responde, passa a conversa para você e avisa no sino.", icone: UserRound },
 ];
 
-interface Bolha { de: "cliente" | "robo"; texto: string; aviso?: string; enquete?: { titulo: string; opcoes: string[] } }
+interface Bolha { de: "cliente" | "robo"; texto: string; aviso?: string; enquete?: { titulo: string; opcoes: string[] }; bloco?: string | null }
 
 // *negrito* do WhatsApp na pré-visualização
 function TextoWhats({ t }: { t: string }) {
@@ -119,14 +119,14 @@ export default function WhatsAppBot() {
     mudar({ assuntos: cfg.assuntos.filter((_, k) => k !== i) });
   };
 
-  const enviarTeste = (escrito?: string, mostrar?: string) => {
+  const enviarTeste = (escrito?: string, mostrar?: string, blocoDoVoto?: string | null) => {
     const m = escrito ?? msg;
     if (!cfg || !m.trim()) return;
     const primeira = !conversa.length;
-    const r = responder(cfg, m, { primeira, blocoAtual: primeira ? null : blocoSim, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
-    if (r && r.bloco !== undefined) setBlocoSim(r.bloco);
+    const r = responder(cfg, m, { primeira, blocoAtual: blocoDoVoto ?? (primeira ? null : blocoSim), cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
+    if (r?.menuTexto) setBlocoSim(r.menuTexto); // número digitado vale para o último menu escrito em números
     setConversa(cv => [...cv, { de: "cliente", texto: mostrar ?? m },
-      r ? { de: "robo", texto: r.texto, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete }
+      r ? { de: "robo", texto: r.texto, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete, bloco: r.bloco }
         : { de: "robo", texto: "", aviso: "(o robô fica quieto: não é uma opção do menu, ou pelo horário de atendimento)" }]);
     if (escrito === undefined) setMsg("");
   };
@@ -297,7 +297,7 @@ export default function WhatsAppBot() {
                       <div className={`${b.texto ? "mt-2 pt-2 border-t border-white/15" : ""} space-y-1`}>
                         <p className="font-semibold">📊 {b.enquete.titulo}</p>
                         {b.enquete.opcoes.map((o, k) => (
-                          <button key={k} onClick={() => enviarTeste(String(k + 1), `✔ ${o}`)}
+                          <button key={k} onClick={() => enviarTeste(String(k + 1), `✔ ${o}`, b.bloco)}
                             className="w-full text-left flex items-center gap-2 rounded px-2 py-1 bg-black/25 hover:bg-black/40">
                             <span className="h-3.5 w-3.5 rounded-full border border-white/60 flex-shrink-0" />{o}
                           </button>

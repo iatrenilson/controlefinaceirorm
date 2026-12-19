@@ -11,6 +11,7 @@ export interface BlocoFluxo {
 }
 export interface Fluxo { inicio: string; blocos: Record<string, BlocoFluxo> }
 export interface PassoFluxo {
+  menuTexto?: string | null;
   texto: string; enquete?: { titulo: string; opcoes: string[] } | null; bloco: string | null;
   avisar: boolean; pausar: boolean; motivo: string; saudacao: boolean;
 }
@@ -44,6 +45,8 @@ export function passoFluxo(cfg: any, mensagem: string, ctx: any): PassoFluxo | n
       else texto = (texto ? texto + "\n\n" : "") + ops.map((o, i) => `*${i + 1}* – ${o.titulo}`).join("\n");
     }
     return { texto: texto.trim(), enquete, bloco: ops.length ? b.id : (ctx.blocoAtual || fluxo.inicio),
+      // menu escrito em números (o número que o cliente DIGITAR vale para ele; o toque na enquete vale para a enquete)
+      menuTexto: ops.length && como === "texto" ? b.id : null,
       avisar: b.tipo === "atendente", pausar: b.tipo === "atendente", motivo: b.nome || "bloco", saudacao: b.id === fluxo.inicio, ...(extra || {}) };
   };
   const t = norm(mensagem);
