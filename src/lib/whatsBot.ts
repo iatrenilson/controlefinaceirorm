@@ -2,6 +2,9 @@
 // na tela WhatsApp do site; a Passarinho, no WhatsApp Web do notebook, responde os clientes com elas.
 // A MESMA regra está em whatsapp.js da extensão (Passarinho): mudou aqui, muda lá.
 
+import { passoFluxo, type Fluxo, type BlocoFluxo } from "./whatsMotor";
+export type { Fluxo, BlocoFluxo, OpcaoFluxo } from "./whatsMotor";
+
 export type TipoAssunto = "texto" | "andamento" | "atendente";
 export interface Assunto { id: string; titulo: string; palavras: string; resposta: string; tipo: TipoAssunto }
 export interface ConfigWhats {
@@ -27,6 +30,22 @@ export interface ConfigWhats {
   quem: "todos" | "naoSalvos"; // responder todo mundo ou só números que não estão salvos na agenda do WhatsApp
   ignorar: string;         // números que o robô nunca responde (um por linha ou separados por vírgula)
   avisarSino: boolean;     // avisar no sino quando o cliente precisa de você
+  naoEntendiModo: "quieto" | "mensagem"; // mensagem que não é opção do menu: o robô fica quieto (padrão) ou manda "não entendi"
+  fluxo?: Fluxo;           // fluxo com blocos (editor de fluxo); sem ele, vale o menu simples (saudação + assuntos)
+}
+
+// o menu simples de antes (saudação + assuntos) vira um fluxo: bloco de início com as opções, um bloco para cada resposta
+export function fluxoDoMenu(cfg: ConfigWhats): Fluxo {
+  const nid = () => Math.random().toString(36).slice(2, 9);
+  const blocos: Record<string, BlocoFluxo> = {};
+  const ini = "inicio";
+  const opcoes = cfg.assuntos.map((a, i) => {
+    const bid = "b" + nid();
+    blocos[bid] = { id: bid, nome: a.titulo, tipo: a.tipo === "texto" ? "mensagem" : a.tipo, texto: a.resposta, opcoes: [], x: 460, y: 20 + i * 190 };
+    return { id: nid(), titulo: a.titulo, palavras: a.palavras, destino: bid };
+  });
+  blocos[ini] = { id: ini, nome: "Início", tipo: "mensagem", texto: String(cfg.saudacao || "").replace(/\s*\{menu\}\s*/g, "").trim(), opcoes, x: 20, y: 20 };
+  return { inicio: ini, blocos };
 }
 export interface Dia { aberto: boolean; abre: string; fecha: string }
 export const NOMES_DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -50,7 +69,7 @@ export const CONFIG_PADRAO: ConfigWhats = {
   ],
   naoEntendi: "Recebi sua mensagem! 🙂 Um atendente vai te responder em instantes.\nSe preferir, responda com o número:\n\n{menu}",
   semCadastro: "Não encontrei seu cadastro por este número. 🤔 Um atendente vai te responder em instantes para ver o seu processo.",
-  pausaMinutos: 240,
+  pausaMinutos: 60,
   quietoMinutos: 30,
   enquete: true,
   enqueteTitulo: "Toque na opção 👇",
@@ -66,6 +85,7 @@ export const CONFIG_PADRAO: ConfigWhats = {
   quem: "todos",
   ignorar: "",
   avisarSino: true,
+  naoEntendiModo: "quieto",
 };
 
 // horário de atendimento (fuso de Manaus)
@@ -102,7 +122,7 @@ export interface Contexto {
   primeira: boolean;                         // primeira mensagem do contato (ou depois da pausa)
   cliente?: { nome: string; link: string } | null;
 }
-export interface Resposta { texto: string; avisar: boolean; motivo: string; enquete?: { titulo: string; opcoes: string[] } }
+export interface Resposta { texto: string; avisar: boolean; motivo: string; enquete?: { titulo: string; opcoes: string[] }; saudacao?: boolean }
 
 export function menuNumerado(cfg: ConfigWhats) {
   return cfg.assuntos.map((a, i) => `*${i + 1}* – ${a.titulo}`).join("\n");
@@ -130,20 +150,31 @@ function doAssunto(a: Assunto, cfg: ConfigWhats, ctx: Contexto): Resposta {
 }
 
 // O que responder para a mensagem do cliente (null = o robô fica quieto)
-export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { agora?: Date }): Resposta | null {
+export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { agora?: Date; blocoAtual?: string | null }): (Resposta & { bloco?: string | null }) | null {
   const t = norm(mensagem);
+  // fluxo com blocos (editor de fluxo)
+  if (cfg.fluxo?.blocos && cfg.fluxo.blocos[cfg.fluxo.inicio]) {
+    const dentro = noHorario(cfg, ctx.agora);
+    if (cfg.horarioAtivo && dentro && cfg.dentroModo === "silencio") return null;
+    if (cfg.horarioAtivo && !dentro && cfg.foraModo === "silencio") return null;
+    const p = passoFluxo(cfg, mensagem, { primeira: ctx.primeira, blocoAtual: ctx.blocoAtual || null, cliente: ctx.cliente || null,
+      textoHorario: textoHorario(cfg), foraDoHorario: cfg.horarioAtivo && !dentro && cfg.foraModo !== "robo" });
+    return p && { texto: p.texto, enquete: p.enquete || undefined, avisar: p.avisar, motivo: p.motivo, saudacao: p.saudacao, bloco: p.bloco };
+  }
   // horário de atendimento
   if (cfg.horarioAtivo) {
     if (noHorario(cfg, ctx.agora)) { if (cfg.dentroModo === "silencio") return null; }
     else if (cfg.foraModo === "silencio") return null;
-    else if (cfg.foraModo !== "robo" && ctx.primeira) return comMenu(cfg.ausencia || CONFIG_PADRAO.ausencia, cfg, ctx, { avisar: true, motivo: "mensagem fora do horário" });
+    else if (cfg.foraModo !== "robo" && ctx.primeira && !/^(?:opcao\s*)?(\d{1,2})\s*[.)-]?$/.test(t)) return comMenu(cfg.ausencia || CONFIG_PADRAO.ausencia, cfg, ctx, { avisar: true, motivo: "mensagem fora do horário", saudacao: true });
   }
-  // número do menu ("1", "2.", "opção 3")
+  // número do menu ("1", "2.", "opção 3") ou toque na enquete: sempre responde a opção, mesmo que já tenha recebido
   const num = t.match(/^(?:opcao\s*)?(\d{1,2})\s*[.)-]?$/);
   if (num) {
     const a = cfg.assuntos[Number(num[1]) - 1];
     if (a) return doAssunto(a, cfg, ctx);
   }
+  // a saudação (com o menu) chega a todos uma vez a cada "pausa" (o usuário: "se já foi enviado não precisa enviar mais")
+  if (ctx.primeira) return comMenu(cfg.saudacao, cfg, ctx, { avisar: false, motivo: "saudação", saudacao: true });
   // palavras de cada assunto (a que mais casar)
   let melhor: Assunto | null = null, pontos = 0;
   for (const a of cfg.assuntos) {
@@ -152,8 +183,10 @@ export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { 
     if (p > pontos) { melhor = a; pontos = p; }
   }
   if (melhor) return doAssunto(melhor, cfg, ctx);
-  if (ctx.primeira || SAUDACAO.test(t)) return comMenu(cfg.saudacao, cfg, ctx, { avisar: false, motivo: "saudação" });
-  return comMenu(cfg.naoEntendi, cfg, ctx, { avisar: true, motivo: "não entendeu" });
+  if (/^(menu|inicio|opcoes|opções)$/.test(t)) return comMenu(cfg.saudacao, cfg, ctx, { avisar: false, motivo: "saudação", saudacao: true });
+  // qualquer outra coisa ("ok", "obrigado", conversa): o robô fica quieto, a não ser que você queira o "não entendi"
+  if (cfg.naoEntendiModo === "mensagem") return comMenu(cfg.naoEntendi, cfg, ctx, { avisar: true, motivo: "não entendeu" });
+  return null;
 }
 
 export const CHAVE_CONFIG = "whatsapp_bot";

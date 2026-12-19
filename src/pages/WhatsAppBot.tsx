@@ -15,6 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CHAVE_CONFIG, CONFIG_PADRAO, NOMES_DIAS, textoHorario, type Assunto, type ConfigWhats, type Dia, type TipoAssunto, responder } from "@/lib/whatsBot";
 import { SeloWhats, useWhatsStatus } from "@/components/WhatsStatus";
+import EditorFluxo from "@/components/EditorFluxo";
+import { fluxoDoMenu } from "@/lib/whatsBot";
 
 const novoId = () => Math.random().toString(36).slice(2, 9);
 const TIPOS: { id: TipoAssunto; nome: string; dica: string; icone: typeof Bot }[] = [
@@ -61,13 +63,17 @@ export default function WhatsAppBot() {
   const [cadastrado, setCadastrado] = useState(true);
   const [msg, setMsg] = useState("");
   const [conversa, setConversa] = useState<Bolha[]>([]);
+  const [blocoSim, setBlocoSim] = useState<string | null>(null);
+  const [celularAberto, setCelularAberto] = useState(false);
   const fimRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     supabase.from("app_config" as any).select("valor").eq("chave", CHAVE_CONFIG).maybeSingle().then(({ data }) => {
       const v = (data as any)?.valor;
       const c: ConfigWhats = v ? { ...CONFIG_PADRAO, ...v, assuntos: v.assuntos?.length ? v.assuntos : CONFIG_PADRAO.assuntos } : CONFIG_PADRAO;
-      setCfg(c); setSalvo(JSON.stringify(c));
+      setSalvo(JSON.stringify(c));
+      // o menu simples de antes vira o primeiro fluxo (fica pendente de "Salvar alterações")
+      setCfg(c.fluxo?.blocos ? c : { ...c, fluxo: fluxoDoMenu(c) });
     });
   }, []);
   useEffect(() => { fimRef.current?.scrollIntoView({ block: "end" }); }, [conversa]);
@@ -117,10 +123,11 @@ export default function WhatsAppBot() {
     const m = escrito ?? msg;
     if (!cfg || !m.trim()) return;
     const primeira = !conversa.length;
-    const r = responder(cfg, m, { primeira, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
+    const r = responder(cfg, m, { primeira, blocoAtual: primeira ? null : blocoSim, cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
+    if (r && r.bloco !== undefined) setBlocoSim(r.bloco);
     setConversa(cv => [...cv, { de: "cliente", texto: mostrar ?? m },
       r ? { de: "robo", texto: r.texto, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete }
-        : { de: "robo", texto: "", aviso: "(o robô não responderia agora, pelo horário de atendimento)" }]);
+        : { de: "robo", texto: "", aviso: "(o robô fica quieto: não é uma opção do menu, ou pelo horário de atendimento)" }]);
     if (escrito === undefined) setMsg("");
   };
 
@@ -145,60 +152,35 @@ export default function WhatsAppBot() {
         <Button onClick={() => salvar()} disabled={!mudou || salvando} className="gap-1.5"><Save className="h-4 w-4" />{salvando ? "Salvando…" : mudou ? "Salvar alterações" : "Tudo salvo"}</Button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px] items-start">
+      <div className={aba === "menu" ? "" : "grid gap-5 lg:grid-cols-[1fr_340px] items-start"}>
         <div className="rounded-xl border bg-card/40">
           <div className="flex border-b px-2">
-            <AbaBotao id="menu" nome="Menu" />
+            <AbaBotao id="menu" nome="Fluxo" />
             <AbaBotao id="outras" nome="Outras mensagens" />
             <AbaBotao id="ajustes" nome="Ajustes" />
           </div>
 
           {aba === "menu" && (
-            <div className="p-4 space-y-5">
-              <div className="space-y-1.5">
-                <p className="text-sm font-semibold">1. Primeira mensagem</p>
-                <p className="text-xs text-muted-foreground">O que o robô manda quando o cliente chega. As opções do menu vão logo abaixo dela{cfg.enquete !== false ? ", como enquete" : ""}.</p>
-                <Textarea rows={3} className="text-sm" value={semMenu(cfg.saudacao)}
-                  onChange={e => mudar({ saudacao: comMenu(cfg.saudacao, e.target.value) })} />
+            <div className="p-3 space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>O bloco <b>Início</b> vai para cada cliente <b>uma vez a cada</b></span>
+                <Num v={Math.round((cfg.pausaMinutos || 60) / 60 * 10) / 10} min={1} set={n => mudar({ pausaMinutos: Math.max(60, Math.round(n * 60)) })} />
+                <span>hora(s).</span>
+                <Button size="sm" variant="outline" className="h-8 ml-auto gap-1" onClick={() => { setConversa([]); setBlocoSim(null); setCelularAberto(true); }}>📱 Testar no celular</Button>
               </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold flex-1">2. Opções do menu</p>
-                  <Button size="sm" variant="outline" className="h-8 gap-1" onClick={novaOpcao}><Plus className="h-4 w-4" />Nova opção</Button>
-                </div>
-                <div className="rounded-lg border divide-y overflow-hidden">
-                  {cfg.assuntos.map((a, i) => {
-                    const T = TIPOS.find(t => t.id === a.tipo) || TIPOS[0];
-                    return (
-                      <div key={a.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-accent/40 group">
-                        <span className="h-7 w-7 rounded-full bg-primary/15 text-primary text-sm font-bold grid place-items-center flex-shrink-0">{i + 1}</span>
-                        <button className="flex-1 min-w-0 text-left" onClick={() => abrirOpcao(i)}>
-                          <p className="font-semibold text-sm truncate flex items-center gap-1.5"><T.icone className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />{a.titulo}</p>
-                          <p className="text-xs text-muted-foreground truncate">{a.tipo === "texto" ? primeiraLinha(a.resposta) : T.nome}</p>
-                        </button>
-                        <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
-                          <button className="p-1.5 rounded hover:bg-accent" title="Editar" onClick={() => abrirOpcao(i)}><Pencil className="h-4 w-4" /></button>
-                          <button className="p-1.5 rounded hover:bg-accent disabled:opacity-30" title="Subir" disabled={i === 0} onClick={() => mover(i, -1)}><ChevronUp className="h-4 w-4" /></button>
-                          <button className="p-1.5 rounded hover:bg-accent disabled:opacity-30" title="Descer" disabled={i === cfg.assuntos.length - 1} onClick={() => mover(i, 1)}><ChevronDown className="h-4 w-4" /></button>
-                          <button className="p-1.5 rounded hover:bg-destructive/15 text-destructive" title="Apagar" onClick={() => apagarOpcao(i)}><Trash2 className="h-4 w-4" /></button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-muted-foreground">Clique numa opção para editar o que o robô responde. Use *texto* para negrito.</p>
-              </div>
+              <p className="text-[11px] text-muted-foreground -mt-2">Fora isso, o robô só responde quando o cliente escolhe uma opção (toque na enquete, número ou palavra) ou escreve "menu". "Ok", "obrigado" e conversa normal ficam para você.</p>
+              {cfg.fluxo && <EditorFluxo fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />}
             </div>
           )}
 
           {aba === "outras" && (
             <div className="p-4 space-y-5">
               <div className="space-y-1.5">
-                <p className="text-sm font-semibold">Quando o robô não entende a mensagem</p>
-                <p className="text-xs text-muted-foreground">Depois dela vai o menu de novo, e você recebe um aviso no sino para responder.</p>
-                <Textarea rows={3} className="text-sm" value={semMenu(cfg.naoEntendi)}
-                  onChange={e => mudar({ naoEntendi: comMenu(cfg.naoEntendi, e.target.value) })} />
+                <p className="text-sm font-semibold">Quando a mensagem não é uma opção do menu</p>
+                <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="radio" checked={(cfg.naoEntendiModo || "quieto") === "quieto"} onChange={() => mudar({ naoEntendiModo: "quieto" })} />O robô fica quieto e deixa para mim (recomendado)</label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="radio" checked={cfg.naoEntendiModo === "mensagem"} onChange={() => mudar({ naoEntendiModo: "mensagem" })} />Responder com a mensagem abaixo e o menu de novo</label>
+                {cfg.naoEntendiModo === "mensagem" && <Textarea rows={3} className="text-sm" value={semMenu(cfg.naoEntendi)}
+                  onChange={e => mudar({ naoEntendi: comMenu(cfg.naoEntendi, e.target.value) })} />}
               </div>
               <div className="space-y-1.5">
                 <p className="text-sm font-semibold">Pediu o andamento, mas o número não está no cadastro</p>
@@ -262,14 +244,12 @@ export default function WhatsAppBot() {
                 </Cartao>
 
                 <Cartao titulo="🔁 Repetição e limites">
-                  <div className="flex flex-wrap items-center gap-2">Mandar a primeira mensagem de novo para o mesmo cliente só depois de
-                    <Num v={Math.round((cfg.pausaMinutos || 240) / 60 * 10) / 10} min={1} set={n => mudar({ pausaMinutos: Math.max(10, Math.round(n * 60)) })} /> horas</div>
                   <div className="flex flex-wrap items-center gap-2">Quando eu escrever numa conversa, o robô fica quieto nela por
                     <Num v={cfg.quietoMinutos ?? 30} set={n => mudar({ quietoMinutos: n })} /> minutos</div>
                   <p className="text-xs text-muted-foreground -mt-2">0 = responde sempre (só para testar).</p>
                   <div className="flex flex-wrap items-center gap-2">O robô responde no máximo
                     <Num v={cfg.limiteRespostas ?? 8} set={n => mudar({ limiteRespostas: n })} /> vezes por conversa; depois passa para mim</div>
-                  <p className="text-xs text-muted-foreground -mt-2">Conta dentro do período acima. 0 = sem limite. Evita o robô ficar num vai-e-vem sem fim.</p>
+                  <p className="text-xs text-muted-foreground -mt-2">Conta dentro do período da saudação (aba Menu). 0 = sem limite. Evita o robô ficar num vai-e-vem sem fim.</p>
                 </Cartao>
 
                 <Cartao titulo="👥 Quem o robô atende">
@@ -289,7 +269,8 @@ export default function WhatsAppBot() {
           })()}
         </div>
 
-        {/* simulador em forma de celular */}
+        {/* simulador em forma de celular (na aba Fluxo ele abre numa janela) */}
+        {(aba !== "menu" || celularAberto) && (() => { const celular = (
         <div className="lg:sticky lg:top-4">
           <div className="mx-auto w-[320px] rounded-[2.2rem] border-[10px] border-zinc-800 bg-zinc-800 shadow-2xl overflow-hidden">
             <div className="bg-[#075e54] text-white px-3 pt-3 pb-2 flex items-center gap-2">
@@ -298,7 +279,7 @@ export default function WhatsAppBot() {
                 <p className="text-sm font-semibold leading-tight">Passarinho Assessoria</p>
                 <p className="text-[10px] text-white/70">simulação — nada é enviado</p>
               </div>
-              <button className="text-white/80 hover:text-white" title="Começar de novo" onClick={() => setConversa([])}><RotateCcw className="h-4 w-4" /></button>
+              <button className="text-white/80 hover:text-white" title="Começar de novo" onClick={() => { setConversa([]); setBlocoSim(null); }}><RotateCcw className="h-4 w-4" /></button>
             </div>
             <div className="h-[430px] overflow-y-auto p-2.5 space-y-2 bg-[#0b141a]">
               {!conversa.length && <p className="text-xs text-white/50 text-center pt-10 px-4">Escreva como se fosse o cliente.<br />Ex.: "oi", "quanto custa o CR?", "como está meu processo?"</p>}
@@ -333,7 +314,10 @@ export default function WhatsAppBot() {
             <Switch checked={cadastrado} onCheckedChange={v => { setCadastrado(v); setConversa([]); }} />
             {cadastrado ? "Testando como cliente cadastrado" : "Testando como número sem cadastro"}
           </label>
-        </div>
+        </div>);
+        return aba === "menu"
+          ? <Dialog open onOpenChange={o => { if (!o) setCelularAberto(false); }}><DialogContent className="max-w-[380px] p-4" aria-describedby={undefined}><DialogTitle className="sr-only">Testar no celular</DialogTitle>{celular}</DialogContent></Dialog>
+          : celular; })()}
       </div>
 
       {/* editar uma opção */}
