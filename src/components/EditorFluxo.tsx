@@ -97,7 +97,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
     const bs = { ...blocos };
     for (const [n, ids] of Object.entries(porNivel)) {
       let y = 20;
-      for (const id of ids) { bs[id] = { ...bs[id], x: 20 + Number(n) * (LARG + 110), y }; y += CAB + PREV + 6 + (bs[id].opcoes.length + 1) * OP + 40; }
+      for (const id of ids) { bs[id] = { ...bs[id], x: 20 + Number(n) * (LARG + 110), y }; y += CAB + PREV + 6 + (bs[id].opcoes.length + 1) * OP + 90; }
     }
     onChange({ ...fluxo, blocos: bs });
   };
@@ -116,7 +116,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   const aoSoltar = (e: React.MouseEvent) => {
     if (arrasto?.tipo === "seta") {
       const p = ponto(e);
-      const alvo = Object.values(blocos).find(x => p.x >= x.x && p.x <= x.x + LARG && p.y >= x.y && p.y <= x.y + CAB + PREV + (x.opcoes.length + 1) * OP + 10);
+      const alvo = Object.values(blocos).find(x => p.x >= x.x && p.x <= x.x + LARG && p.y >= x.y && p.y <= x.y + CAB + PREV + (x.opcoes.length + 1) * OP + 60);
       if (alvo && alvo.id !== arrasto.bloco) mudarOpcao(arrasto.bloco, arrasto.op, { destino: alvo.id });
       else if (!alvo) novoBloco(Math.max(0, p.x - 20), Math.max(0, p.y - 20), { bloco: arrasto.bloco, op: arrasto.op });
     }
@@ -195,6 +195,28 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                     ))}
                     <button className="w-full text-left px-2 text-[11px] text-primary hover:underline" style={{ height: OP - 6 }}
                       onClick={() => novoBotao(x.id)}>+ botão de escolha</button>
+                    {x.opcoes.length > 0 && (() => {
+                      const como = x.opcoesComo || (ini ? "texto" : "enquete");
+                      return (
+                        <div className="mx-2 mt-1 flex items-center gap-1 text-[10px]" onMouseDown={e => e.stopPropagation()}>
+                          <span className="text-muted-foreground">botões em:</span>
+                          {([["texto", "🔢 texto"], ["enquete", "📊 enquete"]] as const).map(([c, t]) => (
+                            <button key={c} onClick={() => { setSel(x.id); mudarBloco(x.id, { opcoesComo: c }); }}
+                              className={`rounded-full border px-2 py-0.5 ${como === c ? "border-primary bg-primary/20 text-foreground" : "border-border text-muted-foreground hover:bg-muted/50"}`}>{t}</button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                    {!ini && (
+                      <div className="mx-2 mt-1 flex items-center gap-1 text-[10px]" onMouseDown={e => e.stopPropagation()}>
+                        <span className="text-muted-foreground">faz:</span>
+                        {TIPOS.map(t => (
+                          <button key={t.id} title={t.dica} onClick={() => { setSel(x.id); mudarBloco(x.id, { tipo: t.id }); }}
+                            className={`rounded-full border px-1.5 py-0.5 ${x.tipo === t.id ? "border-primary bg-primary/20 text-foreground" : "border-border text-muted-foreground hover:bg-muted/50"}`}>
+                            {t.id === "mensagem" ? "💬 texto" : t.id === "andamento" ? "🔗 link" : "🙋 p/ mim"}</button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
