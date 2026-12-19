@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SeloWhats, useWhatsStatus } from "@/components/WhatsStatus";
 
 interface Conversa {
   id: string; chat_id: string; telefone: string | null; nome: string | null; cliente_id: string | null;
@@ -43,6 +44,7 @@ function TextoWhats({ t }: { t: string }) {
 }
 
 export default function Atendimento() {
+  const status = useWhatsStatus();
   const navigate = useNavigate();
   const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
@@ -131,13 +133,8 @@ export default function Atendimento() {
     <div className="p-3 h-[calc(100vh-4rem)] flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold flex items-center gap-2"><MessagesSquare className="h-5 w-5 text-green-500" />Atendimento</h1>
-        {computador === null && (
-          <span className="text-xs rounded-md border border-amber-500/50 bg-amber-500/10 text-amber-300 px-2 py-1 flex items-center gap-1">
-            <AlertTriangle className="h-3.5 w-3.5" />Nenhum computador com a chave "Pedidos" ligada agora: o que você escrever fica esperando para ser enviado.
-          </span>
-        )}
-        {computador && <span className="text-xs text-muted-foreground">Enviando pelo WhatsApp Web de: <b>{computador}</b></span>}
-        <button className="ml-auto text-xs text-primary underline" onClick={() => navigate("/whatsapp")}>Mensagens do robô</button>
+        <SeloWhats st={status} />
+        <button className="ml-auto text-xs text-primary underline" onClick={() => navigate("/whatsapp")}>Configurar o robô</button>
       </div>
 
       <div className="flex-1 min-h-0 grid gap-2 grid-cols-1 md:grid-cols-[300px_1fr] xl:grid-cols-[300px_1fr_280px]">
