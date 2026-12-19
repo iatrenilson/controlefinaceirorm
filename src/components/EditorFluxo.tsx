@@ -1,8 +1,8 @@
 // Editor de fluxo do robô do WhatsApp (2026-12-18, o usuário escolheu "Fluxo com blocos", como Botconversa/ManyChat).
 // Cada bloco é uma mensagem; cada opção (vira a enquete) tem uma bolinha à direita: arraste a bolinha até outro bloco
 // para ligar (ou escolha na lista do painel). Arraste o bloco pelo título para mudar de lugar.
-import { useRef, useState } from "react";
-import { Plus, Trash2, Play, UserRound, Link2, MessageSquareText, LayoutGrid, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Trash2, Play, UserRound, Link2, MessageSquareText, LayoutGrid, X, Copy, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +22,14 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   const [sel, setSel] = useState<string>(fluxo.inicio);
   const [arrasto, setArrasto] = useState<{ tipo: "bloco"; id: string; dx: number; dy: number } | { tipo: "seta"; bloco: string; op: string; x: number; y: number } | { tipo: "fundo"; cx: number; cy: number; sl: number; st: number } | null>(null);
   const fundoRef = useRef<HTMLDivElement>(null);
+  // menu do botão direito em cima de um bloco (2026-12-19: duplicar e só trocar os textos)
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [menu]);
   const tela = useRef<HTMLDivElement>(null);
   const blocos = fluxo.blocos;
   const b = blocos[sel] || blocos[fluxo.inicio];
@@ -39,6 +47,13 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
     let bs = { ...blocos, [id]: novo };
     if (ligarDe) bs = { ...bs, [ligarDe.bloco]: { ...bs[ligarDe.bloco], opcoes: bs[ligarDe.bloco].opcoes.map(o => (o.id === ligarDe.op ? { ...o, destino: id } : o)) } };
     onChange({ ...fluxo, blocos: bs }); setSel(id);
+  };
+  // cópia do bloco ao lado: mesmo texto, mesmas opções e setas (opções com ids novos)
+  const duplicarBloco = (id: string) => {
+    const o = blocos[id]; if (!o) return;
+    const nid2 = "b" + nid();
+    const copia: BlocoFluxo = { ...o, id: nid2, nome: o.nome + " (cópia)", x: o.x + 40, y: o.y + 40, opcoes: o.opcoes.map(op => ({ ...op, id: nid() })) };
+    onChange({ ...fluxo, blocos: { ...blocos, [nid2]: copia } }); setSel(nid2);
   };
   const apagarBloco = (id: string) => {
     if (id === fluxo.inicio || !window.confirm(`Apagar o bloco "${blocos[id].nome}"? As setas que chegam nele ficam soltas.`)) return;
@@ -95,10 +110,10 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
         <div className="flex items-center gap-2 px-3 py-2 border-b bg-card/60 text-xs">
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => novoBloco(40 + (tela.current?.scrollLeft || 0), 40 + (tela.current?.scrollTop || 0))}><Plus className="h-3.5 w-3.5" />Bloco</Button>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={organizar}><LayoutGrid className="h-3.5 w-3.5" />Organizar</Button>
-          <span className="text-muted-foreground ml-1">Arraste a <b>bolinha</b> de uma opção até um bloco para ligar (solte no vazio para criar um bloco novo). Arraste o <b>fundo</b> para mover a tela.</span>
+          <span className="text-muted-foreground ml-1">Arraste a <b>bolinha</b> de uma opção até um bloco para ligar (solte no vazio para criar um bloco novo). Arraste o <b>fundo</b> para mover a tela. <b>Botão direito</b> num bloco: duplicar ou excluir.</span>
         </div>
         <div ref={tela} className={`relative h-[calc(100vh-300px)] min-h-[520px] overflow-auto select-none ${arrasto?.tipo === "fundo" ? "cursor-grabbing" : "cursor-grab"}`}
-          onMouseDown={e => { if (e.button === 0 && (e.target === tela.current || e.target === fundoRef.current || (e.target as Element).tagName === "svg")) { e.preventDefault(); setArrasto({ tipo: "fundo", cx: e.clientX, cy: e.clientY, sl: tela.current!.scrollLeft, st: tela.current!.scrollTop }); } }}
+          onMouseDown={e => { if (menu) setMenu(null); if (e.button === 0 && (e.target === tela.current || e.target === fundoRef.current || (e.target as Element).tagName === "svg")) { e.preventDefault(); setArrasto({ tipo: "fundo", cx: e.clientX, cy: e.clientY, sl: tela.current!.scrollLeft, st: tela.current!.scrollTop }); } }}
           style={{ backgroundImage: "radial-gradient(circle, hsl(var(--muted-foreground) / 0.18) 1px, transparent 1px)", backgroundSize: "18px 18px" }}
           onMouseMove={aoMover} onMouseUp={aoSoltar} onMouseLeave={() => setArrasto(null)}>
           <div ref={fundoRef} className="relative" style={{ width: largura, height: altura }}>
@@ -118,9 +133,10 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
               const ini = x.id === fluxo.inicio;
               return (
                 <div key={x.id} className={`absolute cursor-default rounded-lg border-2 bg-card shadow-lg ${sel === x.id ? "ring-2 ring-primary " + T.cor : T.cor}`}
-                  style={{ left: x.x, top: x.y, width: LARG }} onMouseDown={() => setSel(x.id)}>
+                  style={{ left: x.x, top: x.y, width: LARG }} onMouseDown={() => setSel(x.id)}
+                  onContextMenu={e => { e.preventDefault(); const p = ponto(e); setSel(x.id); setMenu({ id: x.id, x: p.x, y: p.y }); }}>
                   <div className={`flex items-center gap-1.5 px-2 rounded-t-md cursor-grab active:cursor-grabbing ${T.topo}`} style={{ height: CAB }}
-                    onMouseDown={e => { const p = ponto(e); setArrasto({ tipo: "bloco", id: x.id, dx: p.x - x.x, dy: p.y - x.y }); }}>
+                    onMouseDown={e => { if (e.button !== 0) return; const p = ponto(e); setArrasto({ tipo: "bloco", id: x.id, dx: p.x - x.x, dy: p.y - x.y }); }}>
                     {ini ? <Play className="h-3.5 w-3.5 text-green-400 flex-shrink-0" /> : <T.icone className="h-3.5 w-3.5 flex-shrink-0" />}
                     <span className="text-xs font-bold truncate flex-1">{ini ? "Início — " : ""}{x.nome}</span>
                   </div>
@@ -142,6 +158,15 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                 </div>
               );
             })}
+            {menu && blocos[menu.id] && (
+              <div className="absolute z-20 min-w-[190px] rounded-md border bg-popover p-1 text-sm shadow-xl cursor-default"
+                style={{ left: menu.x, top: menu.y }} onMouseDown={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}>
+                <div className="px-2 py-1 text-[11px] text-muted-foreground truncate">{blocos[menu.id].nome}</div>
+                <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-muted" onClick={() => { setSel(menu.id); setMenu(null); }}><Pencil className="h-3.5 w-3.5" />Editar</button>
+                <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-muted" onClick={() => { duplicarBloco(menu.id); setMenu(null); }}><Copy className="h-3.5 w-3.5" />Duplicar</button>
+                {menu.id !== fluxo.inicio && <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-destructive hover:bg-destructive/10" onClick={() => { const id = menu.id; setMenu(null); apagarBloco(id); }}><Trash2 className="h-3.5 w-3.5" />Excluir</button>}
+              </div>
+            )}
           </div>
         </div>
       </div>
