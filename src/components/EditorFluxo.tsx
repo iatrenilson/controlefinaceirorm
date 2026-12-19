@@ -130,7 +130,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                       </div>
                     ))}
                     <button className="w-full text-left px-2 text-[11px] text-primary hover:underline" style={{ height: OP - 6 }}
-                      onClick={() => mudarBloco(x.id, { opcoes: [...x.opcoes, { id: nid(), titulo: "Nova opção", palavras: "", destino: null }] })}>+ opção</button>
+                      onClick={() => mudarBloco(x.id, { opcoes: [...x.opcoes, { id: nid(), titulo: "", palavras: "", destino: null }] })}>+ opção</button>
                   </div>
                 </div>
               );
@@ -157,12 +157,12 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                 ))}
               </div>}
           <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">Mensagem{b.tipo === "andamento" ? " — use {link} e {nome}" : " — {nome} = primeiro nome; *texto* = negrito"}</p>
+            <p className="text-xs text-muted-foreground"><b>Mensagem que o robô manda ao chegar neste bloco</b>{b.tipo === "andamento" ? " — use {link} e {nome}" : " — {nome} = primeiro nome; *texto* = negrito"}</p>
             <Textarea rows={7} className="text-sm" value={b.texto} onChange={e => mudarBloco(b.id, { texto: e.target.value })} />
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <p className="text-xs text-muted-foreground flex-1">Opções (até 12)</p>
+              <p className="text-xs text-muted-foreground flex-1"><b>Opções para o cliente escolher</b> depois da mensagem (até 12)</p>
               {(["texto", "enquete"] as const).map(c => {
                 const atual = b.opcoesComo || (b.id === fluxo.inicio ? "texto" : "enquete");
                 return <button key={c} onClick={() => mudarBloco(b.id, { opcoesComo: c })}
@@ -174,11 +174,11 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
               <div key={o.id} className="rounded-md border p-2 space-y-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-primary w-4">{i + 1}</span>
-                  <Input className="h-7 text-xs" value={o.titulo} onChange={e => mudarOpcao(b.id, o.id, { titulo: e.target.value })} />
+                  <Input className="h-7 text-xs" placeholder="O que o cliente vê e toca (ex.: Quero me inscrever)" value={o.titulo} onChange={e => mudarOpcao(b.id, o.id, { titulo: e.target.value })} />
                   <button className="p-1 text-destructive" title="Tirar opção" onClick={() => mudarBloco(b.id, { opcoes: b.opcoes.filter(x => x.id !== o.id) })}><X className="h-3.5 w-3.5" /></button>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className="text-muted-foreground">vai para</span>
+                  <span className="text-muted-foreground">ao tocar, vai para</span>
                   <select className="h-7 flex-1 rounded border bg-background px-1 text-[11px]" value={o.destino || ""}
                     onChange={e => { if (e.target.value === "__novo") novoBloco(b.x + LARG + 110, b.y + i * 60, { bloco: b.id, op: o.id }); else mudarOpcao(b.id, o.id, { destino: e.target.value || null }); }}>
                     <option value="">— nada (sem ligação) —</option>
@@ -189,7 +189,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                 <Input className="h-7 text-[11px]" placeholder="palavras que também levam para lá (opcional): valor, preço…" value={o.palavras || ""} onChange={e => mudarOpcao(b.id, o.id, { palavras: e.target.value })} />
               </div>
             ))}
-            {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => mudarBloco(b.id, { opcoes: [...b.opcoes, { id: nid(), titulo: "Nova opção", palavras: "", destino: null }] })}><Plus className="h-3.5 w-3.5" />Opção</Button>}
+            {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => mudarBloco(b.id, { opcoes: [...b.opcoes, { id: nid(), titulo: "", palavras: "", destino: null }] })}><Plus className="h-3.5 w-3.5" />Opção</Button>}
             {!b.opcoes.length && <p className="text-[11px] text-muted-foreground">Sem opções: a conversa termina aqui (o cliente pode escrever "menu" para voltar ao início).</p>}
           </div>
         </div>
