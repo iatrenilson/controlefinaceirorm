@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { CHAVE_CONFIG, CONFIG_PADRAO, NOMES_DIAS, textoHorario, type Assunto, type ConfigWhats, type Dia, type TipoAssunto, responder } from "@/lib/whatsBot";
 import { SeloWhats, useWhatsStatus } from "@/components/WhatsStatus";
 import EditorFluxo from "@/components/EditorFluxo";
+import EditorConversa from "@/components/EditorConversa";
 import { fluxoDoMenu } from "@/lib/whatsBot";
 
 const novoId = () => Math.random().toString(36).slice(2, 9);
@@ -65,6 +66,9 @@ export default function WhatsAppBot() {
   const [conversa, setConversa] = useState<Bolha[]>([]);
   const [blocoSim, setBlocoSim] = useState<string | null>(null);
   const [celularAberto, setCelularAberto] = useState(false);
+  // montar em blocos ou como conversa no celular (fica guardado neste computador)
+  const [modoFluxo, setModoFluxo] = useState<"blocos" | "conversa">(() => (localStorage.getItem("whats_modo_fluxo") === "conversa" ? "conversa" : "blocos"));
+  const trocarModo = (m: "blocos" | "conversa") => { setModoFluxo(m); localStorage.setItem("whats_modo_fluxo", m); };
   const fimRef = useRef<HTMLDivElement>(null);
 
   // versão salva no banco (updated_at): a tela se atualiza sozinha se mudar em outro lugar (2026-12-18, o usuário viu a
@@ -193,10 +197,17 @@ export default function WhatsAppBot() {
                 <span>O bloco <b>Início</b> vai para cada cliente <b>uma vez a cada</b></span>
                 <Num v={Math.round((cfg.pausaMinutos || 60) / 60 * 10) / 10} min={1} set={n => mudar({ pausaMinutos: Math.max(60, Math.round(n * 60)) })} />
                 <span>hora(s).</span>
-                <Button size="sm" variant="outline" className="h-8 ml-auto gap-1" onClick={() => { setConversa([]); setBlocoSim(null); setCelularAberto(true); }}>📱 Testar no celular</Button>
+                <div className="ml-auto flex rounded-md border p-0.5 text-xs">
+                  {([["blocos", "🧩 Blocos"], ["conversa", "💬 Conversa"]] as const).map(([m, t]) => (
+                    <button key={m} onClick={() => trocarModo(m)} className={`rounded px-2.5 py-1 font-semibold ${modoFluxo === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{t}</button>
+                  ))}
+                </div>
+                <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => { setConversa([]); setBlocoSim(null); setCelularAberto(true); }}>📱 Testar no celular</Button>
               </div>
               <p className="text-[11px] text-muted-foreground -mt-2">Fora isso, o robô só responde quando o cliente escolhe uma opção (toque na enquete, número ou palavra) ou escreve "menu". "Ok", "obrigado" e conversa normal ficam para você.</p>
-              {cfg.fluxo && <EditorFluxo fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />}
+              {cfg.fluxo && (modoFluxo === "conversa"
+                ? <EditorConversa fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />
+                : <EditorFluxo fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />)}
             </div>
           )}
 
