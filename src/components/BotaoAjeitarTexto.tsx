@@ -21,11 +21,13 @@ export default function BotaoAjeitarTexto({ texto, mudar, className, claro }: { 
     setRodando(true);
     const antes = texto;
     try {
+      const tok = tokenDaSessao();
       const ctrl = new AbortController();
       const limite = setTimeout(() => ctrl.abort(), 45000);
       const resp = await fetch(`${URL_SB}/functions/v1/improve-text`, {
         method: "POST", signal: ctrl.signal,
-        headers: { "Content-Type": "application/json", apikey: CHAVE_SB, Authorization: `Bearer ${tokenDaSessao() || CHAVE_SB}` },
+        // com a chave pública no apikey a função travava (teste 2026-12-19); com o token da sessão responde em ~3 s
+        headers: { "Content-Type": "application/json", apikey: tok || CHAVE_SB, Authorization: `Bearer ${tok || CHAVE_SB}` },
         body: JSON.stringify({ text: texto, modo: "whatsapp" }),
       }).finally(() => clearTimeout(limite));
       const data = await resp.json().catch(() => ({}));
