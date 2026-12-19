@@ -3,7 +3,16 @@
 import { useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+
+// chama a função direto (o supabase.functions.invoke ficava parado nesta tela e o pedido nem saía; 2026-12-19)
+const URL_SB = import.meta.env.VITE_SUPABASE_URL as string;
+const CHAVE_SB = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
+const tokenDaSessao = () => {
+  try {
+    const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x));
+    return k ? JSON.parse(localStorage.getItem(k) || "null")?.access_token || "" : "";
+  } catch { return ""; }
+};
 
 export default function BotaoAjeitarTexto({ texto, mudar, className, claro }: { texto: string; mudar: (t: string) => void; className?: string; claro?: boolean }) {
   const [rodando, setRodando] = useState(false);
@@ -12,10 +21,15 @@ export default function BotaoAjeitarTexto({ texto, mudar, className, claro }: { 
     setRodando(true);
     const antes = texto;
     try {
-      const { data, error } = await supabase.functions.invoke("improve-text", { body: { text: texto, modo: "whatsapp" } });
-      let erro = (data as any)?.error as string | undefined;
-      if (error && !erro) { try { erro = (await (error as any).context?.json?.())?.error; } catch { /* sem corpo */ } }
-      if (error || erro) { toast.error(erro || "Não consegui ajeitar o texto agora."); return; }
+      const ctrl = new AbortController();
+      const limite = setTimeout(() => ctrl.abort(), 45000);
+      const resp = await fetch(`${URL_SB}/functions/v1/improve-text`, {
+        method: "POST", signal: ctrl.signal,
+        headers: { "Content-Type": "application/json", apikey: CHAVE_SB, Authorization: `Bearer ${tokenDaSessao() || CHAVE_SB}` },
+        body: JSON.stringify({ text: texto, modo: "whatsapp" }),
+      }).finally(() => clearTimeout(limite));
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || (data as any)?.error) { toast.error((data as any)?.error || "Não consegui ajeitar o texto agora."); return; }
       const novo = String((data as any)?.improved || "").trim();
       if (!novo) { toast.error("A IA não devolveu texto."); return; }
       mudar(novo);
