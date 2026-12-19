@@ -104,8 +104,11 @@ export default function WhatsAppBot() {
   });
 
   const salvar = async (proximo?: ConfigWhats) => {
-    const c = proximo ?? cfg;
-    if (!c) return false;
+    const c0 = proximo ?? cfg;
+    if (!c0) return false;
+    // botão sem texto não vai para o cliente (o WhatsApp mostraria uma opção em branco)
+    const c: ConfigWhats = c0.fluxo?.blocos ? { ...c0, fluxo: { ...c0.fluxo, blocos: Object.fromEntries(Object.entries(c0.fluxo.blocos).map(([k2, bl]) => [k2, { ...bl, opcoes: (bl.opcoes || []).filter(o => (o.titulo || "").trim()) }])) } } : c0;
+    if (c !== c0) setCfg(c);
     setSalvando(true);
     // mudou no banco depois que esta tela carregou? avisa antes de salvar por cima
     const { data: atual } = await supabase.from("app_config" as any).select("updated_at").eq("chave", CHAVE_CONFIG).maybeSingle();

@@ -25,6 +25,8 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
   const [sel, setSel] = useState<string>(fluxo.inicio);
   const [arrasto, setArrasto] = useState<{ tipo: "bloco"; id: string; dx: number; dy: number } | { tipo: "seta"; bloco: string; op: string; x: number; y: number } | { tipo: "fundo"; cx: number; cy: number; sl: number; st: number } | null>(null);
   const fundoRef = useRef<HTMLDivElement>(null);
+  const [focoOp, setFocoOp] = useState<string | null>(null); // botão recém-criado: o campo do texto já abre para escrever
+  const novoBotao = (id: string) => { const oid = nid(); mudarBloco(id, { opcoes: [...blocos[id].opcoes, { id: oid, titulo: "", palavras: "", destino: null }] }); setSel(id); setFocoOp(oid); };
   // menu do botão direito em cima de um bloco (2026-12-19: duplicar e só trocar os textos)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => {
@@ -113,7 +115,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
         <div className="flex items-center gap-2 px-3 py-2 border-b bg-card/60 text-xs">
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => novoBloco(40 + (tela.current?.scrollLeft || 0), 40 + (tela.current?.scrollTop || 0))}><Plus className="h-3.5 w-3.5" />Bloco</Button>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={organizar}><LayoutGrid className="h-3.5 w-3.5" />Organizar</Button>
-          <span className="text-muted-foreground ml-1">Arraste a <b>bolinha</b> de uma opção até um bloco para ligar (solte no vazio para criar um bloco novo). Arraste o <b>fundo</b> para mover a tela. <b>Botão direito</b> num bloco: duplicar ou excluir.</span>
+          <span className="text-muted-foreground ml-1">Cada caixa é uma mensagem do robô. Os <b>botões</b> dentro dela são o que o cliente pode escolher; a <b>bolinha</b> do botão liga ele à próxima mensagem (arraste até uma caixa, ou solte no vazio para criar uma). Arraste o <b>fundo</b> para mover a tela. <b>Botão direito</b> num bloco: duplicar ou excluir.</span>
         </div>
         <div ref={tela} className={`relative h-[calc(100vh-300px)] min-h-[520px] overflow-auto select-none ${arrasto?.tipo === "fundo" ? "cursor-grabbing" : "cursor-grab"}`}
           onMouseDown={e => { if (menu) setMenu(null); if (e.button === 0 && (e.target === tela.current || e.target === fundoRef.current || (e.target as Element).tagName === "svg")) { e.preventDefault(); setArrasto({ tipo: "fundo", cx: e.clientX, cy: e.clientY, sl: tela.current!.scrollLeft, st: tela.current!.scrollTop }); } }}
@@ -149,14 +151,17 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                   <div className="pb-1.5 pt-1.5 border-t border-border/50">
                     {x.opcoes.map(o => (
                       <div key={o.id} className="relative flex items-center px-2 text-[11px]" style={{ height: OP }}>
-                        <span className="truncate flex-1 rounded bg-muted/60 px-1.5 py-0.5">○ {o.titulo || "(opção sem nome)"}</span>
+                        <span className={`truncate flex-1 rounded px-1.5 py-0.5 ${o.titulo ? "bg-muted/60" : "border border-dashed border-amber-500/60 text-amber-400 italic"}`}>
+                          {o.titulo ? <>🔘 {o.titulo}</> : "✏️ escreva o texto do botão →"}
+                        </span>
+                        <span className="ml-1 max-w-[70px] truncate text-[9.5px] text-muted-foreground">{o.destino && blocos[o.destino] ? "→ " + blocos[o.destino].nome : "não liga"}</span>
                         <span title="Arraste até o bloco de destino"
                           className={`absolute -right-[7px] h-3.5 w-3.5 rounded-full border-2 cursor-crosshair ${o.destino && blocos[o.destino] ? "bg-primary border-primary" : "bg-background border-amber-400 animate-pulse"}`}
                           onMouseDown={e => { e.stopPropagation(); const p = ponto(e); setSel(x.id); setArrasto({ tipo: "seta", bloco: x.id, op: o.id, x: p.x, y: p.y }); }} />
                       </div>
                     ))}
                     <button className="w-full text-left px-2 text-[11px] text-primary hover:underline" style={{ height: OP - 6 }}
-                      onClick={() => mudarBloco(x.id, { opcoes: [...x.opcoes, { id: nid(), titulo: "", palavras: "", destino: null }] })}>+ opção</button>
+                      onClick={() => novoBotao(x.id)}>+ botão de escolha</button>
                   </div>
                 </div>
               );
@@ -209,14 +214,15 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
           </div>
           {/* 3 — escolhas */}
           <div className="space-y-1.5">
-            <p className="text-xs font-bold"><span className="text-primary">3.</span> O cliente escolhe alguma coisa depois? <span className="font-normal text-muted-foreground">(opcional)</span></p>
+            <p className="text-xs font-bold"><span className="text-primary">3.</span> Botões de escolha <span className="font-normal text-muted-foreground">(opcional)</span></p>
+            <p className="text-[11px] text-muted-foreground leading-snug">São as respostas que o cliente pode escolher depois desta mensagem. Para cada botão você escreve o texto (ex.: <i>Quero me inscrever</i>) e diz qual mensagem o robô manda quando ele for escolhido.</p>
             {b.tipo === "atendente" && !b.opcoes.length && <p className="text-[11px] text-muted-foreground">Normalmente não precisa: aqui a conversa já passa para você.</p>}
             {b.opcoes.length > 0 && (() => {
               const atual = b.opcoesComo || (b.id === fluxo.inicio ? "texto" : "enquete");
               return (
                 <div className="grid grid-cols-2 gap-1.5">
                   {([["texto", "🔢 Números no texto", "O robô escreve 1, 2, 3… na mensagem e o cliente responde digitando o número. Bom para menus grandes."],
-                     ["enquete", "📊 Enquete (botões)", "O cliente toca na opção, sem digitar. Bom para 2 a 4 escolhas."]] as const).map(([c, t, d]) => (
+                     ["enquete", "📊 Enquete (botões)", "O cliente toca no botão, sem digitar. Bom para 2 a 4 escolhas."]] as const).map(([c, t, d]) => (
                     <button key={c} onClick={() => mudarBloco(b.id, { opcoesComo: c })}
                       className={`rounded-md border p-2 text-left ${atual === c ? "border-primary bg-primary/10" : "border-border hover:bg-muted/40"}`}>
                       <span className="block text-xs font-semibold">{t}</span>
@@ -229,23 +235,23 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
             {b.opcoes.map((o, i) => (
               <div key={o.id} className="rounded-md border p-2 space-y-1.5">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-primary w-4">{i + 1}</span>
-                  <Input className="h-7 text-xs" placeholder="O que o cliente vê e toca (ex.: Quero me inscrever)" value={o.titulo} onChange={e => mudarOpcao(b.id, o.id, { titulo: e.target.value })} />
-                  <button className="p-1 text-destructive" title="Tirar opção" onClick={() => mudarBloco(b.id, { opcoes: b.opcoes.filter(x => x.id !== o.id) })}><X className="h-3.5 w-3.5" /></button>
+                  <span className="text-xs font-bold text-primary w-12 flex-shrink-0">Botão {i + 1}</span>
+                  <Input className="h-7 text-xs" autoFocus={o.id === focoOp} placeholder="Texto do botão (ex.: Quero me inscrever)" value={o.titulo} onChange={e => mudarOpcao(b.id, o.id, { titulo: e.target.value })} />
+                  <button className="p-1 text-destructive" title="Apagar este botão" onClick={() => mudarBloco(b.id, { opcoes: b.opcoes.filter(x => x.id !== o.id) })}><X className="h-3.5 w-3.5" /></button>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className="text-muted-foreground">ao tocar, vai para</span>
+                  <span className="text-muted-foreground">se escolher, o robô manda</span>
                   <select className="h-7 flex-1 rounded border bg-background px-1 text-[11px]" value={o.destino || ""}
                     onChange={e => { if (e.target.value === "__novo") novoBloco(b.x + LARG + 110, b.y + i * 60, { bloco: b.id, op: o.id }); else mudarOpcao(b.id, o.id, { destino: e.target.value || null }); }}>
-                    <option value="">— nada (sem ligação) —</option>
+                    <option value="">— nada (escolha a mensagem) —</option>
                     {Object.values(blocos).filter(x => x.id !== b.id).map(x => <option key={x.id} value={x.id}>{x.id === fluxo.inicio ? "▶ " : ""}{x.nome}</option>)}
-                    <option value="__novo">＋ criar bloco novo</option>
+                    <option value="__novo">＋ uma mensagem nova</option>
                   </select>
                 </div>
-                <Input className="h-7 text-[11px]" placeholder="palavras que também levam para lá (opcional): valor, preço…" value={o.palavras || ""} onChange={e => mudarOpcao(b.id, o.id, { palavras: e.target.value })} />
+                <Input className="h-7 text-[11px]" placeholder="se o cliente escrever estas palavras, vale como escolher este botão (opcional): valor, preço…" value={o.palavras || ""} onChange={e => mudarOpcao(b.id, o.id, { palavras: e.target.value })} />
               </div>
             ))}
-            {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => mudarBloco(b.id, { opcoes: [...b.opcoes, { id: nid(), titulo: "", palavras: "", destino: null }] })}><Plus className="h-3.5 w-3.5" />Opção</Button>}
+            {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => novoBotao(b.id)}><Plus className="h-3.5 w-3.5" />Botão de escolha</Button>}
             {!b.opcoes.length && b.tipo !== "atendente" && <p className="text-[11px] text-muted-foreground">Sem escolhas: depois desta mensagem o robô espera (o cliente pode escrever "menu" para voltar ao início).</p>}
           </div>
         </div>
