@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Fluxo, BlocoFluxo, OpcaoFluxo } from "@/lib/whatsMotor";
 
 // medidas fixas (as setas são calculadas por elas)
-const LARG = 250, CAB = 34, PREV = 58, OP = 28;
+const LARG = 290, CAB = 34, PREV = 58, OP = 28;
 const portaY = (b: BlocoFluxo, i: number) => b.y + CAB + PREV + 6 + i * OP + OP / 2;
 const nid = () => Math.random().toString(36).slice(2, 9);
 const TIPOS = [
@@ -160,12 +160,23 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                     {x.tipo === "atendente" ? "Passa a conversa para você e avisa no sino. " : x.tipo === "andamento" ? "Manda o link de acompanhamento do cliente. " : ""}{x.texto || (x.tipo === "mensagem" ? "(mensagem vazia)" : "")}
                   </div>
                   <div className="pb-1.5 pt-1.5 border-t border-border/50">
-                    {x.opcoes.map(o => (
-                      <div key={o.id} className="relative flex items-center px-2 text-[11px]" style={{ height: OP }}>
-                        <span className={`truncate flex-1 rounded px-1.5 py-0.5 ${o.titulo ? "bg-muted/60" : "border border-dashed border-amber-500/60 text-amber-400 italic"}`}>
-                          {o.titulo ? <>🔘 {o.titulo}</> : "✏️ escreva o texto do botão →"}
-                        </span>
-                        <span className="ml-1 max-w-[70px] truncate text-[9.5px] text-muted-foreground">{o.destino && blocos[o.destino] ? "→ " + blocos[o.destino].nome : "não liga"}</span>
+                    {x.opcoes.map((o, i) => (
+                      <div key={o.id} className="relative flex items-center gap-1 px-2 text-[11px]" style={{ height: OP }}>
+                        <input value={o.titulo} autoFocus={o.id === focoOp} placeholder="✏️ texto do botão"
+                          title="O que o cliente vê e escolhe"
+                          onMouseDown={e => { e.stopPropagation(); setSel(x.id); }}
+                          onChange={e => mudarOpcao(x.id, o.id, { titulo: e.target.value })}
+                          className={`select-text h-[22px] min-w-0 flex-1 rounded px-1.5 text-[11px] outline-none focus:ring-1 focus:ring-primary ${o.titulo ? "bg-muted/60" : "border border-dashed border-amber-500/70 bg-transparent placeholder:text-amber-400/90"}`} />
+                        <select value={o.destino || ""} title="Quando o cliente escolher, o robô manda esta mensagem"
+                          onMouseDown={e => e.stopPropagation()}
+                          onChange={e => { if (e.target.value === "__novo") novoBloco(x.x + LARG + 110, x.y + i * 70, { bloco: x.id, op: o.id }); else mudarOpcao(x.id, o.id, { destino: e.target.value || null }); }}
+                          className={`h-[22px] w-[92px] flex-shrink-0 rounded border bg-background px-0.5 text-[10px] ${o.destino && blocos[o.destino] ? "text-muted-foreground" : "border-amber-500/70 text-amber-400"}`}>
+                          <option value="">→ manda…</option>
+                          {Object.values(blocos).filter(y => y.id !== x.id).map(y => <option key={y.id} value={y.id}>→ {y.nome}</option>)}
+                          <option value="__novo">＋ mensagem nova</option>
+                        </select>
+                        <button title="Apagar este botão" className="flex-shrink-0 text-muted-foreground hover:text-destructive" onMouseDown={e => e.stopPropagation()}
+                          onClick={() => mudarBloco(x.id, { opcoes: x.opcoes.filter(y => y.id !== o.id) })}><X className="h-3 w-3" /></button>
                         <span title="Arraste até o bloco de destino"
                           className={`absolute -right-[7px] h-3.5 w-3.5 rounded-full border-2 cursor-crosshair ${o.destino && blocos[o.destino] ? "bg-primary border-primary" : "bg-background border-amber-400 animate-pulse"}`}
                           onMouseDown={e => { e.stopPropagation(); const p = ponto(e); setSel(x.id); setArrasto({ tipo: "seta", bloco: x.id, op: o.id, x: p.x, y: p.y }); }} />
@@ -248,26 +259,20 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                 </div>
               );
             })()}
-            {b.opcoes.map((o, i) => (
-              <div key={o.id} className="rounded-md border p-2 space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-primary w-12 flex-shrink-0">Botão {i + 1}</span>
-                  <Input className="h-7 text-xs" autoFocus={o.id === focoOp} placeholder="Texto do botão (ex.: Quero me inscrever)" value={o.titulo} onChange={e => mudarOpcao(b.id, o.id, { titulo: e.target.value })} />
-                  <button className="p-1 text-destructive" title="Apagar este botão" onClick={() => mudarBloco(b.id, { opcoes: b.opcoes.filter(x => x.id !== o.id) })}><X className="h-3.5 w-3.5" /></button>
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className="text-muted-foreground">se escolher, o robô manda</span>
-                  <select className="h-7 flex-1 rounded border bg-background px-1 text-[11px]" value={o.destino || ""}
-                    onChange={e => { if (e.target.value === "__novo") novoBloco(b.x + LARG + 110, b.y + i * 60, { bloco: b.id, op: o.id }); else mudarOpcao(b.id, o.id, { destino: e.target.value || null }); }}>
-                    <option value="">— nada (escolha a mensagem) —</option>
-                    {Object.values(blocos).filter(x => x.id !== b.id).map(x => <option key={x.id} value={x.id}>{x.id === fluxo.inicio ? "▶ " : ""}{x.nome}</option>)}
-                    <option value="__novo">＋ uma mensagem nova</option>
-                  </select>
-                </div>
-                <Input className="h-7 text-[11px]" placeholder="se o cliente escrever estas palavras, vale como escolher este botão (opcional): valor, preço…" value={o.palavras || ""} onChange={e => mudarOpcao(b.id, o.id, { palavras: e.target.value })} />
+            <p className="rounded-md border border-dashed border-primary/40 p-2 text-[11px] text-muted-foreground leading-snug">
+              ✏️ Os botões você escreve <b>direto na caixa da mensagem</b>, na tela à esquerda: clique em <b>+ botão de escolha</b>, escreva o texto e, ao lado, escolha qual mensagem o robô manda.
+            </p>
+            {b.opcoes.length > 0 && <details className="rounded-md border p-2 text-[11px]">
+              <summary className="cursor-pointer text-muted-foreground">Palavras que também valem como escolha (opcional)</summary>
+              <div className="mt-2 space-y-1.5">
+                {b.opcoes.map(o => (
+                  <div key={o.id} className="space-y-0.5">
+                    <p className="font-semibold truncate">🔘 {o.titulo || "(botão sem texto)"}</p>
+                    <Input className="h-7 text-[11px]" placeholder="ex.: valor, preço, quanto custa" value={o.palavras || ""} onChange={e => mudarOpcao(b.id, o.id, { palavras: e.target.value })} />
+                  </div>
+                ))}
               </div>
-            ))}
-            {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => novoBotao(b.id)}><Plus className="h-3.5 w-3.5" />Botão de escolha</Button>}
+            </details>}
             {!b.opcoes.length && b.tipo !== "atendente" && <p className="text-[11px] text-muted-foreground">Sem escolhas: depois desta mensagem o robô espera (o cliente pode escrever "menu" para voltar ao início).</p>}
           </div>
         </div>
