@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Fluxo, BlocoFluxo, OpcaoFluxo } from "@/lib/whatsMotor";
+import BotaoAjeitarTexto from "@/components/BotaoAjeitarTexto";
 
 // medidas fixas (as setas são calculadas por elas)
 const LARG = 290, CAB = 34, PREV = 58, OP = 28;
@@ -262,7 +263,10 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
               </div>}
           {/* a mensagem */}
           <div className="space-y-1">
-            <p className="text-xs font-semibold">Mensagem</p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold flex-1">Mensagem</p>
+              <BotaoAjeitarTexto texto={b.texto} mudar={t => mudarBloco(b.id, { texto: t })} />
+            </div>
             <Textarea rows={9} className="text-sm" value={b.texto} onChange={e => mudarBloco(b.id, { texto: e.target.value })}
               placeholder={b.tipo === "andamento" ? "Ex.: {nome}, acompanhe o seu processo: {link}" : "Escreva aqui o que o robô manda"} />
             <p className="text-[10.5px] text-muted-foreground">{"{nome}"} = nome do cliente · *texto* = negrito{b.tipo === "andamento" ? " · {link} = link do processo" : ""}</p>

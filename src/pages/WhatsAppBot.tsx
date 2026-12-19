@@ -17,6 +17,7 @@ import { CHAVE_CONFIG, CONFIG_PADRAO, NOMES_DIAS, textoHorario, type Assunto, ty
 import { SeloWhats, useWhatsStatus } from "@/components/WhatsStatus";
 import EditorFluxo from "@/components/EditorFluxo";
 import EditorConversa from "@/components/EditorConversa";
+import BotaoAjeitarTexto from "@/components/BotaoAjeitarTexto";
 import { fluxoDoMenu } from "@/lib/whatsBot";
 
 const novoId = () => Math.random().toString(36).slice(2, 9);
@@ -226,6 +227,7 @@ export default function WhatsAppBot() {
               <div className="space-y-1.5">
                 <p className="text-sm font-semibold">Pediu o andamento, mas o número não está no cadastro</p>
                 <Textarea rows={2} className="text-sm" value={cfg.semCadastro} onChange={e => mudar({ semCadastro: e.target.value })} />
+                <BotaoAjeitarTexto texto={cfg.semCadastro || ""} mudar={t => mudar({ semCadastro: t })} />
               </div>
             </div>
           )}

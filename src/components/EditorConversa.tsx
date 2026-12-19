@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { X, RotateCcw, ChevronRight } from "lucide-react";
 import type { Fluxo, BlocoFluxo } from "@/lib/whatsMotor";
+import BotaoAjeitarTexto from "@/components/BotaoAjeitarTexto";
 
 const nid = () => Math.random().toString(36).slice(2, 9);
 const TIPOS = [
@@ -83,6 +84,7 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
                         {TIPOS.map(t => <option key={t.id} value={t.id} className="text-black">{t.nome}</option>)}
                       </select>}
                     </div>
+                    {b.texto.trim() && <div className="flex justify-end"><BotaoAjeitarTexto claro texto={b.texto} mudar={t => mudarBloco(id, { texto: t })} /></div>}
                     <Caixa valor={b.texto} mudar={v => mudarBloco(id, { texto: v })}
                       placeholder={b.tipo === "andamento" ? "Ex.: {nome}, acompanhe o seu processo: {link}" : "✏️ Escreva aqui a mensagem do robô…"} />
                     {/* como as respostas aparecem para o cliente */}
