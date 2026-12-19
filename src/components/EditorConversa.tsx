@@ -66,9 +66,11 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
             const b = blocos[id];
             const ini = id === fluxo.inicio;
             const ultimo = pos === valido.length - 1;
-            const ops = b.opcoes;
+            // ligação sem texto = "manda em seguida" (não é resposta do cliente)
+            const emSeguida = b.opcoes.find(o => !o.titulo.trim() && o.destino && blocos[o.destino]);
+            const ops = b.opcoes.filter(o => o !== emSeguida);
             const como = b.opcoesComo || (ini ? "texto" : "enquete");
-            const escolhida = !ultimo ? ops.find(o => o.destino === valido[pos + 1]) : null;
+            const escolhida = !ultimo ? b.opcoes.find(o => o.destino === valido[pos + 1]) : null;
             return (
               <div key={id + pos} className="space-y-2">
                 {/* mensagem do robô */}
@@ -84,9 +86,9 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
                     <Caixa valor={b.texto} mudar={v => mudarBloco(id, { texto: v })}
                       placeholder={b.tipo === "andamento" ? "Ex.: {nome}, acompanhe o seu processo: {link}" : "✏️ Escreva aqui a mensagem do robô…"} />
                     {/* como as respostas aparecem para o cliente */}
-                    {ops.length > 0 && como === "texto" && (
+                    {ops.some(o => o.titulo) && como === "texto" && (
                       <div className="border-t border-white/15 pt-1 text-[12.5px]">
-                        {ops.map((o, i) => <div key={o.id}><b>{i + 1}</b> – {o.titulo || "…"}</div>)}
+                        {ops.filter(o => o.titulo).map((o, i) => <div key={o.id}><b>{i + 1}</b> – {o.titulo}</div>)}
                       </div>
                     )}
                     {ops.length > 0 && (
@@ -100,11 +102,11 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
                     )}
                   </div>
                 </div>
-                {ops.length > 0 && como === "enquete" && (
+                {ops.some(o => o.titulo) && como === "enquete" && (
                   <div className="flex justify-end">
                     <div className="w-[70%] rounded-lg bg-[#005c4b] px-2.5 py-2 text-[12px] text-white shadow">
                       <div className="mb-1 font-semibold">📊 Toque na opção 👇</div>
-                      {ops.map(o => <div key={o.id} className="flex items-center gap-1.5 py-0.5"><span className="h-3 w-3 rounded-full border border-white/70" />{o.titulo || "…"}</div>)}
+                      {ops.filter(o => o.titulo).map(o => <div key={o.id} className="flex items-center gap-1.5 py-0.5"><span className="h-3 w-3 rounded-full border border-white/70" />{o.titulo}</div>)}
                       <div className="flex items-center gap-1.5 py-0.5 text-white/70"><span className="h-3 w-3 rounded-full border border-white/50" />↩️ Voltar ao menu</div>
                     </div>
                   </div>
@@ -113,8 +115,15 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
                   <p className="text-center text-[10.5px] text-amber-300/90">🙋 Aqui o robô para e a conversa passa para você (aviso no sino).</p>
                 )}
 
+                {/* mensagem que vai logo em seguida */}
+                {emSeguida && (ultimo || valido[pos + 1] !== emSeguida.destino) && (
+                  <div className="flex justify-end">
+                    <button onClick={() => setCaminho([...valido.slice(0, pos + 1), emSeguida.destino!])}
+                      className="rounded-full bg-sky-500/20 px-3 py-1 text-[11px] text-sky-200 hover:bg-sky-500/30">⤵ logo em seguida: <b>{blocos[emSeguida.destino!].nome}</b> (ver)</button>
+                  </div>
+                )}
                 {/* resposta do cliente */}
-                {escolhida && (
+                {escolhida && escolhida !== emSeguida && (
                   <div className="flex justify-start">
                     <button title="Escolher outra resposta" onClick={() => setCaminho(valido.slice(0, pos + 1))}
                       className="max-w-[80%] rounded-lg rounded-tl-none bg-[#202c33] px-2.5 py-1.5 text-left text-[13px] text-white shadow hover:ring-1 hover:ring-white/30">
@@ -123,7 +132,7 @@ export default function EditorConversa({ fluxo, onChange }: { fluxo: Fluxo; onCh
                     </button>
                   </div>
                 )}
-                {ultimo && b.tipo !== "atendente" && (
+                {ultimo && b.tipo !== "atendente" && !emSeguida && (
                   <div className="space-y-1.5 rounded-lg border border-dashed border-white/15 p-2">
                     <p className="text-[10.5px] text-white/50">O que o cliente pode responder? (toque na ▶ para continuar a conversa por ela)</p>
                     {ops.map(o => (

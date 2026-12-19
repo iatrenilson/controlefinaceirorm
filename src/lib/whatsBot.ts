@@ -154,7 +154,7 @@ function doAssunto(a: Assunto, cfg: ConfigWhats, ctx: Contexto): Resposta {
 }
 
 // O que responder para a mensagem do cliente (null = o robô fica quieto)
-export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { agora?: Date; blocoAtual?: string | null }): (Resposta & { bloco?: string | null; menuTexto?: string | null }) | null {
+export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { agora?: Date; blocoAtual?: string | null }): (Resposta & { bloco?: string | null; menuTexto?: string | null; depois?: any }) | null {
   const t = norm(mensagem);
   // fluxo com blocos (editor de fluxo)
   if (cfg.fluxo?.blocos && cfg.fluxo.blocos[cfg.fluxo.inicio]) {
@@ -163,7 +163,7 @@ export function responder(cfg: ConfigWhats, mensagem: string, ctx: Contexto & { 
     if (cfg.horarioAtivo && !dentro && cfg.foraModo === "silencio") return null;
     const p = passoFluxo(cfg, mensagem, { primeira: ctx.primeira, blocoAtual: ctx.blocoAtual || null, cliente: ctx.cliente || null,
       textoHorario: textoHorario(cfg), foraDoHorario: cfg.horarioAtivo && !dentro && cfg.foraModo !== "robo" });
-    return p && { texto: p.texto, enquete: p.enquete || undefined, avisar: p.avisar, motivo: p.motivo, saudacao: p.saudacao, bloco: p.bloco, menuTexto: p.menuTexto };
+    return p && { texto: p.texto, enquete: p.enquete || undefined, avisar: p.avisar, motivo: p.motivo, saudacao: p.saudacao, bloco: p.bloco, menuTexto: p.menuTexto, depois: p.depois || null };
   }
   // horário de atendimento
   if (cfg.horarioAtivo) {

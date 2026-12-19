@@ -14,6 +14,7 @@ export interface PassoFluxo {
   menuTexto?: string | null;
   texto: string; enquete?: { titulo: string; opcoes: string[] } | null; bloco: string | null;
   avisar: boolean; pausar: boolean; motivo: string; saudacao: boolean;
+  depois?: PassoFluxo | null; // mensagem ligada sem botão: vai logo em seguida
 }
 
 // ctx: { primeira, blocoAtual, cliente: {nome, link} | null, textoHorario, foraDoHorario (ausência na 1ª msg) }
@@ -30,7 +31,7 @@ export function passoFluxo(cfg: any, mensagem: string, ctx: any): PassoFluxo | n
     .replace(/\{link\}/g, ctx.cliente?.link || "").replace(/\{horario\}/g, ctx.textoHorario || "");
   const comEnquete = cfg.enquete !== false;
   // manda o bloco: texto + opções (como enquete, ou numeradas no texto)
-  const ir = (b, extra = null) => {
+  const irUm = (b, extra = null) => {
     if (!b) return null;
     if (b.tipo === "andamento" && !ctx.cliente)
       return { texto: preencher(cfg.semCadastro || "Não encontrei seu cadastro por este número. Já te respondemos."), enquete: null, bloco: ctx.blocoAtual || null,
@@ -50,6 +51,18 @@ export function passoFluxo(cfg: any, mensagem: string, ctx: any): PassoFluxo | n
       // menu escrito em números (o número que o cliente DIGITAR vale para ele; o toque na enquete vale para a enquete)
       menuTexto: ops.length && como === "texto" ? b.id : null,
       avisar: b.tipo === "atendente", pausar: b.tipo === "atendente", motivo: b.nome || "bloco", saudacao: b.id === fluxo.inicio, ...(extra || {}) };
+  };
+  // ligação sem texto de botão = "manda em seguida": depois desta mensagem o robô já manda a ligada (2026-12-19)
+  const ir = (b, extra = null, prof = 0) => {
+    const r = irUm(b, extra);
+    if (!r || !b || prof >= 5) return r;
+    const seg = (b.opcoes || []).find(o => !String(o.titulo || "").trim() && o.destino && o.destino !== b.id && blocos[o.destino]);
+    if (!seg) return r;
+    const d = ir(blocos[seg.destino], null, prof + 1);
+    if (!d) return r;
+    const dTemMenu = !!(d.menuTexto || (d.enquete && d.enquete.opcoes && d.enquete.opcoes.length));
+    return Object.assign({}, r, { depois: d, avisar: r.avisar || d.avisar, pausar: r.pausar || d.pausar,
+      bloco: dTemMenu ? d.bloco : r.bloco, menuTexto: d.menuTexto || r.menuTexto || null });
   };
   const t = norm(mensagem);
   // 1) escolheu uma opção (número ou toque na enquete): vale a opção do menu em que a conversa está

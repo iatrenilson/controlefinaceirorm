@@ -137,7 +137,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
         <div className="flex items-center gap-2 px-3 py-2 border-b bg-card/60 text-xs">
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => novoBloco(40 + (tela.current?.scrollLeft || 0), 40 + (tela.current?.scrollTop || 0))}><Plus className="h-3.5 w-3.5" />Bloco</Button>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={organizar}><LayoutGrid className="h-3.5 w-3.5" />Organizar</Button>
-          <span className="text-muted-foreground ml-1">Cada caixa é uma mensagem do robô. Os <b>botões</b> dentro dela são o que o cliente pode escolher; a <b>bolinha</b> do botão liga ele à próxima mensagem (arraste até uma caixa, ou solte no vazio para criar uma). Arraste o <b>fundo</b> para mover a tela. <b>Botão direito</b> num bloco: duplicar ou excluir.</span>
+          <span className="text-muted-foreground ml-1">Cada caixa é uma mensagem do robô. Ligação <b>sem texto</b> no botão = o robô manda a outra mensagem <b>logo em seguida</b>. Os <b>botões</b> dentro dela são o que o cliente pode escolher; a <b>bolinha</b> do botão liga ele à próxima mensagem (arraste até uma caixa, ou solte no vazio para criar uma). Arraste o <b>fundo</b> para mover a tela. <b>Botão direito</b> num bloco: duplicar ou excluir.</span>
         </div>
         <div ref={tela} className={`relative h-[calc(100vh-300px)] min-h-[520px] overflow-auto select-none ${arrasto?.tipo === "fundo" ? "cursor-grabbing" : "cursor-grab"}`}
           onMouseDown={e => { if (menu) setMenu(null); if (e.button === 0 && (e.target === tela.current || e.target === fundoRef.current || (e.target as Element).tagName === "svg")) { e.preventDefault(); setArrasto({ tipo: "fundo", cx: e.clientX, cy: e.clientY, sl: tela.current!.scrollLeft, st: tela.current!.scrollTop }); } }}
@@ -173,11 +173,11 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
                   <div className="pb-1.5 pt-1.5 border-t border-border/50">
                     {x.opcoes.map((o, i) => (
                       <div key={o.id} className="relative flex items-center gap-1 px-2 text-[11px]" style={{ height: OP }}>
-                        <input value={o.titulo} autoFocus={o.id === focoOp} placeholder="✏️ texto do botão"
+                        <input value={o.titulo} autoFocus={o.id === focoOp} placeholder={o.destino && blocos[o.destino] ? "⤵ manda em seguida (sem botão)" : "✏️ texto do botão"}
                           title="O que o cliente vê e escolhe"
                           onMouseDown={e => { e.stopPropagation(); setSel(x.id); }}
                           onChange={e => mudarOpcao(x.id, o.id, { titulo: e.target.value })}
-                          className={`select-text h-[22px] min-w-0 flex-1 rounded px-1.5 text-[11px] outline-none focus:ring-1 focus:ring-primary ${o.titulo ? "bg-muted/60" : "border border-dashed border-amber-500/70 bg-transparent placeholder:text-amber-400/90"}`} />
+                          className={`select-text h-[22px] min-w-0 flex-1 rounded px-1.5 text-[11px] outline-none focus:ring-1 focus:ring-primary ${o.titulo ? "bg-muted/60" : o.destino && blocos[o.destino] ? "border border-sky-500/60 bg-sky-500/10 placeholder:text-sky-300" : "border border-dashed border-amber-500/70 bg-transparent placeholder:text-amber-400/90"}`} />
                         <select value={o.destino || ""} title="Quando o cliente escolher, o robô manda esta mensagem"
                           onMouseDown={e => e.stopPropagation()}
                           onChange={e => { if (e.target.value === "__novo") novoBloco(x.x + LARG + 110, x.y + i * 70, { bloco: x.id, op: o.id }); else mudarOpcao(x.id, o.id, { destino: e.target.value || null }); }}

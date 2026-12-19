@@ -110,8 +110,8 @@ export default function WhatsAppBot() {
   const salvar = async (proximo?: ConfigWhats) => {
     const c0 = proximo ?? cfg;
     if (!c0) return false;
-    // botão sem texto não vai para o cliente (o WhatsApp mostraria uma opção em branco)
-    const c: ConfigWhats = c0.fluxo?.blocos ? { ...c0, fluxo: { ...c0.fluxo, blocos: Object.fromEntries(Object.entries(c0.fluxo.blocos).map(([k2, bl]) => [k2, { ...bl, opcoes: (bl.opcoes || []).filter(o => (o.titulo || "").trim()) }])) } } : c0;
+    // botão sem texto e sem ligação sai; ligado e sem texto = "manda em seguida" (não vira botão)
+    const c: ConfigWhats = c0.fluxo?.blocos ? { ...c0, fluxo: { ...c0.fluxo, blocos: Object.fromEntries(Object.entries(c0.fluxo.blocos).map(([k2, bl]) => [k2, { ...bl, opcoes: (bl.opcoes || []).filter(o => (o.titulo || "").trim() || o.destino) }])) } } : c0;
     if (c !== c0) setCfg(c);
     setSalvando(true);
     // mudou no banco depois que esta tela carregou? avisa antes de salvar por cima
@@ -156,9 +156,12 @@ export default function WhatsAppBot() {
     const primeira = !conversa.length;
     const r = responder(cfg, m, { primeira, blocoAtual: blocoDoVoto ?? (primeira ? null : blocoSim), cliente: cadastrado ? { nome: "JOÃO DA SILVA", link: `${window.location.origin}/acompanhamento/jds` } : null });
     if (r?.menuTexto) setBlocoSim(r.menuTexto); // número digitado vale para o último menu escrito em números
+    const seguidas: any[] = [];
+    for (let d = r?.depois; d; d = d.depois) seguidas.push({ de: "robo", texto: d.texto, aviso: "", enquete: d.enquete || undefined, bloco: d.bloco });
     setConversa(cv => [...cv, { de: "cliente", texto: mostrar ?? m },
-      r ? { de: "robo", texto: r.texto, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "", enquete: r.enquete, bloco: r.bloco }
-        : { de: "robo", texto: "", aviso: "(o robô fica quieto: não é uma opção do menu, ou pelo horário de atendimento)" }]);
+      ...(r ? [{ de: "robo", texto: r.texto, aviso: seguidas.length ? "" : (r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : ""), enquete: r.enquete, bloco: r.bloco },
+        ...seguidas.map((x, i) => (i === seguidas.length - 1 ? { ...x, aviso: r.avisar && cfg.avisarSino !== false ? `🔔 Aviso no sino: ${r.motivo}` : "" } : x))]
+        : [{ de: "robo", texto: "", aviso: "(o robô fica quieto: não é uma opção do menu, ou pelo horário de atendimento)" }])]);
     if (escrito === undefined) setMsg("");
   };
 
