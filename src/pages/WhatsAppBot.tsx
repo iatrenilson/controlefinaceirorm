@@ -67,18 +67,33 @@ export default function WhatsAppBot() {
   const [celularAberto, setCelularAberto] = useState(false);
   const fimRef = useRef<HTMLDivElement>(null);
 
+  // versão salva no banco (updated_at): a tela se atualiza sozinha se mudar em outro lugar (2026-12-18, o usuário viu a
+  // tela com a configuração antiga; salvar por cima apagaria a nova)
+  const versaoRef = useRef<string | null>(null);
+  const mudouRef = useRef(false);
+  const carregar = async (primeira: boolean) => {
+    const { data } = await supabase.from("app_config" as any).select("valor,updated_at").eq("chave", CHAVE_CONFIG).maybeSingle();
+    const v = (data as any)?.valor, em = (data as any)?.updated_at ?? null;
+    if (!primeira && (em === versaoRef.current || mudouRef.current)) return;
+    versaoRef.current = em;
+    const c: ConfigWhats = v ? { ...CONFIG_PADRAO, ...v, assuntos: v.assuntos?.length ? v.assuntos : CONFIG_PADRAO.assuntos } : CONFIG_PADRAO;
+    setSalvo(JSON.stringify(c));
+    // o menu simples de antes vira o primeiro fluxo (fica pendente de "Salvar alterações")
+    setCfg(c.fluxo?.blocos ? c : { ...c, fluxo: fluxoDoMenu(c) });
+    if (!primeira) toast.info("A configuração do robô foi atualizada (mudança feita em outro lugar).");
+  };
   useEffect(() => {
-    supabase.from("app_config" as any).select("valor").eq("chave", CHAVE_CONFIG).maybeSingle().then(({ data }) => {
-      const v = (data as any)?.valor;
-      const c: ConfigWhats = v ? { ...CONFIG_PADRAO, ...v, assuntos: v.assuntos?.length ? v.assuntos : CONFIG_PADRAO.assuntos } : CONFIG_PADRAO;
-      setSalvo(JSON.stringify(c));
-      // o menu simples de antes vira o primeiro fluxo (fica pendente de "Salvar alterações")
-      setCfg(c.fluxo?.blocos ? c : { ...c, fluxo: fluxoDoMenu(c) });
-    });
+    carregar(true);
+    const t = setInterval(() => { if (document.visibilityState === "visible") carregar(false); }, 15000);
+    const foco = () => carregar(false);
+    window.addEventListener("focus", foco);
+    return () => { clearInterval(t); window.removeEventListener("focus", foco); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fimRef.current?.scrollIntoView({ block: "end" }); }, [conversa]);
 
   const mudou = useMemo(() => !!cfg && JSON.stringify(cfg) !== salvo, [cfg, salvo]);
+  mudouRef.current = mudou;
   const mudar = (m: Partial<ConfigWhats>) => setCfg(c => (c ? { ...c, ...m } : c));
   const mover = (i: number, passo: -1 | 1) => setCfg(c => {
     if (!c) return c;
@@ -92,9 +107,18 @@ export default function WhatsAppBot() {
     const c = proximo ?? cfg;
     if (!c) return false;
     setSalvando(true);
-    const { error } = await supabase.from("app_config" as any).upsert({ chave: CHAVE_CONFIG, valor: c, updated_at: new Date().toISOString() } as any);
+    // mudou no banco depois que esta tela carregou? avisa antes de salvar por cima
+    const { data: atual } = await supabase.from("app_config" as any).select("updated_at").eq("chave", CHAVE_CONFIG).maybeSingle();
+    const emAtual = (atual as any)?.updated_at ?? null;
+    if (versaoRef.current && emAtual && emAtual !== versaoRef.current
+      && !window.confirm("A configuração do robô foi mudada em outro lugar depois que você abriu esta tela.\n\nSalvar mesmo assim (o que está nesta tela substitui a outra)?\nCancelar = recarregar a versão mais nova.")) {
+      setSalvando(false); mudouRef.current = false; await carregar(true); return false;
+    }
+    const agora = new Date().toISOString();
+    const { data: gravado, error } = await supabase.from("app_config" as any).upsert({ chave: CHAVE_CONFIG, valor: c, updated_at: agora } as any).select("updated_at").maybeSingle();
     setSalvando(false);
     if (error) { toast.error("Não consegui salvar (só o administrador pode)."); return false; }
+    versaoRef.current = (gravado as any)?.updated_at ?? agora; // o mesmo formato que o banco devolve
     setSalvo(JSON.stringify(c)); toast.success("Salvo.");
     return true;
   };
