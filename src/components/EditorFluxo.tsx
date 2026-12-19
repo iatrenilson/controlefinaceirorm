@@ -13,9 +13,12 @@ const LARG = 250, CAB = 34, PREV = 58, OP = 28;
 const portaY = (b: BlocoFluxo, i: number) => b.y + CAB + PREV + 6 + i * OP + OP / 2;
 const nid = () => Math.random().toString(36).slice(2, 9);
 const TIPOS = [
-  { id: "mensagem" as const, nome: "Mensagem", icone: MessageSquareText, cor: "border-sky-500/60", topo: "bg-sky-500/20" },
-  { id: "andamento" as const, nome: "Link do processo", icone: Link2, cor: "border-violet-500/60", topo: "bg-violet-500/20" },
-  { id: "atendente" as const, nome: "Passar para mim", icone: UserRound, cor: "border-amber-500/60", topo: "bg-amber-500/20" },
+  { id: "mensagem" as const, nome: "Mensagem", icone: MessageSquareText, cor: "border-sky-500/60", topo: "bg-sky-500/20",
+    titulo: "Mandar uma mensagem", quando: "Para explicar algo: informações, preço, chave PIX, endereço. O robô manda o texto e continua atendendo." },
+  { id: "andamento" as const, nome: "Link do processo", icone: Link2, cor: "border-violet-500/60", topo: "bg-violet-500/20",
+    titulo: "Mandar o link do processo", quando: "Para quem pergunta do andamento. O robô acha o cliente pelo telefone e manda o link de acompanhamento dele. Se não achar, manda a mensagem de \"sem cadastro\"." },
+  { id: "atendente" as const, nome: "Passar para mim", icone: UserRound, cor: "border-amber-500/60", topo: "bg-amber-500/20",
+    titulo: "Passar a conversa para mim", quando: "Quando precisa de você (fechar inscrição, pagamento, dúvida). O robô manda o texto, para de responder esse cliente e te avisa no sino." },
 ];
 
 export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChange: (f: Fluxo) => void }) {
@@ -178,30 +181,51 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
             <Input className="h-8 font-semibold" value={b.nome} onChange={e => mudarBloco(b.id, { nome: e.target.value })} />
             {b.id !== fluxo.inicio && <button className="p-1.5 text-destructive hover:bg-destructive/10 rounded" title="Apagar bloco" onClick={() => apagarBloco(b.id)}><Trash2 className="h-4 w-4" /></button>}
           </div>
-          {b.id === fluxo.inicio
-            ? <p className="text-[11px] text-green-400">▶ Bloco de início: vai na primeira mensagem do cliente.</p>
-            : <div className="grid grid-cols-3 gap-1">
-                {TIPOS.map(t => (
+          {/* 1 — o que o bloco faz */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold"><span className="text-primary">1.</span> O que este bloco faz?</p>
+            {b.id === fluxo.inicio
+              ? <p className="rounded-md border border-green-500/40 bg-green-500/5 p-2 text-[11px] text-green-400">▶ É o <b>começo da conversa</b>: a saudação com o menu, que vai na primeira mensagem do cliente.</p>
+              : TIPOS.map(t => (
                   <button key={t.id} onClick={() => mudarBloco(b.id, { tipo: t.id })}
-                    className={`rounded-md border px-1.5 py-1 text-[10px] font-semibold flex flex-col items-center gap-0.5 ${b.tipo === t.id ? "border-primary bg-primary/10" : "border-border"}`}>
-                    <t.icone className="h-3.5 w-3.5" />{t.nome}
+                    className={`w-full rounded-md border p-2 text-left flex gap-2 ${b.tipo === t.id ? "border-primary bg-primary/10" : "border-border hover:bg-muted/40"}`}>
+                    <span className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 rounded-full border-2 ${b.tipo === t.id ? "border-primary bg-primary" : "border-muted-foreground"}`} />
+                    <span className="space-y-0.5">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold"><t.icone className="h-3.5 w-3.5" />{t.titulo}</span>
+                      <span className="block text-[11px] text-muted-foreground leading-snug">{t.quando}</span>
+                    </span>
                   </button>
                 ))}
-              </div>}
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground"><b>Mensagem que o robô manda ao chegar neste bloco</b>{b.tipo === "andamento" ? " — use {link} e {nome}" : " — {nome} = primeiro nome; *texto* = negrito"}</p>
-            <Textarea rows={7} className="text-sm" value={b.texto} onChange={e => mudarBloco(b.id, { texto: e.target.value })} />
           </div>
+          {/* 2 — o texto */}
+          <div className="space-y-1">
+            <p className="text-xs font-bold"><span className="text-primary">2.</span> O que o robô escreve</p>
+            <Textarea rows={7} className="text-sm" value={b.texto} onChange={e => mudarBloco(b.id, { texto: e.target.value })}
+              placeholder={b.tipo === "andamento" ? "Ex.: {nome}, acompanhe o seu processo por este link: {link}" : "Ex.: O curso custa R$ 250,00. Chave PIX: ..."} />
+            <p className="text-[11px] text-muted-foreground">
+              <code className="text-primary">{"{nome}"}</code> vira o primeiro nome do cliente · <code className="text-primary">*palavra*</code> fica em <b>negrito</b>
+              {b.tipo === "andamento" && <> · <code className="text-primary">{"{link}"}</code> vira o link do processo</>}
+            </p>
+          </div>
+          {/* 3 — escolhas */}
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <p className="text-xs text-muted-foreground flex-1"><b>Opções para o cliente escolher</b> depois da mensagem (até 12)</p>
-              {(["texto", "enquete"] as const).map(c => {
-                const atual = b.opcoesComo || (b.id === fluxo.inicio ? "texto" : "enquete");
-                return <button key={c} onClick={() => mudarBloco(b.id, { opcoesComo: c })}
-                  className={`text-[10px] px-2 py-0.5 rounded-full border ${atual === c ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground"}`}>
-                  {c === "texto" ? "1, 2, 3 no texto" : "📊 enquete"}</button>;
-              })}
-            </div>
+            <p className="text-xs font-bold"><span className="text-primary">3.</span> O cliente escolhe alguma coisa depois? <span className="font-normal text-muted-foreground">(opcional)</span></p>
+            {b.tipo === "atendente" && !b.opcoes.length && <p className="text-[11px] text-muted-foreground">Normalmente não precisa: aqui a conversa já passa para você.</p>}
+            {b.opcoes.length > 0 && (() => {
+              const atual = b.opcoesComo || (b.id === fluxo.inicio ? "texto" : "enquete");
+              return (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([["texto", "🔢 Números no texto", "O robô escreve 1, 2, 3… na mensagem e o cliente responde digitando o número. Bom para menus grandes."],
+                     ["enquete", "📊 Enquete (botões)", "O cliente toca na opção, sem digitar. Bom para 2 a 4 escolhas."]] as const).map(([c, t, d]) => (
+                    <button key={c} onClick={() => mudarBloco(b.id, { opcoesComo: c })}
+                      className={`rounded-md border p-2 text-left ${atual === c ? "border-primary bg-primary/10" : "border-border hover:bg-muted/40"}`}>
+                      <span className="block text-xs font-semibold">{t}</span>
+                      <span className="block text-[10.5px] text-muted-foreground leading-snug">{d}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             {b.opcoes.map((o, i) => (
               <div key={o.id} className="rounded-md border p-2 space-y-1.5">
                 <div className="flex items-center gap-1.5">
@@ -222,7 +246,7 @@ export default function EditorFluxo({ fluxo, onChange }: { fluxo: Fluxo; onChang
               </div>
             ))}
             {b.opcoes.length < 12 && <Button size="sm" variant="outline" className="h-7 w-full text-xs gap-1" onClick={() => mudarBloco(b.id, { opcoes: [...b.opcoes, { id: nid(), titulo: "", palavras: "", destino: null }] })}><Plus className="h-3.5 w-3.5" />Opção</Button>}
-            {!b.opcoes.length && <p className="text-[11px] text-muted-foreground">Sem opções: a conversa termina aqui (o cliente pode escrever "menu" para voltar ao início).</p>}
+            {!b.opcoes.length && b.tipo !== "atendente" && <p className="text-[11px] text-muted-foreground">Sem escolhas: depois desta mensagem o robô espera (o cliente pode escrever "menu" para voltar ao início).</p>}
           </div>
         </div>
       )}
