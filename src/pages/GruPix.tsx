@@ -127,7 +127,11 @@ export default function GruPix({ aberta = false }: { aberta?: boolean }) {
 
   return (
     <div className={`mx-auto max-w-2xl space-y-3 px-4 py-5 ${aberta ? "min-h-screen" : ""}`}>
-      {aberta && <div className="text-xs font-bold uppercase tracking-wider text-primary">Passarinho Assessoria Bélica</div>}
+      {aberta && (
+        <div className="flex justify-center pb-1">
+          <img src="/logo-passarinho.png" alt="Passarinho Assessoria Bélica" className="h-24 w-auto object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)] sm:h-28" />
+        </div>
+      )}
       {/* topo compacto (o usuário, 2026-12-20: "essa tela tá muito grande, deixa mais compacta") */}
       <div>
         <h1 className="text-xl font-extrabold leading-tight sm:text-2xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>
