@@ -105,15 +105,25 @@ export default function GruPix() {
     if (!dados || bloqueio) return;
     if (!temPassarinho) { pagar(); return; }
     setGerando(true); setErroPix("");
+    // o PagTesouro abre escondido DENTRO desta tela (quadro invisível) e a Passarinho gera o Pix nele: nenhuma aba nova
+    // abre (o usuário, 2026-12-20: "o deles não aparece abrindo outra página"). Sem o quadro, a Passarinho usa uma aba.
+    const quadro = document.createElement("iframe");
+    quadro.src = "https://pagtesouro.tesouro.gov.br/portal-gru/";
+    quadro.setAttribute("aria-hidden", "true"); quadro.tabIndex = -1;
+    quadro.style.cssText = "position:fixed;left:-9999px;top:0;width:10px;height:10px;border:0;opacity:0;pointer-events:none";
+    let pediu = false;
+    const pedir = () => { if (pediu) return; pediu = true; clearTimeout(tq); window.postMessage({ passarinho: "gruPixGerar", dados, quadro: true }, window.location.origin); };
+    const tq = setTimeout(pedir, 15000);
+    quadro.onload = () => setTimeout(pedir, 400);
+    document.body.appendChild(quadro);
     const fim = (e: MessageEvent) => {
       if (e.source !== window || e.data?.passarinho !== "gruPixGerarResp") return;
-      window.removeEventListener("message", fim); clearTimeout(t); setGerando(false);
+      window.removeEventListener("message", fim); clearTimeout(t); setGerando(false); quadro.remove();
       if (e.data.ok && e.data.conteudo) { setPix({ conteudo: e.data.conteudo, imagem: e.data.imagem || "", validade: e.data.validade || "" }); setEtapa(3); }
       else setErroPix(e.data.erro || "Não consegui gerar o Pix agora.");
     };
-    const t = setTimeout(() => { window.removeEventListener("message", fim); setGerando(false); setErroPix("O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro."); }, 45000);
+    const t = setTimeout(() => { window.removeEventListener("message", fim); setGerando(false); quadro.remove(); clearTimeout(tq); setErroPix("O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro."); }, 45000);
     window.addEventListener("message", fim);
-    window.postMessage({ passarinho: "gruPixGerar", dados }, window.location.origin);
   };
   const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEditando(false); setEtapa(1); };
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
