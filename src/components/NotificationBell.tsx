@@ -83,7 +83,7 @@ function ResumoConsulta({ mensagem }: { mensagem: string }) {
                     ? <><span className="text-muted-foreground">{p[1]}</span> <span className="text-[10px] text-muted-foreground/70">nº {p[2]}</span></>
                     : <span className="text-muted-foreground">{it.servico}</span>;
                 })()}
-                {it.status && <> — <b className={it.andamento ? "text-amber-500" : "text-green-500"}>{it.status}</b></>}
+                {it.status && <> — <b className={/^(indeferid|cancelad|arquivad|desistid|negad|exigencia|exigência)/i.test(it.status.trim()) ? "text-red-500" : it.andamento ? "text-amber-500" : "text-green-500"}>{it.status}</b></>}
               </li>
             ))}
           </ul>
