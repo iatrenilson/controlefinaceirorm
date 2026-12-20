@@ -51,6 +51,7 @@ export default function GruPix() {
   const [pix, setPix] = useState<{ conteudo: string; imagem: string; validade: string } | null>(null);
   const [gerando, setGerando] = useState(false);
   const [erroPix, setErroPix] = useState("");
+  const [editando, setEditando] = useState(false);
   const temPassarinho = typeof document !== "undefined" && !!document.documentElement.dataset.passarinho;
 
   const receber = async (arqs: File[]) => {
@@ -114,7 +115,7 @@ export default function GruPix() {
     window.addEventListener("message", fim);
     window.postMessage({ passarinho: "gruPixGerar", dados }, window.location.origin);
   };
-  const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEtapa(1); };
+  const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEditando(false); setEtapa(1); };
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
 
   return (
@@ -123,7 +124,7 @@ export default function GruPix() {
       <div className="bg-zinc-950 px-5 pb-24 pt-10 sm:px-10">
         <div className="mx-auto max-w-4xl space-y-3">
           <h1 className="text-3xl font-extrabold leading-tight text-white sm:text-5xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>
-          <p className="max-w-2xl text-base text-zinc-300 sm:text-lg">O boleto da GRU leva 3 a 4 dias para compensar. Envie o PDF aqui, confira os dados e pague por Pix no site oficial do Tesouro (PagTesouro).</p>
+          <p className="max-w-2xl text-base text-zinc-300 sm:text-lg">O boleto da GRU leva 3 a 4 dias para compensar. Envie o PDF aqui, receba o Pix copia e cola e pague no app do seu banco.</p>
         </div>
       </div>
 
@@ -154,44 +155,50 @@ export default function GruPix() {
           </div>
         )}
 
-        {/* 2. conferir */}
+        {/* 2. conferir (igual ao usecac: lista dos dados, valor grande e os dois botões; "Corrigir dados" abre os campos) */}
         {etapa >= 2 && gru && !pix && (
           <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="flex-1 text-xl font-bold">Confira os dados da GRU</h2>
-              <button onClick={recomecar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"><RotateCcw className="h-3.5 w-3.5" />Outra GRU</button>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {servico ? <>✅ <b className="text-foreground">{servico.nome}</b> — {gru.orgao || "Fundo do Exército"} (UG {gru.ug}, código {gru.codigo})</> : <>UG {gru.ug || "?"}, código {gru.codigo || "?"}</>}
-            </p>
-            {vencida && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-300">Esta GRU venceu em {gru.vencimento}. O Tesouro pode recusar; se recusar, gere uma GRU nova.</div>}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Campo copiavel={!temPassarinho} rotulo="Nome do contribuinte" valor={gru.nome} onChange={v => mudar({ nome: v })} largo />
-              <Campo copiavel={!temPassarinho} rotulo="CPF / CNPJ" valor={cpfBonito(gru.cpf)} onChange={v => mudar({ cpf: v.replace(/\D/g, "").slice(0, 14) })} mono />
-              <Campo copiavel={!temPassarinho} rotulo="Número de referência" valor={gru.referencia} onChange={v => mudar({ referencia: v.replace(/\D/g, "") })} mono />
-              <Campo copiavel={!temPassarinho} rotulo="Competência (MM/AAAA)" valor={gru.competencia} onChange={v => mudar({ competencia: v })} mono />
-              <Campo copiavel={!temPassarinho} rotulo="Vencimento" valor={gru.vencimento} onChange={v => mudar({ vencimento: v })} mono />
-              <Valor copiavel={!temPassarinho} rotulo="Valor principal" n={gru.principal} mudar={n => mudar({ principal: n })} />
-              <Valor copiavel={!temPassarinho} rotulo="(-) Desconto" n={gru.desconto} mudar={n => mudar({ desconto: n })} />
-              <Valor copiavel={!temPassarinho} rotulo="(+) Mora / multa" n={gru.mora} mudar={n => mudar({ mora: n })} />
-              <Valor copiavel={!temPassarinho} rotulo="(+) Juros / encargos" n={gru.juros} mudar={n => mudar({ juros: n })} />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-4">
-              <div><div className="text-xs uppercase tracking-wide text-muted-foreground">Valor total</div><div className="text-2xl font-extrabold">{reais(total)}</div></div>
-              <button onClick={temPassarinho ? gerarPix : pagar} disabled={!!bloqueio || abrindo || gerando}
-                className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground shadow disabled:opacity-40">
-                {gerando || abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : temPassarinho ? <QrCode className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
-                {temPassarinho ? (gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola") : "Abrir o PagTesouro"}
-              </button>
-            </div>
+            <h2 className="text-xl font-bold">Confira os dados do boleto</h2>
+            {vencida && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-300">Este boleto venceu em {gru.vencimento}. O Tesouro pode recusar; se recusar, gere uma GRU nova.</div>}
+            {!editando ? (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm sm:text-base">
+                <dt className="text-muted-foreground">Contribuinte</dt><dd className="font-semibold">{gru.nome || "—"}</dd>
+                <dt className="text-muted-foreground">CPF/CNPJ</dt><dd className="font-semibold">{cpfBonito(gru.cpf) || "—"}</dd>
+                <dt className="text-muted-foreground">Serviço</dt><dd className="font-semibold">{gru.instrucoes || servico?.nome || "—"}</dd>
+                <dt className="text-muted-foreground">Referência</dt><dd className="font-semibold">{gru.referencia || "—"}</dd>
+                <dt className="text-muted-foreground">Vencimento</dt><dd className="font-semibold">{gru.vencimento || "—"}</dd>
+                <dt className="self-center text-muted-foreground">Valor total</dt><dd className="text-3xl font-extrabold">{reais(total)}</dd>
+              </dl>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo copiavel={!temPassarinho} rotulo="Nome do contribuinte" valor={gru.nome} onChange={v => mudar({ nome: v })} largo />
+                <Campo copiavel={!temPassarinho} rotulo="CPF / CNPJ" valor={cpfBonito(gru.cpf)} onChange={v => mudar({ cpf: v.replace(/\D/g, "").slice(0, 14) })} mono />
+                <Campo copiavel={!temPassarinho} rotulo="Número de referência" valor={gru.referencia} onChange={v => mudar({ referencia: v.replace(/\D/g, "") })} mono />
+                <Campo copiavel={!temPassarinho} rotulo="Competência (MM/AAAA)" valor={gru.competencia} onChange={v => mudar({ competencia: v })} mono />
+                <Campo copiavel={!temPassarinho} rotulo="Vencimento" valor={gru.vencimento} onChange={v => mudar({ vencimento: v })} mono />
+                <Valor copiavel={!temPassarinho} rotulo="Valor principal" n={gru.principal} mudar={n => mudar({ principal: n })} />
+                <Valor copiavel={!temPassarinho} rotulo="(-) Desconto" n={gru.desconto} mudar={n => mudar({ desconto: n })} />
+                <Valor copiavel={!temPassarinho} rotulo="(+) Mora / multa" n={gru.mora} mudar={n => mudar({ mora: n })} />
+                <Valor copiavel={!temPassarinho} rotulo="(+) Juros / encargos" n={gru.juros} mudar={n => mudar({ juros: n })} />
+              </div>
+            )}
+            {bloqueio && <p className="text-sm text-red-400">{bloqueio}</p>}
             {erroPix && (
               <div className="space-y-2 rounded-lg border border-red-500/50 bg-red-500/10 p-3 text-sm">
                 <p className="text-red-300">{erroPix}</p>
                 <button onClick={pagar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"><ExternalLink className="h-3.5 w-3.5" />Abrir no PagTesouro (preenchido)</button>
               </div>
             )}
-            {bloqueio && <p className="text-sm text-red-400">{bloqueio}</p>}
-            {!temPassarinho && !bloqueio && <p className="text-xs text-muted-foreground">Sem a Passarinho neste computador: o PagTesouro abre vazio. Copie cada dado com o botão ao lado do campo.</p>}
+            <button onClick={temPassarinho ? gerarPix : pagar} disabled={!!bloqueio || abrindo || gerando}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3.5 text-base font-bold text-primary-foreground shadow disabled:opacity-40">
+              {gerando || abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {temPassarinho ? (gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola") : "Abrir o PagTesouro"}
+            </button>
+            <button onClick={recomecar} className="w-full rounded-xl border-2 border-foreground/70 py-3 text-base font-bold hover:bg-muted">Enviar outro boleto</button>
+            <button onClick={() => setEditando(e => !e)} className="mx-auto block text-xs text-muted-foreground underline hover:text-foreground">
+              {editando ? "Voltar ao resumo" : "Algum dado errado? Corrigir"}
+            </button>
+            {!temPassarinho && !bloqueio && <p className="text-xs text-muted-foreground">Sem a Passarinho neste computador: o PagTesouro abre vazio. Use "Corrigir" para copiar cada dado.</p>}
           </div>
         )}
 
