@@ -205,9 +205,9 @@ const ProtectedLayout = () => {
             <Route path="/cadastros" element={<DelayRoute><CadastrosAdmin /></DelayRoute>} />
             <Route path="/docs-cr" element={<DocsCR />} />
             <Route path="/anotacoes" element={<Anotacoes />} />
-            <Route path="/whatsapp" element={<WhatsAppBot />} />
+            <Route path="/whatsapp" element={<AdminRoute><WhatsAppBot /></AdminRoute>} />
             <Route path="/gru-pix" element={<GruPix />} />
-            <Route path="/atendimento" element={<Atendimento />} />
+            <Route path="/atendimento" element={<AdminRoute><Atendimento /></AdminRoute>} />
             <Route path="/financeiro-clientes" element={<FinanceiroClientes />} />
             <Route path="/cpa" element={<DelayRoute><Cpa /></DelayRoute>} />
             <Route path="/imagem-para-pdf" element={<ImageToPdf />} />

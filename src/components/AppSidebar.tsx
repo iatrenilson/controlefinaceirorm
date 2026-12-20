@@ -306,6 +306,8 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
 
+                  {/* Atendimento e WhatsApp: só o administrador (2026-12-20, o usuário pediu) */}
+                  {isAdmin && (<>
                   {/* Atendimento (2026-12-18): caixa de entrada do WhatsApp (conversas, chat e ficha do cliente) */}
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild tooltip="Atendimento">
@@ -325,6 +327,7 @@ export function AppSidebar() {
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  </>)}
 
                   {/* GRU por Pix (2026-12-20): paga a GRU do Exército por Pix no PagTesouro */}
                   <SidebarMenuItem>
