@@ -105,25 +105,32 @@ export default function GruPix() {
     if (!dados || bloqueio) return;
     if (!temPassarinho) { pagar(); return; }
     setGerando(true); setErroPix("");
-    // o PagTesouro abre escondido DENTRO desta tela (quadro invisível) e a Passarinho gera o Pix nele: nenhuma aba nova
-    // abre (o usuário, 2026-12-20: "o deles não aparece abrindo outra página"). Sem o quadro, a Passarinho usa uma aba.
+    // o PagTesouro abre escondido DENTRO desta tela (quadro invisível); a Passarinho (9.5+) roda dentro dele, avisa que
+    // está pronta e gera o Pix lá mesmo: nenhuma aba nova abre (o usuário, 2026-12-20: "o deles não aparece abrindo outra
+    // página"). Se o quadro não avisar, cai no jeito antigo (a Passarinho abre o PagTesouro numa aba e fecha).
+    const TESOURO = "https://pagtesouro.tesouro.gov.br";
     const quadro = document.createElement("iframe");
-    quadro.src = "https://pagtesouro.tesouro.gov.br/portal-gru/";
+    quadro.src = TESOURO + "/portal-gru/";
     quadro.setAttribute("aria-hidden", "true"); quadro.tabIndex = -1;
     quadro.style.cssText = "position:fixed;left:-9999px;top:0;width:10px;height:10px;border:0;opacity:0;pointer-events:none";
     let pediu = false;
-    const pedir = () => { if (pediu) return; pediu = true; clearTimeout(tq); window.postMessage({ passarinho: "gruPixGerar", dados, quadro: true }, window.location.origin); };
-    const tq = setTimeout(pedir, 15000);
-    quadro.onload = () => setTimeout(pedir, 400);
-    document.body.appendChild(quadro);
+    const pelaAba = () => { if (pediu) return; pediu = true; clearTimeout(tq); window.postMessage({ passarinho: "gruPixGerar", dados }, window.location.origin); };
+    const tq = setTimeout(pelaAba, 15000);
+    quadro.onload = () => { clearTimeout(tq); setTimeout(pelaAba, 5000); };
     const fim = (e: MessageEvent) => {
-      if (e.source !== window || e.data?.passarinho !== "gruPixGerarResp") return;
-      window.removeEventListener("message", fim); clearTimeout(t); setGerando(false); quadro.remove();
+      const doQuadro = e.source === quadro.contentWindow && e.origin === TESOURO;
+      if (doQuadro && e.data?.passarinho === "gruPixQuadroPronto") {
+        if (!pediu) { pediu = true; clearTimeout(tq); quadro.contentWindow?.postMessage({ passarinho: "gruPixQuadro", dados }, TESOURO); }
+        return;
+      }
+      if (!(doQuadro && e.data?.passarinho === "gruPixQuadroResp") && !(e.source === window && e.data?.passarinho === "gruPixGerarResp")) return;
+      window.removeEventListener("message", fim); clearTimeout(t); clearTimeout(tq); setGerando(false); quadro.remove();
       if (e.data.ok && e.data.conteudo) { setPix({ conteudo: e.data.conteudo, imagem: e.data.imagem || "", validade: e.data.validade || "" }); setEtapa(3); }
       else setErroPix(e.data.erro || "Não consegui gerar o Pix agora.");
     };
     const t = setTimeout(() => { window.removeEventListener("message", fim); setGerando(false); quadro.remove(); clearTimeout(tq); setErroPix("O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro."); }, 45000);
     window.addEventListener("message", fim);
+    document.body.appendChild(quadro);
   };
   const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEditando(false); setEtapa(1); };
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
