@@ -1,0 +1,188 @@
+// GRU por Pix (2026-12-20, o usuário pediu, como o usecac.com.br/gru): arrasta o PDF da GRU, confere os dados e a
+// Passarinho abre o formulário oficial do PagTesouro (Tesouro Nacional) já preenchido. Lá o usuário clica em
+// "Iniciar Pagamento" e escolhe Pix: compensa na hora (o boleto leva 3 a 4 dias). Nada é pago pelo sistema.
+import { useState } from "react";
+import { Copy, ExternalLink, FileUp, Loader2, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { ArrastarArquivo } from "@/components/ArrastarArquivo";
+import { lerGru, servicoDaGru, type DadosGru } from "@/lib/lerGru";
+
+const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const cpfBonito = (c: string) => c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4")
+  : c.length === 14 ? c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") : c;
+
+const copiar = (v: string) => { navigator.clipboard.writeText(v).then(() => toast.success("Copiado.")).catch(() => {}); };
+
+// fora do componente: definido dentro, o campo perdia o foco a cada letra
+function Campo({ rotulo, valor, onChange, largo, mono, copiavel }: { rotulo: string; valor: string; onChange: (v: string) => void; largo?: boolean; mono?: boolean; copiavel?: boolean }) {
+  return (
+    <label className={`space-y-1 ${largo ? "sm:col-span-2" : ""}`}>
+      <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotulo}</span>
+      <div className="flex gap-1">
+        <input value={valor} onChange={e => onChange(e.target.value)}
+          className={`h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary ${mono ? "font-mono" : ""}`} />
+        {copiavel && <button type="button" title="Copiar" onClick={() => copiar(valor)} className="rounded-lg border px-2 text-muted-foreground hover:text-foreground"><Copy className="h-4 w-4" /></button>}
+      </div>
+    </label>
+  );
+}
+// valor em reais: o texto fica como a pessoa digita e só vira número ao sair do campo
+function Valor({ rotulo, n, mudar, copiavel }: { rotulo: string; n: number; mudar: (n: number) => void; copiavel?: boolean }) {
+  const [txt, setTxt] = useState<string | null>(null);
+  const mostrado = txt ?? n.toFixed(2).replace(".", ",");
+  return (
+    <label className="space-y-1" onBlur={() => { if (txt != null) { mudar(Number(txt.replace(/[^\d,]/g, "").replace(",", ".")) || 0); setTxt(null); } }}>
+      <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{rotulo}</span>
+      <div className="flex gap-1">
+        <input value={mostrado} inputMode="decimal" onChange={e => setTxt(e.target.value)}
+          className="h-10 w-full rounded-lg border bg-background px-3 font-mono text-sm outline-none focus:ring-2 focus:ring-primary" />
+        {copiavel && <button type="button" title="Copiar" onClick={() => copiar(mostrado)} className="rounded-lg border px-2 text-muted-foreground hover:text-foreground"><Copy className="h-4 w-4" /></button>}
+      </div>
+    </label>
+  );
+}
+
+export default function GruPix() {
+  const [etapa, setEtapa] = useState<1 | 2 | 3>(1);
+  const [lendo, setLendo] = useState(false);
+  const [gru, setGru] = useState<DadosGru | null>(null);
+  const [abrindo, setAbrindo] = useState(false);
+  const temPassarinho = typeof document !== "undefined" && !!document.documentElement.dataset.passarinho;
+
+  const receber = async (arqs: File[]) => {
+    const f = arqs[0];
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { toast.error("Envie o PDF da GRU (não foto nem print)."); return; }
+    if (f.size > 2 * 1024 * 1024) { toast.error("O arquivo é grande demais. O PDF da GRU tem menos de 1 MB."); return; }
+    setLendo(true);
+    try {
+      const d = await lerGru(f);
+      if (!d.cpf && !d.principal && !d.codigo) { toast.error("Não consegui ler essa GRU. Envie o PDF original gerado no site do Tesouro."); return; }
+      setGru(d); setEtapa(2);
+    } catch {
+      toast.error("Não consegui abrir esse arquivo. Envie o PDF original da GRU.");
+    } finally { setLendo(false); }
+  };
+
+  const mudar = (m: Partial<DadosGru>) => setGru(g => (g ? { ...g, ...m } : g));
+  const servico = gru ? servicoDaGru(gru) : null;
+  const total = gru ? gru.principal - gru.desconto - gru.deducoes + gru.mora + gru.juros + gru.acrescimos : 0;
+  const vencida = (() => {
+    const m = gru?.vencimento.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    return m ? new Date(+m[3], +m[2] - 1, +m[1], 23, 59) < new Date() : false;
+  })();
+  const bloqueio = !gru ? "" : !servico ? "Esta GRU ainda não é atendida aqui. Por enquanto: Taxa de Fiscalização de Produtos Controlados do Exército (código 11300-0, UG 167086)."
+    : gru.deducoes || gru.acrescimos ? "Esta GRU tem \"outras deduções ou acréscimos\", que o PagTesouro não aceita neste serviço."
+    : !gru.cpf || !gru.nome.trim() || !gru.referencia || !gru.principal ? "Preencha CPF/CNPJ, nome, número de referência e valor." : "";
+
+  const pagar = () => {
+    if (!gru || !servico || bloqueio) return;
+    const dados = { servico: servico.servico, cpf: gru.cpf, nome: gru.nome.trim(), referencia: gru.referencia,
+      competencia: gru.competencia, vencimento: gru.vencimento, principal: gru.principal, desconto: gru.desconto, mora: gru.mora, juros: gru.juros };
+    const url = `https://pagtesouro.tesouro.gov.br/portal-gru/#/pagamento-gru/formulario?servico=${servico.servico}`;
+    if (!temPassarinho) { window.open(url, "_blank", "noopener"); setEtapa(3); return; }
+    setAbrindo(true);
+    const fim = (e: MessageEvent) => {
+      if (e.source !== window || e.data?.passarinho !== "gruPixResp") return;
+      window.removeEventListener("message", fim); clearTimeout(t); setAbrindo(false);
+      if (e.data.ok) setEtapa(3);
+      else { toast.error(e.data.erro || "A Passarinho não abriu o PagTesouro."); window.open(url, "_blank", "noopener"); setEtapa(3); }
+    };
+    const t = setTimeout(() => { window.removeEventListener("message", fim); setAbrindo(false); window.open(url, "_blank", "noopener"); setEtapa(3); }, 6000);
+    window.addEventListener("message", fim);
+    window.postMessage({ passarinho: "gruPix", dados }, window.location.origin);
+  };
+
+  const recomecar = () => { setGru(null); setEtapa(1); };
+  const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e abra o Pix", "Pague no seu banco"];
+
+  return (
+    <div className="min-h-full">
+      {/* topo escuro */}
+      <div className="bg-zinc-950 px-5 pb-24 pt-10 sm:px-10">
+        <div className="mx-auto max-w-4xl space-y-3">
+          <h1 className="text-3xl font-extrabold leading-tight text-white sm:text-5xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>
+          <p className="max-w-2xl text-base text-zinc-300 sm:text-lg">O boleto da GRU leva 3 a 4 dias para compensar. Envie o PDF aqui, confira os dados e pague por Pix no site oficial do Tesouro (PagTesouro).</p>
+        </div>
+      </div>
+
+      <div className="mx-auto -mt-16 max-w-4xl space-y-4 px-5 pb-10 sm:px-0">
+        {/* passos */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          {passos.map((p, i) => (
+            <div key={p} className={`rounded-2xl border bg-card p-4 shadow-sm ${etapa === i + 1 ? "border-primary ring-1 ring-primary" : ""}`}>
+              <div className="text-xs font-bold text-primary">{i + 1}</div>
+              <div className="text-sm">{p}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* 1. enviar */}
+        {etapa === 1 && (
+          <div className="rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
+            <h2 className="mb-4 text-xl font-bold">Envie o boleto da GRU</h2>
+            <ArrastarArquivo onArquivos={receber} aceitar=".pdf,application/pdf" desativado={lendo}>
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted-foreground/30 bg-muted/30 px-4 py-12 text-center hover:bg-muted/50">
+                {lendo ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <FileUp className="h-7 w-7 text-primary" />}
+                <span className="text-lg font-bold">{lendo ? "Lendo a GRU…" : "Clique para escolher o PDF"}</span>
+                <span className="text-sm text-muted-foreground">ou arraste o arquivo para cá. Use o PDF original gerado no site do Tesouro.</span>
+                <input type="file" accept=".pdf,application/pdf" className="hidden" disabled={lendo}
+                  onChange={e => { receber(Array.from(e.target.files || [])); e.target.value = ""; }} />
+              </label>
+            </ArrastarArquivo>
+          </div>
+        )}
+
+        {/* 2. conferir */}
+        {etapa >= 2 && gru && (
+          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="flex-1 text-xl font-bold">Confira os dados da GRU</h2>
+              <button onClick={recomecar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"><RotateCcw className="h-3.5 w-3.5" />Outra GRU</button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {servico ? <>✅ <b className="text-foreground">{servico.nome}</b> — {gru.orgao || "Fundo do Exército"} (UG {gru.ug}, código {gru.codigo})</> : <>UG {gru.ug || "?"}, código {gru.codigo || "?"}</>}
+            </p>
+            {vencida && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-300">Esta GRU venceu em {gru.vencimento}. O Tesouro pode recusar; se recusar, gere uma GRU nova.</div>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo copiavel={!temPassarinho} rotulo="Nome do contribuinte" valor={gru.nome} onChange={v => mudar({ nome: v })} largo />
+              <Campo copiavel={!temPassarinho} rotulo="CPF / CNPJ" valor={cpfBonito(gru.cpf)} onChange={v => mudar({ cpf: v.replace(/\D/g, "").slice(0, 14) })} mono />
+              <Campo copiavel={!temPassarinho} rotulo="Número de referência" valor={gru.referencia} onChange={v => mudar({ referencia: v.replace(/\D/g, "") })} mono />
+              <Campo copiavel={!temPassarinho} rotulo="Competência (MM/AAAA)" valor={gru.competencia} onChange={v => mudar({ competencia: v })} mono />
+              <Campo copiavel={!temPassarinho} rotulo="Vencimento" valor={gru.vencimento} onChange={v => mudar({ vencimento: v })} mono />
+              <Valor copiavel={!temPassarinho} rotulo="Valor principal" n={gru.principal} mudar={n => mudar({ principal: n })} />
+              <Valor copiavel={!temPassarinho} rotulo="(-) Desconto" n={gru.desconto} mudar={n => mudar({ desconto: n })} />
+              <Valor copiavel={!temPassarinho} rotulo="(+) Mora / multa" n={gru.mora} mudar={n => mudar({ mora: n })} />
+              <Valor copiavel={!temPassarinho} rotulo="(+) Juros / encargos" n={gru.juros} mudar={n => mudar({ juros: n })} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-4">
+              <div><div className="text-xs uppercase tracking-wide text-muted-foreground">Valor total</div><div className="text-2xl font-extrabold">{reais(total)}</div></div>
+              <button onClick={pagar} disabled={!!bloqueio || abrindo}
+                className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground shadow disabled:opacity-40">
+                {abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
+                {temPassarinho ? "Abrir o Pix no PagTesouro" : "Abrir o PagTesouro"}
+              </button>
+            </div>
+            {bloqueio && <p className="text-sm text-red-400">{bloqueio}</p>}
+            {!temPassarinho && !bloqueio && <p className="text-xs text-muted-foreground">Sem a Passarinho neste computador: o PagTesouro abre vazio. Copie cada dado com o botão ao lado do campo.</p>}
+          </div>
+        )}
+
+        {/* 3. pagar */}
+        {etapa === 3 && (
+          <div className="space-y-2 rounded-2xl border border-primary/50 bg-primary/5 p-5 text-sm">
+            <h2 className="text-lg font-bold">Agora, no PagTesouro (aba que abriu):</h2>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Confira os dados {temPassarinho ? "que a Passarinho preencheu" : "(cole os que copiou daqui)"}.</li>
+              <li>Clique em <b>Iniciar Pagamento</b>.</li>
+              <li>Escolha <b>Pix</b> e pague pelo QR Code ou pelo <b>Pix copia e cola</b> no app do seu banco.</li>
+            </ol>
+            <p className="text-xs text-muted-foreground">O pagamento vai direto para o Tesouro Nacional e compensa na hora. Este sistema não paga nada e não guarda o boleto.</p>
+          </div>
+        )}
+
+        <p className="px-1 text-xs text-muted-foreground">O boleto é lido neste computador e não é guardado. Por enquanto atende a GRU da Taxa de Fiscalização de Produtos Controlados do Exército.</p>
+      </div>
+    </div>
+  );
+}

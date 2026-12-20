@@ -65,6 +65,7 @@ const CadastrosAdmin = pagina(() => import("./pages/CadastrosAdmin"));
 const DocsCR = pagina(() => import("./pages/DocsCR"));
 const Anotacoes = pagina(() => import("./pages/Anotacoes"));
 const WhatsAppBot = pagina(() => import("./pages/WhatsAppBot"));
+const GruPix = pagina(() => import("./pages/GruPix"));
 const Atendimento = pagina(() => import("./pages/Atendimento"));
 const FinanceiroClientes = pagina(() => import("./pages/FinanceiroClientes"));
 const Cpa = pagina(() => import("./pages/Cpa"));
@@ -205,6 +206,7 @@ const ProtectedLayout = () => {
             <Route path="/docs-cr" element={<DocsCR />} />
             <Route path="/anotacoes" element={<Anotacoes />} />
             <Route path="/whatsapp" element={<WhatsAppBot />} />
+            <Route path="/gru-pix" element={<GruPix />} />
             <Route path="/atendimento" element={<Atendimento />} />
             <Route path="/financeiro-clientes" element={<FinanceiroClientes />} />
             <Route path="/cpa" element={<DelayRoute><Cpa /></DelayRoute>} />

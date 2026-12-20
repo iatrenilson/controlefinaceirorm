@@ -1,4 +1,4 @@
-import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle, MessagesSquare } from "lucide-react";
+import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle, MessagesSquare, QrCode } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -322,6 +322,16 @@ export function AppSidebar() {
                       <NavLink to="/whatsapp" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <MessageCircle className="h-[18px] w-[18px]" />
                         <span>WhatsApp</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  {/* GRU por Pix (2026-12-20): paga a GRU do Exército por Pix no PagTesouro */}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="GRU por Pix">
+                      <NavLink to="/gru-pix" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <QrCode className="h-[18px] w-[18px]" />
+                        <span>GRU por Pix</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
