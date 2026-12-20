@@ -100,37 +100,26 @@ export default function GruPix() {
 
   const dadosParaTesouro = () => gru && servico ? { servico: servico.servico, cpf: gru.cpf, nome: gru.nome.trim(), referencia: gru.referencia,
     competencia: gru.competencia, vencimento: gru.vencimento, principal: gru.principal, desconto: gru.desconto, mora: gru.mora, juros: gru.juros } : null;
-  const gerarPix = () => {
+  // igual ao UseCAC: a função gru-pix (servidor do sistema) pede o Pix ao PagTesouro e devolve o QR Code e o copia e cola.
+  // Não abre aba nenhuma e não precisa da Passarinho (2026-12-20, o usuário autorizou criar a função).
+  const gerarPix = async () => {
     const dados = dadosParaTesouro();
-    if (!dados || bloqueio) return;
-    if (!temPassarinho) { pagar(); return; }
+    if (!dados || bloqueio || gerando) return;
     setGerando(true); setErroPix("");
-    // o PagTesouro abre escondido DENTRO desta tela (quadro invisível); a Passarinho (9.5+) roda dentro dele, avisa que
-    // está pronta e gera o Pix lá mesmo: nenhuma aba nova abre (o usuário, 2026-12-20: "o deles não aparece abrindo outra
-    // página"). Se o quadro não avisar, cai no jeito antigo (a Passarinho abre o PagTesouro numa aba e fecha).
-    const TESOURO = "https://pagtesouro.tesouro.gov.br";
-    const quadro = document.createElement("iframe");
-    quadro.src = TESOURO + "/portal-gru/";
-    quadro.setAttribute("aria-hidden", "true"); quadro.tabIndex = -1;
-    quadro.style.cssText = "position:fixed;left:-9999px;top:0;width:10px;height:10px;border:0;opacity:0;pointer-events:none";
-    let pediu = false;
-    const pelaAba = () => { if (pediu) return; pediu = true; clearTimeout(tq); window.postMessage({ passarinho: "gruPixGerar", dados }, window.location.origin); };
-    const tq = setTimeout(pelaAba, 15000);
-    quadro.onload = () => { clearTimeout(tq); setTimeout(pelaAba, 5000); };
-    const fim = (e: MessageEvent) => {
-      const doQuadro = e.source === quadro.contentWindow && e.origin === TESOURO;
-      if (doQuadro && e.data?.passarinho === "gruPixQuadroPronto") {
-        if (!pediu) { pediu = true; clearTimeout(tq); quadro.contentWindow?.postMessage({ passarinho: "gruPixQuadro", dados }, TESOURO); }
-        return;
-      }
-      if (!(doQuadro && e.data?.passarinho === "gruPixQuadroResp") && !(e.source === window && e.data?.passarinho === "gruPixGerarResp")) return;
-      window.removeEventListener("message", fim); clearTimeout(t); clearTimeout(tq); setGerando(false); quadro.remove();
-      if (e.data.ok && e.data.conteudo) { setPix({ conteudo: e.data.conteudo, imagem: e.data.imagem || "", validade: e.data.validade || "" }); setEtapa(3); }
-      else setErroPix(e.data.erro || "Não consegui gerar o Pix agora.");
-    };
-    const t = setTimeout(() => { window.removeEventListener("message", fim); setGerando(false); quadro.remove(); clearTimeout(tq); setErroPix("O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro."); }, 45000);
-    window.addEventListener("message", fim);
-    document.body.appendChild(quadro);
+    try {
+      const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x));
+      const tok = k ? JSON.parse(localStorage.getItem(k) || "null")?.access_token || "" : "";
+      if (!tok) throw new Error("Entre no site de novo para gerar o Pix.");
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
+      const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/gru-pix`, { method: "POST", signal: ctl.signal,
+        headers: { "Content-Type": "application/json", apikey: tok, Authorization: `Bearer ${tok}` }, body: JSON.stringify({ dados }) });
+      clearTimeout(t);
+      const j = await r.json().catch(() => null);
+      if (j?.ok && j.conteudo) { setPix({ conteudo: j.conteudo, imagem: j.imagem || "", validade: j.validade || "" }); setEtapa(3); }
+      else setErroPix(j?.erro || `Não consegui gerar o Pix agora (${r.status}).`);
+    } catch (e) {
+      setErroPix((e as Error)?.name === "AbortError" ? "O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro." : String((e as Error)?.message || e));
+    } finally { setGerando(false); }
   };
   const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEditando(false); setEtapa(1); };
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
@@ -206,16 +195,15 @@ export default function GruPix() {
                 <button onClick={pagar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"><ExternalLink className="h-3.5 w-3.5" />Abrir no PagTesouro (preenchido)</button>
               </div>
             )}
-            <button onClick={temPassarinho ? gerarPix : pagar} disabled={!!bloqueio || abrindo || gerando}
+            <button onClick={gerarPix} disabled={!!bloqueio || abrindo || gerando}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3.5 text-base font-bold text-primary-foreground shadow disabled:opacity-40">
               {gerando || abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {temPassarinho ? (gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola") : "Abrir o PagTesouro"}
+              {gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola"}
             </button>
             <button onClick={recomecar} className="w-full rounded-xl border-2 border-foreground/70 py-3 text-base font-bold hover:bg-muted">Enviar outro boleto</button>
             <button onClick={() => setEditando(e => !e)} className="mx-auto block text-xs text-muted-foreground underline hover:text-foreground">
               {editando ? "Voltar ao resumo" : "Algum dado errado? Corrigir"}
             </button>
-            {!temPassarinho && !bloqueio && <p className="text-xs text-muted-foreground">Sem a Passarinho neste computador: o PagTesouro abre vazio. Use "Corrigir" para copiar cada dado.</p>}
           </div>
         )}
 

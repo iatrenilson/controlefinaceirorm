@@ -1,0 +1,60 @@
+// GRU por Pix (2026-12-20, o usuário autorizou criar esta função: "Pode criar").
+// Igual ao UseCAC: a tela "GRU por Pix" manda os dados lidos do PDF da GRU e esta função pede o Pix ao PagTesouro
+// (Tesouro Nacional) pelos mesmos 3 passos do formulário oficial: iniciacao-pagamento → dados-pagamento →
+// meios-pagamento/pix. Devolve o Pix copia e cola e o QR Code. Nada é pago aqui: só gera o código.
+// Só quem está logado no site usa.
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const TESOURO = "https://pagtesouro.tesouro.gov.br";
+const SERVICOS = new Set(["000835"]); // Exército TFPC (UG 167086, código 11300-0)
+
+const so = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+const iso = (br: unknown) => { const m = String(br ?? "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const num = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
+const ler = async (r: Response) => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
+// deno-lint-ignore no-explicit-any
+const erroTesouro = (j: any) => (Array.isArray(j) ? j.map((x) => x?.descricao).filter(Boolean).join("; ") : (j?.descricao || j?.message || "")) || "";
+const cab = { "Content-Type": "application/json", Accept: "application/json" };
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  try {
+    const auth = req.headers.get("Authorization") || "";
+    const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!url || !anon || !auth.startsWith("Bearer ")) return json({ ok: false, erro: "Entre no site para gerar o Pix." }, 401);
+    const quem = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
+    if (!quem.ok) return json({ ok: false, erro: "Entre no site para gerar o Pix." }, 401);
+
+    const d = (await req.json())?.dados || {};
+    const servico = so(d.servico).padStart(6, "0");
+    if (!SERVICOS.has(servico)) return json({ ok: false, erro: "Esta GRU ainda não é aceita para Pix." });
+    if (!so(d.cpf) || !String(d.nome || "").trim() || !(Number(d.principal) > 0)) return json({ ok: false, erro: "faltam dados da GRU" });
+    const comp = String(d.competencia || "").match(/^(\d{2})\/(\d{4})$/);
+
+    const r1 = await fetch(`${TESOURO}/api/gru/portal/iniciacao-pagamento`, { method: "POST", headers: cab,
+      body: JSON.stringify({ codigoServico: servico, cpfCnpjContribuinte: so(d.cpf), nomeContribuinte: String(d.nome).trim().toUpperCase(),
+        numeroReferencia: so(d.referencia) || null, competencia: comp ? `${comp[2]}-${comp[1]}-01` : null, vencimento: iso(d.vencimento),
+        valorPrincipal: Number(d.principal), descontosAbatimentos: num(d.desconto), moraMulta: num(d.mora), jurosEncargos: num(d.juros) }) });
+    const j1 = await ler(r1);
+    if (!r1.ok || !j1?.proximaUrl) return json({ ok: false, erro: "O Tesouro recusou a GRU" + (erroTesouro(j1) ? ": " + erroTesouro(j1) : ` (${r1.status})`) });
+    const idSessao = (String(j1.proximaUrl).match(/idSessao=([\w-]+)/) || [])[1];
+    if (!idSessao) return json({ ok: false, erro: "O Tesouro não devolveu a sessão de pagamento" });
+
+    const r2 = await fetch(`${TESOURO}/api/pagamentos/dados-pagamento?idSessao=${idSessao}`, { headers: { Accept: "application/json" } });
+    const j2 = await ler(r2);
+    const r3 = await fetch(`${TESOURO}/api/pagamentos/meios-pagamento/pix`, { method: "POST", headers: cab,
+      body: JSON.stringify({ idSessao, informacoesAdicionais: [{ nome: "Origem", valor: "PagTesouro" }, { nome: "Serviço", valor: j2?.descricao || "" }] }) });
+    const j3 = await ler(r3);
+    if (!r3.ok || !j3?.conteudo) return json({ ok: false, erro: "O Tesouro não gerou o Pix" + (erroTesouro(j3) ? ": " + erroTesouro(j3) : ` (${r3.status})`), proximaUrl: j1.proximaUrl });
+    return json({ ok: true, conteudo: j3.conteudo, imagem: j3.imagem || "", validade: j3.dataExpiracao || "", idPagamento: j1.idPagamento || "" });
+  } catch (e) {
+    return json({ ok: false, erro: "Sem resposta do Tesouro: " + String((e as Error)?.message || e) }, 502);
+  }
+});
