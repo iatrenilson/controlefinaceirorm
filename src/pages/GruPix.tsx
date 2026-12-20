@@ -125,35 +125,26 @@ export default function GruPix() {
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
 
   return (
-    <div className="min-h-full">
-      {/* topo escuro */}
-      <div className="bg-zinc-950 px-5 pb-24 pt-10 sm:px-10">
-        <div className="mx-auto max-w-4xl space-y-3">
-          <h1 className="text-3xl font-extrabold leading-tight text-white sm:text-5xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>
-          <p className="max-w-2xl text-base text-zinc-300 sm:text-lg">O boleto da GRU leva 3 a 4 dias para compensar. Envie o PDF aqui, receba o Pix copia e cola e pague no app do seu banco.</p>
-        </div>
+    <div className="mx-auto max-w-2xl space-y-3 px-4 py-5">
+      {/* topo compacto (o usuário, 2026-12-20: "essa tela tá muito grande, deixa mais compacta") */}
+      <div>
+        <h1 className="text-xl font-extrabold leading-tight sm:text-2xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>
+        <p className="text-xs text-muted-foreground sm:text-sm">O boleto leva 3 a 4 dias para compensar. Envie o PDF, gere o Pix e pague no app do banco.</p>
       </div>
-
-      <div className="mx-auto -mt-16 max-w-4xl space-y-4 px-5 pb-10 sm:px-0">
-        {/* passos */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          {passos.map((p, i) => (
-            <div key={p} className={`rounded-2xl border bg-card p-4 shadow-sm ${etapa === i + 1 ? "border-primary ring-1 ring-primary" : ""}`}>
-              <div className="text-xs font-bold text-primary">{i + 1}</div>
-              <div className="text-sm">{p}</div>
-            </div>
-          ))}
-        </div>
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        {passos.map((p, i) => (
+          <span key={p} className={`rounded-full border px-2.5 py-1 ${etapa === i + 1 ? "border-primary bg-primary/10 font-semibold text-primary" : "text-muted-foreground"}`}>{i + 1}. {p}</span>
+        ))}
+      </div>
 
         {/* 1. enviar */}
         {etapa === 1 && (
-          <div className="rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
-            <h2 className="mb-4 text-xl font-bold">Envie o boleto da GRU</h2>
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
             <ArrastarArquivo onArquivos={receber} aceitar=".pdf,application/pdf" desativado={lendo}>
-              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted-foreground/30 bg-muted/30 px-4 py-12 text-center hover:bg-muted/50">
-                {lendo ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <FileUp className="h-7 w-7 text-primary" />}
-                <span className="text-lg font-bold">{lendo ? "Lendo a GRU…" : "Clique para escolher o PDF"}</span>
-                <span className="text-sm text-muted-foreground">ou arraste o arquivo para cá. Use o PDF original gerado no site do Tesouro.</span>
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-muted-foreground/30 bg-muted/30 px-4 py-6 text-center hover:bg-muted/50">
+                {lendo ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <FileUp className="h-6 w-6 text-primary" />}
+                <span className="text-base font-bold">{lendo ? "Lendo a GRU…" : "Clique para escolher o PDF"}</span>
+                <span className="text-xs text-muted-foreground">ou arraste o arquivo para cá. Use o PDF original gerado no site do Tesouro.</span>
                 <input type="file" accept=".pdf,application/pdf" className="hidden" disabled={lendo}
                   onChange={e => { receber(Array.from(e.target.files || [])); e.target.value = ""; }} />
               </label>
@@ -163,17 +154,17 @@ export default function GruPix() {
 
         {/* 2. conferir (igual ao usecac: lista dos dados, valor grande e os dois botões; "Corrigir dados" abre os campos) */}
         {etapa >= 2 && gru && !pix && (
-          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
-            <h2 className="text-xl font-bold">Confira os dados do boleto</h2>
+          <div className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+            <h2 className="text-base font-bold">Confira os dados do boleto</h2>
             {vencida && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-300">Este boleto venceu em {gru.vencimento}. O Tesouro pode recusar; se recusar, gere uma GRU nova.</div>}
             {!editando ? (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm sm:text-base">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">Contribuinte</dt><dd className="font-semibold">{gru.nome || "—"}</dd>
                 <dt className="text-muted-foreground">CPF/CNPJ</dt><dd className="font-semibold">{cpfBonito(gru.cpf) || "—"}</dd>
                 <dt className="text-muted-foreground">Serviço</dt><dd className="font-semibold">{gru.instrucoes || servico?.nome || "—"}</dd>
                 <dt className="text-muted-foreground">Referência</dt><dd className="font-semibold">{gru.referencia || "—"}</dd>
                 <dt className="text-muted-foreground">Vencimento</dt><dd className="font-semibold">{gru.vencimento || "—"}</dd>
-                <dt className="self-center text-muted-foreground">Valor total</dt><dd className="text-3xl font-extrabold">{reais(total)}</dd>
+                <dt className="self-center text-muted-foreground">Valor total</dt><dd className="text-2xl font-extrabold">{reais(total)}</dd>
               </dl>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -195,44 +186,39 @@ export default function GruPix() {
                 <button onClick={pagar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"><ExternalLink className="h-3.5 w-3.5" />Abrir no PagTesouro (preenchido)</button>
               </div>
             )}
+            <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
             <button onClick={gerarPix} disabled={!!bloqueio || abrindo || gerando}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3.5 text-base font-bold text-primary-foreground shadow disabled:opacity-40">
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-bold text-primary-foreground shadow disabled:opacity-40">
               {gerando || abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola"}
             </button>
-            <button onClick={recomecar} className="w-full rounded-xl border-2 border-foreground/70 py-3 text-base font-bold hover:bg-muted">Enviar outro boleto</button>
+            <button onClick={recomecar} className="w-full rounded-lg border-2 border-foreground/70 py-2.5 text-sm font-bold hover:bg-muted">Enviar outro boleto</button>
+            </div>
             <button onClick={() => setEditando(e => !e)} className="mx-auto block text-xs text-muted-foreground underline hover:text-foreground">
               {editando ? "Voltar ao resumo" : "Algum dado errado? Corrigir"}
             </button>
           </div>
         )}
 
-        {/* 3. Pix pronto (gerado pela Passarinho) */}
+        {/* 3. Pix pronto: QR Code ao lado do código, tudo numa caixa só */}
         {etapa === 3 && pix && (
-          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
-            <h2 className="text-xl font-bold">Seu Pix está pronto</h2>
-            <div className="rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-3 text-sm text-green-300">
-              Valor: {reais(total)}.{pix.validade ? ` O código vale até ${pix.validade}.` : ""}
+          <div className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h2 className="text-base font-bold">Seu Pix está pronto</h2>
+              <span className="text-xs text-green-400">{reais(total)}{pix.validade ? ` · vale até ${pix.validade}` : ""}</span>
             </div>
-            {pix.imagem && (
-              <div className="flex justify-center">
-                <div className="rounded-2xl border bg-white p-4"><img src={`data:image/png;base64,${pix.imagem}`} alt="QR Code do Pix" className="h-56 w-56" /></div>
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-stretch">
+              {pix.imagem && <div className="shrink-0 rounded-lg border bg-white p-2"><img src={`data:image/png;base64,${pix.imagem}`} alt="QR Code do Pix" className="h-36 w-36" /></div>}
+              <div className="flex w-full min-w-0 flex-col gap-2">
+                <textarea readOnly value={pix.conteudo} rows={3} onFocus={e => e.target.select()}
+                  className="w-full flex-1 resize-none rounded-lg border bg-muted/40 p-2 font-mono text-[11px]" />
+                <button onClick={() => copiar(pix.conteudo)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-bold text-primary-foreground shadow">
+                  <Copy className="h-4 w-4" />Copiar código Pix
+                </button>
               </div>
-            )}
-            <div className="space-y-1">
-              <div className="text-xs text-muted-foreground">Pix copia e cola:</div>
-              <textarea readOnly value={pix.conteudo} rows={3} onFocus={e => e.target.select()}
-                className="w-full resize-none rounded-xl border bg-muted/40 p-3 font-mono text-xs" />
             </div>
-            <button onClick={() => copiar(pix.conteudo)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-primary-foreground shadow">
-              <Copy className="h-4 w-4" />Copiar código Pix
-            </button>
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-              <li>Abra o app do seu banco e escolha Pix.</li>
-              <li>Escolha "Pix copia e cola" (ou leia o QR Code).</li>
-              <li>Confira o valor e o recebedor (Tesouro Nacional) e pague.</li>
-            </ol>
-            <button onClick={recomecar} className="w-full rounded-xl border py-3 font-bold hover:bg-muted">Gerar para outro boleto</button>
+            <p className="text-xs text-muted-foreground">No app do banco: Pix → "Pix copia e cola" (ou leia o QR Code) → confira o valor e o recebedor (Tesouro Nacional) e pague.</p>
+            <button onClick={recomecar} className="w-full rounded-lg border py-2 text-sm font-bold hover:bg-muted">Gerar para outro boleto</button>
           </div>
         )}
 
@@ -249,8 +235,7 @@ export default function GruPix() {
           </div>
         )}
 
-        <p className="px-1 text-xs text-muted-foreground">O boleto é lido neste computador e não é guardado. Por enquanto atende a GRU da Taxa de Fiscalização de Produtos Controlados do Exército.</p>
-      </div>
+        <p className="px-1 text-[11px] text-muted-foreground">O boleto é lido neste computador e não é guardado. Por enquanto atende a GRU da Taxa de Fiscalização de Produtos Controlados do Exército.</p>
     </div>
   );
 }
