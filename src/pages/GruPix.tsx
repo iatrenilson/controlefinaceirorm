@@ -2,7 +2,7 @@
 // Passarinho abre o formulário oficial do PagTesouro (Tesouro Nacional) já preenchido. Lá o usuário clica em
 // "Iniciar Pagamento" e escolhe Pix: compensa na hora (o boleto leva 3 a 4 dias). Nada é pago pelo sistema.
 import { useState } from "react";
-import { Copy, ExternalLink, FileUp, Loader2, RotateCcw } from "lucide-react";
+import { Copy, ExternalLink, FileUp, Loader2, QrCode, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { lerGru, servicoDaGru, type DadosGru } from "@/lib/lerGru";
@@ -47,6 +47,10 @@ export default function GruPix() {
   const [lendo, setLendo] = useState(false);
   const [gru, setGru] = useState<DadosGru | null>(null);
   const [abrindo, setAbrindo] = useState(false);
+  // Pix gerado pela Passarinho direto no PagTesouro (2026-12-20): copia e cola, QR Code e validade
+  const [pix, setPix] = useState<{ conteudo: string; imagem: string; validade: string } | null>(null);
+  const [gerando, setGerando] = useState(false);
+  const [erroPix, setErroPix] = useState("");
   const temPassarinho = typeof document !== "undefined" && !!document.documentElement.dataset.passarinho;
 
   const receber = async (arqs: File[]) => {
@@ -93,8 +97,25 @@ export default function GruPix() {
     window.postMessage({ passarinho: "gruPix", dados }, window.location.origin);
   };
 
-  const recomecar = () => { setGru(null); setEtapa(1); };
-  const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e abra o Pix", "Pague no seu banco"];
+  const dadosParaTesouro = () => gru && servico ? { servico: servico.servico, cpf: gru.cpf, nome: gru.nome.trim(), referencia: gru.referencia,
+    competencia: gru.competencia, vencimento: gru.vencimento, principal: gru.principal, desconto: gru.desconto, mora: gru.mora, juros: gru.juros } : null;
+  const gerarPix = () => {
+    const dados = dadosParaTesouro();
+    if (!dados || bloqueio) return;
+    if (!temPassarinho) { pagar(); return; }
+    setGerando(true); setErroPix("");
+    const fim = (e: MessageEvent) => {
+      if (e.source !== window || e.data?.passarinho !== "gruPixGerarResp") return;
+      window.removeEventListener("message", fim); clearTimeout(t); setGerando(false);
+      if (e.data.ok && e.data.conteudo) { setPix({ conteudo: e.data.conteudo, imagem: e.data.imagem || "", validade: e.data.validade || "" }); setEtapa(3); }
+      else setErroPix(e.data.erro || "Não consegui gerar o Pix agora.");
+    };
+    const t = setTimeout(() => { window.removeEventListener("message", fim); setGerando(false); setErroPix("O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro."); }, 45000);
+    window.addEventListener("message", fim);
+    window.postMessage({ passarinho: "gruPixGerar", dados }, window.location.origin);
+  };
+  const recomecar = () => { setGru(null); setPix(null); setErroPix(""); setEtapa(1); };
+  const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
 
   return (
     <div className="min-h-full">
@@ -134,7 +155,7 @@ export default function GruPix() {
         )}
 
         {/* 2. conferir */}
-        {etapa >= 2 && gru && (
+        {etapa >= 2 && gru && !pix && (
           <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="flex-1 text-xl font-bold">Confira os dados da GRU</h2>
@@ -157,19 +178,54 @@ export default function GruPix() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-4">
               <div><div className="text-xs uppercase tracking-wide text-muted-foreground">Valor total</div><div className="text-2xl font-extrabold">{reais(total)}</div></div>
-              <button onClick={pagar} disabled={!!bloqueio || abrindo}
+              <button onClick={temPassarinho ? gerarPix : pagar} disabled={!!bloqueio || abrindo || gerando}
                 className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground shadow disabled:opacity-40">
-                {abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
-                {temPassarinho ? "Abrir o Pix no PagTesouro" : "Abrir o PagTesouro"}
+                {gerando || abrindo ? <Loader2 className="h-4 w-4 animate-spin" /> : temPassarinho ? <QrCode className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
+                {temPassarinho ? (gerando ? "Gerando o Pix…" : "Gerar Pix copia e cola") : "Abrir o PagTesouro"}
               </button>
             </div>
+            {erroPix && (
+              <div className="space-y-2 rounded-lg border border-red-500/50 bg-red-500/10 p-3 text-sm">
+                <p className="text-red-300">{erroPix}</p>
+                <button onClick={pagar} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"><ExternalLink className="h-3.5 w-3.5" />Abrir no PagTesouro (preenchido)</button>
+              </div>
+            )}
             {bloqueio && <p className="text-sm text-red-400">{bloqueio}</p>}
             {!temPassarinho && !bloqueio && <p className="text-xs text-muted-foreground">Sem a Passarinho neste computador: o PagTesouro abre vazio. Copie cada dado com o botão ao lado do campo.</p>}
           </div>
         )}
 
-        {/* 3. pagar */}
-        {etapa === 3 && (
+        {/* 3. Pix pronto (gerado pela Passarinho) */}
+        {etapa === 3 && pix && (
+          <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
+            <h2 className="text-xl font-bold">Seu Pix está pronto</h2>
+            <div className="rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-3 text-sm text-green-300">
+              Valor: {reais(total)}.{pix.validade ? ` O código vale até ${pix.validade}.` : ""}
+            </div>
+            {pix.imagem && (
+              <div className="flex justify-center">
+                <div className="rounded-2xl border bg-white p-4"><img src={`data:image/png;base64,${pix.imagem}`} alt="QR Code do Pix" className="h-56 w-56" /></div>
+              </div>
+            )}
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground">Pix copia e cola:</div>
+              <textarea readOnly value={pix.conteudo} rows={3} onFocus={e => e.target.select()}
+                className="w-full resize-none rounded-xl border bg-muted/40 p-3 font-mono text-xs" />
+            </div>
+            <button onClick={() => copiar(pix.conteudo)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 font-bold text-primary-foreground shadow">
+              <Copy className="h-4 w-4" />Copiar código Pix
+            </button>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+              <li>Abra o app do seu banco e escolha Pix.</li>
+              <li>Escolha "Pix copia e cola" (ou leia o QR Code).</li>
+              <li>Confira o valor e o recebedor (Tesouro Nacional) e pague.</li>
+            </ol>
+            <button onClick={recomecar} className="w-full rounded-xl border py-3 font-bold hover:bg-muted">Gerar para outro boleto</button>
+          </div>
+        )}
+
+        {/* 3. pagar no PagTesouro (sem Passarinho, ou se o Pix não saiu aqui) */}
+        {etapa === 3 && !pix && (
           <div className="space-y-2 rounded-2xl border border-primary/50 bg-primary/5 p-5 text-sm">
             <h2 className="text-lg font-bold">Agora, no PagTesouro (aba que abriu):</h2>
             <ol className="list-decimal space-y-1 pl-5">
