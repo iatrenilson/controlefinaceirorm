@@ -239,6 +239,7 @@ const AppRoutes = () => {
       <Route path="/carteira/:id" element={<CarteiraCliente />} />
       <Route path="/acompanhamento/:id" element={<AcompanhamentoCliente />} />
       <Route path="/cadastro" element={<CadastroPublico />} />
+      <Route path="/gru" element={<GruPix aberta />} />
       <Route path="/area/:token" element={<ColaboradorPortal />} />
       <Route path="/*" element={<ProtectedLayout />} />
     </Routes>

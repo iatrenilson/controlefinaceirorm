@@ -42,7 +42,7 @@ function Valor({ rotulo, n, mudar, copiavel }: { rotulo: string; n: number; muda
   );
 }
 
-export default function GruPix() {
+export default function GruPix({ aberta = false }: { aberta?: boolean }) {
   const [etapa, setEtapa] = useState<1 | 2 | 3>(1);
   const [lendo, setLendo] = useState(false);
   const [gru, setGru] = useState<DadosGru | null>(null);
@@ -109,10 +109,11 @@ export default function GruPix() {
     try {
       const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x));
       const tok = k ? JSON.parse(localStorage.getItem(k) || "null")?.access_token || "" : "";
-      if (!tok) throw new Error("Entre no site de novo para gerar o Pix.");
+      // página aberta (/gru): sem login vai com a chave pública; a função só aceita pedidos do nosso site
+      const chave = tok || (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string);
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
       const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/gru-pix`, { method: "POST", signal: ctl.signal,
-        headers: { "Content-Type": "application/json", apikey: tok, Authorization: `Bearer ${tok}` }, body: JSON.stringify({ dados }) });
+        headers: { "Content-Type": "application/json", apikey: chave, ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body: JSON.stringify({ dados }) });
       clearTimeout(t);
       const j = await r.json().catch(() => null);
       if (j?.ok && j.conteudo) { setPix({ conteudo: j.conteudo, imagem: j.imagem || "", validade: j.validade || "" }); setEtapa(3); }
@@ -125,7 +126,8 @@ export default function GruPix() {
   const passos = ["Envie o PDF do boleto da GRU", "Confira os dados e gere o Pix", "Copie o código e pague no seu banco"];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3 px-4 py-5">
+    <div className={`mx-auto max-w-2xl space-y-3 px-4 py-5 ${aberta ? "min-h-screen" : ""}`}>
+      {aberta && <div className="text-xs font-bold uppercase tracking-wider text-primary">Passarinho Assessoria Bélica</div>}
       {/* topo compacto (o usuário, 2026-12-20: "essa tela tá muito grande, deixa mais compacta") */}
       <div>
         <h1 className="text-xl font-extrabold leading-tight sm:text-2xl">Pague a GRU por <span className="text-primary">Pix</span> e compense na hora</h1>

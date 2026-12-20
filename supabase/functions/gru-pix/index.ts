@@ -2,7 +2,8 @@
 // Igual ao UseCAC: a tela "GRU por Pix" manda os dados lidos do PDF da GRU e esta função pede o Pix ao PagTesouro
 // (Tesouro Nacional) pelos mesmos 3 passos do formulário oficial: iniciacao-pagamento → dados-pagamento →
 // meios-pagamento/pix. Devolve o Pix copia e cola e o QR Code. Nada é pago aqui: só gera o código.
-// Só quem está logado no site usa.
+// Aberta também para quem não está logado (2026-12-20, o usuário: "Quero aberta", página /gru): sem login, só aceita
+// pedidos vindos do nosso site e no máximo 8 Pix a cada 10 minutos por IP.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -21,6 +22,17 @@ const num = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
 const ler = async (r: Response) => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
 // deno-lint-ignore no-explicit-any
 const erroTesouro = (j: any) => (Array.isArray(j) ? j.map((x) => x?.descricao).filter(Boolean).join("; ") : (j?.descricao || j?.message || "")) || "";
+const SITES = ["https://rwinvestimentos.com.br", "https://iatrenilson.github.io"];
+const LIMITE = 8, JANELA = 10 * 60 * 1000;
+const pedidosPorIp = new Map<string, number[]>();
+const passouDoLimite = (ip: string) => {
+  const agora = Date.now();
+  const lista = (pedidosPorIp.get(ip) || []).filter((t) => agora - t < JANELA);
+  if (lista.length >= LIMITE) { pedidosPorIp.set(ip, lista); return true; }
+  lista.push(agora); pedidosPorIp.set(ip, lista);
+  if (pedidosPorIp.size > 5000) pedidosPorIp.clear();
+  return false;
+};
 const cab = { "Content-Type": "application/json", Accept: "application/json" };
 
 serve(async (req) => {
@@ -28,9 +40,17 @@ serve(async (req) => {
   try {
     const auth = req.headers.get("Authorization") || "";
     const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anon || !auth.startsWith("Bearer ")) return json({ ok: false, erro: "Entre no site para gerar o Pix." }, 401);
-    const quem = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
-    if (!quem.ok) return json({ ok: false, erro: "Entre no site para gerar o Pix." }, 401);
+    let logado = false;
+    if (url && anon && auth.startsWith("Bearer ")) {
+      const quem = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
+      logado = quem.ok;
+    }
+    if (!logado) {
+      const origem = req.headers.get("Origin") || "";
+      if (!SITES.includes(origem)) return json({ ok: false, erro: "Use a página da GRU por Pix no nosso site." }, 403);
+      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "sem-ip";
+      if (passouDoLimite(ip)) return json({ ok: false, erro: "Muitos pedidos seguidos. Espere alguns minutos e tente de novo." }, 429);
+    }
 
     const d = (await req.json())?.dados || {};
     const servico = so(d.servico).padStart(6, "0");
