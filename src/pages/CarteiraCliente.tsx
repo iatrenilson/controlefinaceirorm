@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Bell } from "lucide-react";
+import { Bell, Trash2 } from "lucide-react";
 import { docColorido, type DocColorido, type ModeloDoc } from "@/lib/crColorido";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
@@ -97,8 +97,9 @@ function ChaveColorir({ ligada, onChange }: { ligada: boolean; onChange: (v: boo
   );
 }
 
-function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInternet = false }: {
+function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInternet = false, onExcluir }: {
   url: string; nome: string; modelo?: ModeloDoc; colorir: boolean; onColorir: (v: boolean) => void; onClose: () => void; semInternet?: boolean;
+  onExcluir?: () => Promise<void>; // lixeira (só carteira paga, com internet)
 }) {
   const isPdf = nome.toLowerCase().endsWith(".pdf") || url.toLowerCase().includes(".pdf") || (!nome.match(/\.(png|jpg|jpeg|gif|webp)$/i) && !url.match(/\.(png|jpg|jpeg|gif|webp)(\?|$)/i));
   const viewerUrl = isPdf
@@ -128,6 +129,7 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
     paginasDoPdf(url).then(p => { if (vivo) setPaginas(p); }, () => { if (vivo) setPaginas("erro"); });
     return () => { vivo = false; };
   }, [url, pdfDaCopia]);
+  const [apagando, setApagando] = useState(false);
   const janela = useRef<HTMLDivElement>(null);
   useEscComPdf(janela); // Esc fecha mesmo depois de clicar no PDF
   return (
@@ -143,6 +145,18 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
             style={{ padding:"6px 14px", background:"#c9a227", color:"#0a0b0f", borderRadius:8, border:"none", fontSize:12, fontWeight:700, cursor:"pointer" }}>
             ⬇ Baixar
           </button>
+          {/* lixeira vermelha (2026-12-21, o usuário pediu aqui dentro do Expandir para não ficar exposta), com confirmação */}
+          {onExcluir && !semInternet && (
+            <button title="Apagar este documento" aria-label="Apagar este documento" disabled={apagando}
+              onClick={async () => {
+                if (!confirm(`Apagar "${nome}" da sua carteira?\n\nIsso não dá para desfazer.`)) return;
+                setApagando(true);
+                try { await onExcluir(); } catch (e) { alert(String((e as Error)?.message || e)); setApagando(false); }
+              }}
+              style={{ width:32, height:32, borderRadius:8, background:"rgba(239,68,68,0.12)", border:"1px solid rgba(239,68,68,0.45)", color:"#ef4444", cursor: apagando ? "wait" : "pointer", display:"flex", alignItems:"center", justifyContent:"center", opacity: apagando ? 0.5 : 1 }}>
+              <Trash2 size={16} />
+            </button>
+          )}
           <button onClick={onClose}
             style={{ width:32, height:32, borderRadius:8, background:"rgba(201,162,39,0.10)", border:"1px solid rgba(201,162,39,0.28)", color:"#c9a227", cursor:"pointer", fontSize:18, display:"flex", alignItems:"center", justifyContent:"center" }}>
             ✕
@@ -188,7 +202,7 @@ export default function CarteiraCliente() {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc; docId?: string } | null>(null);
   // Sem internet: data e hora da cópia mostrada, e os documentos guardados no aparelho (endereço original → blob:)
   const [salvoEm, setSalvoEm] = useState<number | null>(null);
   const [docsDaCopia, setDocsDaCopia] = useState<Record<string, string>>({});
@@ -518,7 +532,14 @@ export default function CarteiraCliente() {
           {atualizando ? "⟳ Atualizando…" : puxado >= 70 ? "↻ Solte para atualizar" : "↓ Puxe para atualizar"}
         </div>
       )}
-      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm} />}
+      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm}
+        onExcluir={data?.pago && preview.docId ? async () => {
+          const fd = new FormData(); fd.append("acao", "excluir"); fd.append("carteira", id!); fd.append("doc_id", preview.docId!);
+          const r = await fetch(`${SUPABASE_URL}/functions/v1/carteira-enviar`, { method: "POST", headers: { apikey: SUPABASE_ANON }, body: fd });
+          const j = await r.json().catch(() => null);
+          if (!j?.ok) throw new Error(j?.erro || "Não consegui apagar agora.");
+          setPreview(null); setRecarga(n => n + 1);
+        } : undefined} />}
       {perguntarAvisos && pushEstado === "inativo" && (
         <div role="dialog" aria-modal="true" aria-labelledby="pergunta-avisos-titulo"
           style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,0.72)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
@@ -807,7 +828,7 @@ export default function CarteiraCliente() {
                                     })()}
                                   </div>
                                   <div style={{ display:"flex", gap:6, flexShrink:0 }}>
-                                    <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label })}
+                                    <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label, docId: doc.id })}
                                       style={{ padding:"6px 10px", background:"rgba(201,162,39,0.12)", color:GOLD, borderRadius:7, border:`1px solid ${GOLD_BORDER}`, fontSize:11, fontWeight:600, cursor:"pointer" }}>
                                       ⛶ Expandir
                                     </button>
@@ -833,7 +854,7 @@ export default function CarteiraCliente() {
                             {docList.length > 1 ? `${i+1}. ` : ""}{doc.arquivo_nome}
                           </p>
                           <div style={{ display:"flex", gap:6, flexShrink:0 }}>
-                            <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label, modelo })}
+                            <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label, modelo, docId: doc.id })}
                               style={{ padding:"6px 10px", background:"rgba(201,162,39,0.12)", color:GOLD, borderRadius:7, border:`1px solid ${GOLD_BORDER}`, fontSize:11, fontWeight:600, cursor:"pointer" }}>
                               ⛶ Expandir
                             </button>

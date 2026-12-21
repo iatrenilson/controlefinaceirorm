@@ -23,6 +23,28 @@ serve(async (req) => {
   try {
     const form = await req.formData();
     const ref = curto(form.get("carteira")).toLowerCase();
+
+    // apagar um documento (2026-12-21, o usuário: lixeira na tela Expandir, com confirmação): só da própria carteira paga
+    if (curto(form.get("acao"), 10) === "excluir") {
+      const docId = curto(form.get("doc_id"), 40);
+      if (!ref || !/^[0-9a-f-]{36}$/i.test(docId)) return json({ ok: false, erro: "Faltam dados." }, 400);
+      const sb = createClient(Deno.env.get("SUPABASE_URL")!, chaveNova("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: cart } = await sb.rpc("get_carteira_ref", { p_ref: ref });
+      if (!cart?.id) return json({ ok: false, erro: "Carteira não encontrada." }, 404);
+      if (!cart.pago) return json({ ok: false, erro: "A carteira precisa estar paga." }, 403);
+      const { data: doc } = await sb.from("carteira_docs").select("id, tipo, arquivo_path, nome_arma").eq("id", docId).eq("carteira_cliente_id", cart.id).maybeSingle();
+      if (!doc) return json({ ok: false, erro: "Documento não encontrado." }, 404);
+      const { error: e } = await sb.from("carteira_docs").delete().eq("id", doc.id);
+      if (e) return json({ ok: false, erro: "Não consegui apagar: " + e.message }, 500);
+      await sb.storage.from(BUCKET).remove([doc.arquivo_path]);
+      const { data: dono } = await sb.from("carteira_clientes").select("owner_id, nome").eq("id", cart.id).single();
+      if (dono?.owner_id) await sb.from("notifications").insert({
+        titulo: `🗑️ ${dono.nome} apagou ${TIPOS[doc.tipo] === "Certificado" ? "um certificado" : "o " + (TIPOS[doc.tipo] || doc.tipo)}`,
+        mensagem: `Pela Carteira CAC${doc.nome_arma ? ` (arma: ${doc.nome_arma})` : ""}.`, created_by: dono.owner_id, target_user_id: dono.owner_id,
+      });
+      return json({ ok: true });
+    }
+
     const tipo = curto(form.get("tipo"), 10);
     const arq = form.get("arquivo");
     if (!ref || !TIPOS[tipo] || !(arq instanceof File)) return json({ ok: false, erro: "Faltam dados do envio." }, 400);
