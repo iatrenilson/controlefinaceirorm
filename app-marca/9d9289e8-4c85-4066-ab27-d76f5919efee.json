@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Clarindo Treinamento",
+  "short_name": "Clarindo Treinamento",
+  "description": "https://qubkmecpxbsdphtmwvvw.supabase.co/storage/v1/object/public/marcas/9d9289e8-4c85-4066-ab27-d76f5919efee/logo-1797360200004.png",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0908",
+  "theme_color": "#d4a730",
+  "icons": [
+    {
+      "src": "/app-marca/9d9289e8-4c85-4066-ab27-d76f5919efee.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "GK Assessoria Bélica",
+  "short_name": "GK Assessoria Bélica",
+  "description": "https://qubkmecpxbsdphtmwvvw.supabase.co/storage/v1/object/public/marcas/1d94875f-7881-4ce9-ac3d-3f533a247721/logo-1797018788358.png",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0908",
+  "theme_color": "#d4a730",
+  "icons": [
+    {
+      "src": "/app-marca/1d94875f-7881-4ce9-ac3d-3f533a247721.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
