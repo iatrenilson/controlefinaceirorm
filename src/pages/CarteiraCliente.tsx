@@ -10,6 +10,8 @@ import { guardarCopia, lerCopia, urlsDaCopia, paginasDoPdf, registrarServiceWork
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
+import { ArrastarArquivo } from "@/components/ArrastarArquivo";
+import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
 import { MARCA_PADRAO, marcaDoCliente, usarIconeDaMarca, type Marca } from "@/lib/marca";
 const BUCKET = "carteira-docs";
 
@@ -705,6 +707,7 @@ export default function CarteiraCliente() {
             <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
           {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
+          {data.pago && !salvoEm && <EnviarDocCarteira idCarteira={id!} aoEnviar={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"0 0 14px" }}>
@@ -981,6 +984,74 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
         ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
         : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
       <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para {nomeMarca}. O próximo mês vai até o outro dia 7.</p>
+    </div>
+  );
+}
+
+// ---------- Cliente envia o próprio documento (2026-12-20, só carteira paga) ----------
+// Vai pela função carteira-enviar (confere se está paga, PDF/foto até 10 MB). Do PDF, lê validade e nº de série no
+// próprio celular, igual ao envio pelo sistema, para os avisos de vencimento funcionarem. Entra direto na carteira.
+const TIPOS_ENVIO = [
+  { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "GT (Guia de Tráfego)" }, { key: "cert", label: "Certificado" },
+];
+function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnviar: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [tipo, setTipo] = useState("cr");
+  const [arma, setArma] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const pedeArma = tipo === "craf" || tipo === "gt";
+  const enviar = async (f: File) => {
+    if (enviando) return;
+    if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type)) { setMsg({ ok: false, texto: "Envie em PDF ou foto (JPG/PNG)." }); return; }
+    if (f.size > 10 * 1024 * 1024) { setMsg({ ok: false, texto: "Arquivo grande demais (máximo 10 MB)." }); return; }
+    if (pedeArma && !arma.trim()) { setMsg({ ok: false, texto: "Escreva qual é a arma (ex.: Pistola Taurus G2C)." }); return; }
+    setEnviando(true); setMsg(null);
+    try {
+      let datas = { exp: "", val: "", serie: "" };
+      if (f.type === "application/pdf") datas = await extrairDatasDocPDF(f).catch(() => datas);
+      const fd = new FormData();
+      fd.append("carteira", idCarteira); fd.append("tipo", tipo); fd.append("arquivo", f);
+      fd.append("nome_arma", pedeArma ? arma.trim() : ""); fd.append("data_expedicao", datas.exp); fd.append("data_validade", datas.val); fd.append("numero_serie", datas.serie);
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/carteira-enviar`, { method: "POST", headers: { apikey: SUPABASE_ANON }, body: fd });
+      const j = await r.json().catch(() => null);
+      if (!j?.ok) throw new Error(j?.erro || "Não consegui enviar agora.");
+      setMsg({ ok: true, texto: "✅ Documento enviado! Ele já aparece na sua carteira." });
+      setArma(""); setTimeout(aoEnviar, 1200);
+    } catch (e) { setMsg({ ok: false, texto: String((e as Error)?.message || e) }); }
+    finally { setEnviando(false); }
+  };
+  const campo = { width: "100%", height: 38, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 13, padding: "0 10px", fontFamily: C.FONT } as const;
+  if (!aberto) return (
+    <button onClick={() => setAberto(true)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", marginBottom: 12, background: C.CARD,
+      borderRadius: 14, border: `1px solid ${C.BORDA}`, cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
+      <span style={{ fontSize: 22 }}>📤</span>
+      <span><span style={{ display: "block", color: C.GOLD, fontSize: 14, fontWeight: 700 }}>Enviar documento</span>
+        <span style={{ display: "block", color: C.MUTED, fontSize: 11, marginTop: 1 }}>Adicione seu CR, CRAF, GT ou certificado</span></span>
+    </button>
+  );
+  return (
+    <div style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+      <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
+      <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual documento?</label>
+      <select value={tipo} onChange={e => { setTipo(e.target.value); setMsg(null); }} style={{ ...campo, marginBottom: 10 }}>
+        {TIPOS_ENVIO.map(t => <option key={t.key} value={t.key} style={{ background: "#131110" }}>{t.label}</option>)}
+      </select>
+      {pedeArma && (<>
+        <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual arma?</label>
+        <input value={arma} onChange={e => setArma(e.target.value)} placeholder="Ex.: Pistola Taurus G2C" maxLength={80} style={{ ...campo, marginBottom: 10 }} />
+      </>)}
+      <ArrastarArquivo onArquivos={fs => fs[0] && enviar(fs[0])} aceitar=".pdf,application/pdf,image/jpeg,image/png,image/webp" desativado={enviando}>
+        <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "16px 10px", borderRadius: 12, border: `2px dashed ${C.BORDA}`,
+          background: C.GOLD_DIM, cursor: enviando ? "wait" : "pointer", textAlign: "center" }}>
+          <span style={{ color: C.GOLD, fontSize: 14, fontWeight: 700 }}>{enviando ? "Enviando…" : "Escolher arquivo (PDF ou foto)"}</span>
+          <span style={{ color: C.MUTED, fontSize: 11 }}>ou arraste o arquivo para cá</span>
+          <input type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" style={{ display: "none" }} disabled={enviando}
+            onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) enviar(f); }} />
+        </label>
+      </ArrastarArquivo>
+      {msg && <p style={{ margin: "10px 0 0", color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.texto}</p>}
+      <button onClick={() => { setAberto(false); setMsg(null); }} style={{ display: "block", margin: "10px auto 0", background: "none", border: "none", color: C.MUTED, fontSize: 11, textDecoration: "underline", cursor: "pointer", fontFamily: C.FONT }}>Fechar</button>
     </div>
   );
 }

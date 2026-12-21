@@ -17,6 +17,8 @@ project_id = "ltjtgbcjcaesuqrvoqnk"
     verify_jwt = false
   [functions.gru-pix]
     verify_jwt = false
+  [functions.carteira-enviar]
+    verify_jwt = false
   [functions.delay-viewer]
     verify_jwt = false
   [functions.update-user-password]
