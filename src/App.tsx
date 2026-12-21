@@ -59,6 +59,7 @@ const Declaracoes = pagina(() => import("./pages/Declaracoes"));
 const Laudos = pagina(() => import("./pages/Laudos"));
 const CadastroPublico = pagina(() => import("./pages/CadastroPublico"));
 const CarteiraCliente = pagina(() => import("./pages/CarteiraCliente"));
+const CarteiraCadastro = pagina(() => import("./pages/CarteiraCadastro"));
 const AcompanhamentoCliente = pagina(() => import("./pages/AcompanhamentoCliente"));
 const CarteiraDIgital = pagina(() => import("./pages/CarteiraDIgital"));
 const CadastrosAdmin = pagina(() => import("./pages/CadastrosAdmin"));
@@ -237,6 +238,7 @@ const AppRoutes = () => {
       <Route path="/adicionar-cliente" element={<DelayAddClient />} />
       <Route path="/visualizar-delay" element={<DelayViewer />} />
       <Route path="/carteira/:id" element={<CarteiraCliente />} />
+      <Route path="/carteira-cac" element={<CarteiraCadastro />} />
       <Route path="/acompanhamento/:id" element={<AcompanhamentoCliente />} />
       <Route path="/cadastro" element={<CadastroPublico />} />
       <Route path="/gru" element={<GruPix aberta />} />

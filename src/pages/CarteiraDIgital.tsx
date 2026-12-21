@@ -753,10 +753,18 @@ export default function CarteiraDIgital() {
             <p className="text-xs text-muted-foreground">CR · CRAF da Arma · GT</p>
           </div>
         </div>
-        <button onClick={() => setDialog("novo")}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors flex-shrink-0">
-          <Plus className="h-3.5 w-3.5" />Novo Cliente
-        </button>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* link aberto de cadastro da Carteira CAC (2026-12-21): para quem ainda não é cliente */}
+          <button onClick={() => navigator.clipboard.writeText("https://rwinvestimentos.com.br/carteira-cac").then(() => toast.success("Link de cadastro copiado: rwinvestimentos.com.br/carteira-cac")).catch(() => {})}
+            title="Copia o link aberto para a pessoa criar a própria Carteira CAC"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
+            <Copy className="h-3.5 w-3.5" />Link de cadastro
+          </button>
+          <button onClick={() => setDialog("novo")}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors">
+            <Plus className="h-3.5 w-3.5" />Novo Cliente
+          </button>
+        </div>
       </div>
 
       <input placeholder="Buscar cliente..." value={busca} onChange={e => setBusca(e.target.value)}
