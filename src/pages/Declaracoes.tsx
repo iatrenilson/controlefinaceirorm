@@ -446,6 +446,9 @@ function writeInlinePara(
   type Word = { text: string; style: string; w: number; noSpaceBefore: boolean };
   const allWords: Word[] = [];
 
+  // larguras reais da Helvetica (larguraHelv), não o getTextWidth do jsPDF, que mede as maiúsculas a menos e grudava
+  // palavras em negrito (2026-12-21: "TAYANBARROS" na declaração de residência)
+  const pt = doc.getFontSize();
   for (const seg of segments) {
     const style = seg.bold ? "bold" : seg.italic ? "italic" : "normal";
     doc.setFont("helvetica", style);
@@ -453,14 +456,14 @@ function writeInlinePara(
     for (const token of tokens) {
       allWords.push({
         text: token, style,
-        w: doc.getTextWidth(token),
+        w: larguraHelv(token, style === "bold", pt),
         noSpaceBefore: /^[,.:;!?)»\]\-–—]/.test(token),
       });
     }
   }
 
   doc.setFont("helvetica", "normal");
-  const spW = doc.getTextWidth(" ");
+  const spW = larguraHelv(" ", false, pt);
 
   // Greedy line wrapping
   type Line = { words: Word[]; totalW: number };
