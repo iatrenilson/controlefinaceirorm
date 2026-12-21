@@ -143,7 +143,7 @@ async function pixCarteira(corpo: any): Promise<Response> {
     const ateMeta = p.metadata?.ate_carteira ? new Date(p.metadata.ate_carteira) : null;
     if (p.status === "approved" && p.external_reference === `carteira:${cid}` && ateMeta && !isNaN(ateMeta.getTime())) {
       const { data: ate } = await admin.rpc("liberar_carteira_ate", { p_id: cid, p_pagamento: String(p.id), p_ate: ateMeta.toISOString() });
-      return resp({ ok: true, pago: true, paga_ate: ate });
+      return resp({ ok: true, pago: true, paga_ate: ate, valor: p.transaction_amount, aprovado_em: p.date_approved, recebido: p.transaction_details?.net_received_amount });
     }
     return resp({ ok: true, pago: false, status: p.status });
   }

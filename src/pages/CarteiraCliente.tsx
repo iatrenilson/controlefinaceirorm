@@ -986,7 +986,7 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
         ✅ A consulta do processo continua grátis
       </p>
       <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
-      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para {nomeMarca}. Depois, {VALOR_CARTEIRA} todo dia 7.</p>
+      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para Passarinho Assessoria Bélica. Depois, {VALOR_CARTEIRA} todo dia 7.</p>
     </div>
   );
 }
@@ -1004,7 +1004,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
       {!aberto
         ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
         : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
-      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para {nomeMarca}. O próximo mês vai até o outro dia 7.</p>
+      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para Passarinho Assessoria Bélica. O próximo mês vai até o outro dia 7.</p>
     </div>
   );
 }
