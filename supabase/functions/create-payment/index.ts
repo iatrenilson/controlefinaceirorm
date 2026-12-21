@@ -162,6 +162,8 @@ async function pixCarteira(corpo: any): Promise<Response> {
       payer: { email: "cliente.carteira@rwinvestimentos.com.br" },
       external_reference: `carteira:${cid}`,
       metadata: { ate_carteira: conta.ate.toISOString() },
+      // Pix mandado pelo WhatsApp (cobrança): vale mais dias, para o cliente não pegar código vencido
+      ...(Number(corpo.validade_dias) > 0 ? { date_of_expiration: new Date(Date.now() + Math.min(30, Number(corpo.validade_dias)) * 86400000).toISOString().replace("Z", "+00:00") } : {}),
       notification_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/mp-webhook`,
     }),
   });
