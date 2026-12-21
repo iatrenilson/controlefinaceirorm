@@ -23,7 +23,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; telArmas?: string; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; owner_id?: string; telArmas?: string; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -658,6 +658,18 @@ export default function CarteiraDIgital() {
   const [busca, setBusca] = useState("");
   const [dialog, setDialog] = useState<CartCliente | null | "novo">(null);
   const [grupo, setGrupo] = useState<"todos" | "link" | "comtel" | "semtel">("todos");
+  // separar por conta (2026-12-21, o usuário: as carteiras dos outros usuários separadas, com o nome de quem é)
+  const [conta, setConta] = useState<string>("todas");
+  const [nomesContas, setNomesContas] = useState<Map<string, string>>(new Map());
+  const [euId, setEuId] = useState("");
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setEuId(data.user?.id || ""));
+    supabase.rpc("nomes_contas" as never).then(({ data }) => {
+      const m = new Map<string, string>();
+      for (const r of ((data || []) as { owner_id: string; nome: string }[])) m.set(r.owner_id, r.nome);
+      setNomesContas(m);
+    });
+  }, []);
 
   // Carteira paga por mês (2026-12-20, R$ 29,99): o Pix do cliente libera sozinho; aqui dá para liberar ou bloquear à mão
   const liberar30 = async (c: CartCliente) => {
@@ -691,7 +703,7 @@ export default function CarteiraDIgital() {
   };
 
   const load = async () => {
-    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate, origem").order("nome");
+    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate, origem, owner_id").order("nome");
     if (!cs) { setLoading(false); return; }
     const ids = cs.map(c => c.id);
     let ds: CartDoc[] | null = null;
@@ -758,7 +770,10 @@ export default function CarteiraDIgital() {
     { key: "comtel", label: "📱 Com número", teste: temTel },
     { key: "semtel", label: "⚠️ Falta número", teste: c => !temTel(c) },
   ];
-  const filtrados = clientes.filter(c => (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca));
+  const daConta = (c: CartCliente) => conta === "todas" || (conta === "minhas" ? c.owner_id === euId : c.owner_id === conta);
+  const outrasContas = [...new Set(clientes.map(c => c.owner_id).filter(o => o && o !== euId))] as string[];
+  const nomeConta = (o?: string) => (o && nomesContas.get(o)) || "Outra conta";
+  const filtrados = clientes.filter(c => daConta(c) && (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca));
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto">
@@ -786,9 +801,22 @@ export default function CarteiraDIgital() {
 
       <input placeholder="Buscar cliente..." value={busca} onChange={e => setBusca(e.target.value)}
         className="w-full mb-3 px-3 py-2 text-sm rounded-lg border bg-card border-border focus:outline-none focus:ring-2 focus:ring-primary/30" />
+      {outrasContas.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {[{ key: "todas", label: "Todas as contas" }, { key: "minhas", label: "🏠 Minhas" }, ...outrasContas.map(o => ({ key: o, label: "👥 " + nomeConta(o) }))].map(k => {
+            const n = clientes.filter(c => k.key === "todas" || (k.key === "minhas" ? c.owner_id === euId : c.owner_id === k.key)).length;
+            return (
+              <button key={k.key} onClick={() => setConta(k.key)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${conta === k.key ? "border-violet-400 bg-violet-500/15 text-violet-300" : "border-border text-muted-foreground hover:text-foreground"}`}>
+                {k.label} <span className="opacity-70">({n})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap gap-1.5">
         {GRUPOS.map(g => {
-          const n = clientes.filter(g.teste).length;
+          const n = clientes.filter(c => daConta(c) && g.teste(c)).length;
           return (
             <button key={g.key} onClick={() => setGrupo(g.key)}
               className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${grupo === g.key ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}>
@@ -817,6 +845,9 @@ export default function CarteiraDIgital() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p className="font-medium text-sm truncate">{c.nome}</p>
+                      {c.owner_id && euId && c.owner_id !== euId && (
+                        <span className="shrink-0 rounded border border-violet-400/40 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">👥 {nomeConta(c.owner_id)}</span>
+                      )}
                       {/* mensagem da carteira já mandada pelo WhatsApp (2026-12-21, o usuário pediu para saber ao lado do nome) */}
                       {c.envio && (
                         <span title={`Mandada pelo WhatsApp em ${new Date(c.envio.em).toLocaleString("pt-BR", { timeZone: "America/Manaus" })}`}
