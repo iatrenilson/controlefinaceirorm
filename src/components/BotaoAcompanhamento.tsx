@@ -55,6 +55,15 @@ async function montarMensagem(clienteId: string, nome: string, link: string, app
     .filter(p => !(/^indeferid/i.test(p.status.trim()) && comDeferido.has(nomeServico(p.servico))));
   const primeiro = (nome || "").replace(/\([^)]*\)/g, " ").trim().split(/\s+/)[0] || "";
   const ola = primeiro ? `Olá, ${primeiro.charAt(0) + primeiro.slice(1).toLowerCase()}! 👋` : "Olá! 👋";
+  // contas parceiras (vendem a Carteira CAC para a Passarinho; 2026-12-21, o usuário: "somente deles, o meu é totalmente
+  // diferente"): a mensagem delas leva um anúncio curto da Carteira CAC. A da conta da Passarinho fica como era.
+  const { data: { user } } = await supabase.auth.getUser();
+  const parceiro = !!user && user.id !== "20021508-9edb-4f51-868d-75ebb2ae0215";
+  const comercial = parceiro ? [
+    "",
+    "💳 *Carteira CAC:* seu CR, CRAF e GT sempre no celular (até sem internet) e aviso *antes* de cada documento vencer. A *GT vence a cada 6 meses*: com a carteira você não perde o prazo.",
+    "Por *R$ 29,99 por mês*, é só ativar pelo mesmo link acima.",
+  ] : [];
   // instalar para receber os avisos, em poucas linhas (caminho do iPhone passado pelo usuário)
   const fimMsg = [
     `Acompanhe por aqui: ${link}`,
@@ -63,6 +72,7 @@ async function montarMensagem(clienteId: string, nome: string, link: string, app
     "• *Android:* Chrome → ⋮ → *Instalar app*",
     "• *iPhone:* Safari → ⋯ → *Compartilhar* → *Ver mais* → *Adicionar à Tela de Início*",
     `Depois abra o ícone *${app}* e toque no 🔔.`,
+    ...comercial,
     "",
     `*${nomeMarca}*`,
   ].join("\n");
