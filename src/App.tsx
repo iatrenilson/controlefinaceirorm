@@ -18,6 +18,7 @@ import { AppProvider, useAppContext } from "@/hooks/useAppContext";
 import { PaywallScreen } from "@/components/PaywallScreen";
 import { TrialBanner } from "@/components/TrialBanner";
 import { supabase } from "@/integrations/supabase/client";
+import { useMarca, usarAppDaMarca } from "@/lib/marca";
 
 // Cada página vira um arquivo separado: o site abre baixando só a página aberta
 // (antes baixava o site inteiro, ~2 MB, para abrir qualquer tela)
@@ -134,6 +135,9 @@ const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
   const { user, loading, isAdmin, isModerator, hasAccess, isTrialActive, isTrialExpired, hoursLeft, trialStartedAt } = useAppContext();
+  // conta parceira: o site instalado no celular dela leva o nome e a logo dela (2026-12-21)
+  const marca = useMarca();
+  useEffect(() => { if (user) usarAppDaMarca(marca); }, [user, marca]);
 
   // Track online presence
   useEffect(() => {

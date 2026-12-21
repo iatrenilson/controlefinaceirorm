@@ -3,6 +3,7 @@
 // A carteira é criada pela função do banco criar_carteira_publica (na conta da Passarinho, bloqueada até pagar).
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { usarIconeDaMarca } from "@/lib/marca";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -46,6 +47,9 @@ export default function CarteiraCadastro() {
       })
       .catch(() => setMarca({ nome: "Carteira CAC", logo: "", whatsapp: WHATS_PASSARINHO }));
   }, [contaOk]);
+  // aba do navegador: título e ícone da conta, não os do site
+  useEffect(() => { document.title = "Carteira CAC"; }, []);
+  useEffect(() => { if (contaOk && marca) usarIconeDaMarca({ ...marca, propria: true }); }, [contaOk, marca]);
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState("");
   const [tocou, setTocou] = useState({ nome: false, tel: false });

@@ -12,7 +12,7 @@ const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
-import { MARCA_PADRAO, marcaDoCliente, usarIconeDaMarca, type Marca } from "@/lib/marca";
+import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, type Marca } from "@/lib/marca";
 const BUCKET = "carteira-docs";
 
 const TIPOS = [
@@ -192,10 +192,14 @@ export default function CarteiraCliente() {
   // marca do escritório (a última vista fica guardada para abrir sem internet)
   // (guardada por carteira: um celular que já abriu a carteira de outro escritório não mostra a logo errada)
   const chaveMarca = `marca_carteira_${id}`;
-  const [marca, setMarca] = useState<Marca>(() => { try { return JSON.parse(localStorage.getItem(chaveMarca) || "") || MARCA_PADRAO; } catch { return MARCA_PADRAO; } });
+  // marcaPronta: a tela só abre depois de saber de quem é o cliente, para nunca passar pela logo de outra conta
+  const marcaGuardada = (): Marca | null => { try { return JSON.parse(localStorage.getItem(chaveMarca) || "") || null; } catch { return null; } };
+  const [marca, setMarca] = useState<Marca>(() => marcaGuardada() ?? MARCA_NEUTRA);
+  const [marcaPronta, setMarcaPronta] = useState(() => !!marcaGuardada());
   useEffect(() => {
     if (!id) return;
     marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => {
+      setMarcaPronta(true);
       if (!m) return; // sem internet: fica a guardada
       setMarca(m); try { localStorage.setItem(chaveMarca, JSON.stringify(m)); } catch { /* sem espaço */ }
     });
@@ -281,10 +285,10 @@ export default function CarteiraCliente() {
     addToHead(fontLink);
 
     const manifestosDoSite: Element[] = [];
-    const applyPWA = () => {
+    let saiu = false;
+    const applyPWA = (iconUrl: string) => {
       // o manifesto do site (o do admin, em index.html) não vale aqui: a carteira instala com o dela, que abre neste link
       document.querySelectorAll('link[rel="manifest"]').forEach(l => { manifestosDoSite.push(l); l.remove(); });
-      const iconUrl = `${window.location.origin}/carteira-icon5.png`;
       const manifest = {
         name: "Carteira CAC",
         short_name: "Carteira CAC",
@@ -310,16 +314,18 @@ export default function CarteiraCliente() {
       document.title = "Carteira CAC";
     };
 
-    applyPWA();
-    usarIconeDaMarca(marca);
+    // sem o manifesto do site enquanto a marca não chega (instalar nesse intervalo levaria o ícone da Passarinho)
+    document.querySelectorAll('link[rel="manifest"]').forEach(l => { manifestosDoSite.push(l); l.remove(); });
+    if (marcaPronta) iconeInstalar(marca).then(icone => { if (!saiu) { applyPWA(icone); usarIconeDaMarca(marca); } });
 
     return () => {
+      saiu = true;
       addedEls.forEach(el => { try { document.head.removeChild(el); } catch {} });
       manifestosDoSite.forEach(l => document.head.appendChild(l));
       if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
       document.title = "RW Investimentos Financeiros";
     };
-  }, [id, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, marcaPronta, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Puxar a tela para baixo (no topo) recarrega a carteira: recarga muda e a busca roda de novo
   const [recarga, setRecarga] = useState(0);
@@ -424,7 +430,7 @@ export default function CarteiraCliente() {
     fontFamily: FONT,
   };
 
-  if (loading) return (
+  if (loading || !marcaPronta) return (
     <div style={{ ...FULL_BG, display:"flex", alignItems:"center", justifyContent:"center" }}>
       <div style={{ textAlign:"center", color:FG_MUTED }}>
         <div style={{ width:40, height:40, border:`3px solid ${GOLD_BORDER}`, borderTopColor:GOLD, borderRadius:"50%", animation:"spin 0.8s linear infinite", margin:"0 auto 16px" }} />

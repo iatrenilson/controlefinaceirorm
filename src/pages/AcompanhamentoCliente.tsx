@@ -10,7 +10,7 @@ import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcar
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo e nome — Configurações → Minha marca, 2026-12-04)
-import { MARCA_PADRAO, marcaDoCliente, usarIconeDaMarca, type Marca } from "@/lib/marca";
+import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, type Marca } from "@/lib/marca";
 
 // Layout do Sinarm CAC nas cores da logo da Passarinho (dourado e preto). VERDE/VERDE_CLARO ficaram com o nome antigo,
 // mas são o dourado da logo
@@ -139,8 +139,9 @@ function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
 export default function AcompanhamentoCliente() {
   const { id } = useParams();
   const [dados, setDados] = useState<Dados | null>(null);
-  const [marca, setMarca] = useState<Marca>(MARCA_PADRAO);
-  useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { if (m) { setMarca(m); usarIconeDaMarca(m); } }); }, [id]);
+  const [marca, setMarca] = useState<Marca>(MARCA_NEUTRA);
+  const [marcaPronta, setMarcaPronta] = useState(false); // a tela só abre com a logo certa
+  useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { if (m) setMarca(m); setMarcaPronta(true); }); }, [id]);
   // ícone do passo a passo de instalar: o da marca da conta, senão o da Passarinho
   const iconePasso = marca.propria ? marca.logo : "/carteira-icon5.png";
   const [estado, setEstado] = useState<"carregando" | "ok" | "erro">("carregando");
@@ -169,11 +170,32 @@ export default function AcompanhamentoCliente() {
       })
       .catch(() => setEstado("erro"));
 
+    // o Chrome do Android também exige o service worker registrado para oferecer a instalação
+    navigator.serviceWorker?.register("/sw-avisos.js", { scope: "/" }).catch(() => {});
+
+    // avisos: ativo se este aparelho tem inscrição e ativou neste link
+    (async () => {
+      let marcado = false;
+      try { marcado = localStorage.getItem(chaveLocal) === "1"; } catch { /* sem armazenamento */ }
+      const sub = await inscricaoAtual().catch(() => null);
+      setAvisos(sub && marcado ? "ativo" : "inativo");
+      marcarAvisoAberto(sub);
+    })();
+
+    return () => {
+      document.title = "RW Investimentos Financeiros";
+    };
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // espera a marca: o ícone de instalar é o da conta do cliente
+  useEffect(() => {
     // Instalar na tela de início (no iPhone é o único jeito de receber aviso): abre direto neste link
     const criados: Element[] = [], doSite: Element[] = [];
     document.querySelectorAll('link[rel="manifest"]').forEach(l => { doSite.push(l); l.remove(); });
-    const icone = `${window.location.origin}/carteira-icon5.png`;
-    const manifesto = URL.createObjectURL(new Blob([JSON.stringify({
+    let saiu = false, manifesto = "";
+    if (marcaPronta) iconeInstalar(marca).then(icone => {
+    if (saiu) return;
+    manifesto = URL.createObjectURL(new Blob([JSON.stringify({
       name: "Acompanhamento do processo", short_name: "Meu processo", start_url: window.location.href, lang: "pt-BR", dir: "ltr",
       display: "standalone", background_color: "#000000", theme_color: "#000000",
       // o Chrome do Android só oferece "Instalar aplicativo" com ícone de 192 e de 512
@@ -189,25 +211,15 @@ export default function AcompanhamentoCliente() {
     add("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
     add("meta", { name: "apple-mobile-web-app-title", content: "Meu processo" });
     add("meta", { name: "theme-color", content: "#000000" });
-    // o Chrome do Android também exige o service worker registrado para oferecer a instalação
-    navigator.serviceWorker?.register("/sw-avisos.js", { scope: "/" }).catch(() => {});
-
-    // avisos: ativo se este aparelho tem inscrição e ativou neste link
-    (async () => {
-      let marcado = false;
-      try { marcado = localStorage.getItem(chaveLocal) === "1"; } catch { /* sem armazenamento */ }
-      const sub = await inscricaoAtual().catch(() => null);
-      setAvisos(sub && marcado ? "ativo" : "inativo");
-      marcarAvisoAberto(sub);
-    })();
-
+    usarIconeDaMarca(marca);
+    });
     return () => {
-      document.title = "RW Investimentos Financeiros";
+      saiu = true;
       criados.forEach(e => e.remove());
       doSite.forEach(e => document.head.appendChild(e));
-      URL.revokeObjectURL(manifesto);
+      if (manifesto) URL.revokeObjectURL(manifesto);
     };
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, marcaPronta, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Atualizar pelo celular (2026-11-25): abrir a página pede uma atualização (no máximo uma a cada 30 min por cliente).
   // A Passarinho no computador do escritório entra no Portal PF, lê o status e grava; aqui fica conferindo e recarrega.
@@ -326,7 +338,7 @@ export default function AcompanhamentoCliente() {
 
   const tela: CSSProperties = { minHeight: "100vh", background: PRETO, color: TEXTO, fontFamily: FONT };
 
-  if (estado === "carregando") return (
+  if (estado === "carregando" || !marcaPronta) return (
     <div style={{ ...tela, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <p style={{ color: APAGADO, fontSize: 14 }}>Carregando…</p>
     </div>

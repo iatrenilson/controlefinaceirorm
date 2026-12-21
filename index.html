@@ -32,7 +32,7 @@
       var caminho = window.location.pathname;
       if (caminho.indexOf('/acompanhamento/') === 0) {
         var ta = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (ta) ta.content = 'Meu processo';
-      } else if (caminho.indexOf('/carteira/') !== 0) {
+      } else if (!/^\/(carteira|carteira-cac|gru|cadastro|area)(\/|$)/.test(caminho)) { // links públicos: sem o aplicativo do site
         var m = document.createElement('link'); m.rel = 'manifest'; m.href = '/manifest.json'; document.head.appendChild(m);
         var t = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (t) t.content = 'Passarinho';
       }

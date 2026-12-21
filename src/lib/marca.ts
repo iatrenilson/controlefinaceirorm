@@ -13,6 +13,9 @@ const soNumeros = (s?: string | null) => { const d = String(s || "").replace(/\D
 const daLinha = (d: { nome?: string | null; logo_url?: string | null; whatsapp?: string | null } | null | undefined): Marca =>
   d && (d.nome || d.logo_url) ? { nome: d.nome || MARCA_PADRAO.nome, logo: d.logo_url || "", whatsapp: soNumeros(d.whatsapp), propria: true } : MARCA_PADRAO;
 
+// não deu para saber de quem é o cliente (sem internet na primeira vez): página sem logo, nunca a do dono do sistema
+export const MARCA_NEUTRA: Marca = { nome: "Carteira CAC", logo: "", whatsapp: MARCA_PADRAO.whatsapp, propria: true };
+
 let cache: Marca | null = null;
 let carregando: Promise<Marca> | null = null;
 const ouvintes = new Set<(m: Marca) => void>();
@@ -66,6 +69,7 @@ export async function marcaDoCliente(ref: string, url: string, chave: string): P
     const r = await fetch(`${url}/rest/v1/rpc/marca_do_cliente`, {
       method: "POST", headers: { apikey: chave, Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_ref: ref }),
+      signal: AbortSignal.timeout?.(8000), // a página espera a marca para abrir: não pode ficar presa aqui
     });
     if (!r.ok) return null;
     return daLinha(await r.json());
@@ -94,6 +98,39 @@ export function iconeDaMarca(logo: string): Promise<string | null> {
     img.onerror = () => ok(null);
     img.src = logo;
   });
+}
+
+// Ícone para instalar: o da Passarinho só na marca padrão; conta com marca própria usa a logo dela ou, sem logo, a
+// primeira letra do nome (2026-12-21: cliente do Clarindo via a logo da Passarinho ao abrir)
+export async function iconeInstalar(marca: Marca): Promise<string> {
+  const padrao = `${window.location.origin}/carteira-icon5.png`;
+  if (!marca.propria) return padrao;
+  const daLogo = await iconeDaMarca(marca.logo);
+  if (daLogo) return daLogo;
+  const T = 512, c = document.createElement("canvas");
+  c.width = c.height = T;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, T, T);
+  ctx.fillStyle = "#d4a730"; ctx.font = "bold 280px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText((marca.nome.trim()[0] || "C").toUpperCase(), T / 2, T / 2 + 16);
+  return c.toDataURL("image/png");
+}
+
+// Site instalado como aplicativo por uma conta parceira: nome e logo dela. O Android abre os links do site (a carteira
+// do cliente, por exemplo) dentro do aplicativo instalado, com a logo dele na abertura.
+export async function usarAppDaMarca(marca: Marca): Promise<void> {
+  if (!marca.propria) return;
+  const icone = await iconeInstalar(marca);
+  const o = window.location.origin;
+  const url = URL.createObjectURL(new Blob([JSON.stringify({
+    name: marca.nome, short_name: marca.nome, id: `${o}/?app=parceiro`, start_url: `${o}/`, scope: `${o}/`, display: "standalone",
+    background_color: "#0b0908", theme_color: "#d4a730",
+    icons: [{ src: icone, sizes: "192x192", type: "image/png", purpose: "any" }, { src: icone, sizes: "512x512", type: "image/png", purpose: "any" }],
+  })], { type: "application/manifest+json" }));
+  document.querySelectorAll('link[rel="manifest"]').forEach(l => l.remove());
+  const l = document.createElement("link"); l.rel = "manifest"; l.href = url; document.head.appendChild(l);
+  document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(i => { i.href = icone; });
+  const t = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]'); if (t) t.content = marca.nome;
 }
 
 // Páginas do cliente (Carteira, Acompanhamento) de uma conta com logo própria: troca o ícone da aba, o do iPhone e o do
