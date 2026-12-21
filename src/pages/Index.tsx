@@ -93,6 +93,39 @@ const FormFields = ({ desc, setDesc, val, setVal, tp, setTp, dc, setDc, dt, setD
   </>
 );
 
+// Escolha do cartão (2026-12-21): os três fixos, os que já têm item lançado e "Outro cartão", que abre o campo do nome.
+// Um cartão novo vira botão sozinho depois do primeiro item salvo
+const CARTOES_FIXOS = ["MERCADO PAGO", "NUBANK", "PICPAY"];
+const CORES_CARTAO: Record<string, [string, string]> = {
+  "NUBANK": ["bg-purple-600 text-white border-purple-600 hover:bg-purple-700", "bg-transparent text-purple-400 border-purple-500/50 hover:bg-purple-500/10"],
+  "PICPAY": ["bg-green-600 text-white border-green-600 hover:bg-green-700", "bg-transparent text-green-400 border-green-500/50 hover:bg-green-500/10"],
+};
+const COR_CARTAO_PADRAO: [string, string] = ["bg-blue-600 text-white border-blue-600 hover:bg-blue-700", "bg-transparent text-blue-400 border-blue-500/50 hover:bg-blue-500/10"];
+const SeletorCartao = ({ valor, setValor, usados }: { valor: string; setValor: (v: string) => void; usados: string[] }) => {
+  const [outro, setOutro] = useState(false);
+  const cartoes = [...CARTOES_FIXOS, ...Array.from(new Set(usados)).filter(c => c && !CARTOES_FIXOS.includes(c)).sort()];
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        {cartoes.map(c => {
+          const [ligado, desligado] = CORES_CARTAO[c] ?? COR_CARTAO_PADRAO;
+          return (
+            <Button key={c} type="button" size="sm" onClick={() => { setOutro(false); setValor(c); }}
+              className={cn("w-full min-w-0 text-xs h-8 border transition-all", !outro && valor === c ? ligado : desligado)}>
+              <span className="truncate">{c}</span>
+            </Button>
+          );
+        })}
+        <Button type="button" size="sm" onClick={() => { setOutro(true); setValor(""); }}
+          className={cn("w-full text-xs h-8 border border-dashed transition-all", outro ? "bg-muted text-foreground border-foreground/50 hover:bg-muted" : "bg-transparent text-muted-foreground border-muted-foreground/50 hover:bg-muted/50")}>
+          <Plus className="h-3 w-3 mr-1" /> Outro cartão
+        </Button>
+      </div>
+      {outro && <Input autoFocus placeholder="Nome do cartão. Ex: INTER, C6..." value={valor} onChange={e => setValor(e.target.value.toUpperCase())} maxLength={40} required />}
+    </>
+  );
+};
+
 interface Transacao {
   id: string;
   descricao: string;
@@ -221,6 +254,7 @@ const Index = () => {
 
   const handleAddCartaoItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!cartaoNome.trim()) { toast.error("Escolha o cartão"); return; }
     if (!user || !cartaoNome.trim() || !cartaoDesc.trim() || !cartaoValor) return;
     const { error } = await supabase.from("cartao_itens").insert({
       user_id: user.id, cartao: cartaoNome.trim().toUpperCase(),
@@ -816,17 +850,7 @@ const Index = () => {
                         <form onSubmit={handleAddCartaoItem} className="space-y-3 mt-2">
                           <div className="space-y-1.5">
                             <Label>Cartão</Label>
-                            <div className="flex gap-2 mb-1.5">
-                              <Button type="button" size="sm" onClick={() => setCartaoNome("MERCADO PAGO")}
-                                className={`flex-1 text-xs h-8 border transition-all ${cartaoNome === "MERCADO PAGO" ? "bg-blue-600 text-white border-blue-600 hover:bg-blue-700" : "bg-transparent text-blue-400 border-blue-500/50 hover:bg-blue-500/10"}`}>
-                                MERCADO PAGO
-                              </Button>
-                              <Button type="button" size="sm" onClick={() => setCartaoNome("NUBANK")}
-                                className={`flex-1 text-xs h-8 border transition-all ${cartaoNome === "NUBANK" ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700" : "bg-transparent text-purple-400 border-purple-500/50 hover:bg-purple-500/10"}`}>
-                                NUBANK
-                              </Button>
-                            </div>
-                            <Input placeholder="Ou digite outro cartão..." value={cartaoNome} onChange={e => setCartaoNome(e.target.value)} required />
+                            <SeletorCartao valor={cartaoNome} setValor={setCartaoNome} usados={cartaoItens.map(i => i.cartao)} />
                           </div>
                           <div className="space-y-1.5">
                             <Label>Descrição do Item</Label>
@@ -1365,17 +1389,7 @@ const Index = () => {
           <form onSubmit={handleEditCartaoItem} className="space-y-3 mt-2">
             <div className="space-y-1.5">
               <Label>Cartão</Label>
-              <div className="flex gap-2 mb-1.5">
-                <Button type="button" size="sm" onClick={() => setCartaoEditNome("MERCADO PAGO")}
-                  className={`flex-1 text-xs h-8 border transition-all ${cartaoEditNome === "MERCADO PAGO" ? "bg-blue-600 text-white border-blue-600" : "bg-transparent text-blue-400 border-blue-500/50 hover:bg-blue-500/10"}`}>
-                  MERCADO PAGO
-                </Button>
-                <Button type="button" size="sm" onClick={() => setCartaoEditNome("NUBANK")}
-                  className={`flex-1 text-xs h-8 border transition-all ${cartaoEditNome === "NUBANK" ? "bg-purple-600 text-white border-purple-600" : "bg-transparent text-purple-400 border-purple-500/50 hover:bg-purple-500/10"}`}>
-                  NUBANK
-                </Button>
-              </div>
-              <Input placeholder="Ou digite outro cartão..." value={cartaoEditNome} onChange={e => setCartaoEditNome(e.target.value)} required />
+              <SeletorCartao valor={cartaoEditNome} setValor={setCartaoEditNome} usados={cartaoItens.map(i => i.cartao)} />
             </div>
             <div className="space-y-1.5">
               <Label>Descrição</Label>
