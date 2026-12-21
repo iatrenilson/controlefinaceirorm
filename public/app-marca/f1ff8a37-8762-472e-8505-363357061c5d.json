@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "assessoria bélica",
+  "short_name": "assessoria bélica",
+  "description": "https://qubkmecpxbsdphtmwvvw.supabase.co/storage/v1/object/public/marcas/f1ff8a37-8762-472e-8505-363357061c5d/logo-1797796683906.jpeg",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0908",
+  "theme_color": "#d4a730",
+  "icons": [
+    {
+      "src": "/app-marca/f1ff8a37-8762-472e-8505-363357061c5d.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

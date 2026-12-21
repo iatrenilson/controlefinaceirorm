@@ -118,12 +118,25 @@ export async function iconeInstalar(marca: Marca): Promise<string> {
 
 // Site instalado como aplicativo por uma conta parceira: nome e logo dela. O Android abre os links do site (a carteira
 // do cliente, por exemplo) dentro do aplicativo instalado, com a logo dele na abertura.
+// Ficha (manifesto) fixa do aplicativo do site com a marca do parceiro: public/app-marca/<conta>.json. Tem a mesma
+// identidade ("/") do aplicativo "Passarinho", então o Android troca sozinho o nome e a logo de quem já tinha instalado,
+// sem reinstalar (2026-12-21: "tem cliente muito leigo"). null: conta sem ficha, ou que trocou de logo depois dela
+export async function fichaDoParceiro(marca: Marca): Promise<string | null> {
+  const conta = marca.propria && /\/marcas\/([0-9a-f-]{36})\//.exec(marca.logo)?.[1];
+  if (!conta) return null;
+  try {
+    const url = `${window.location.origin}/app-marca/${conta}.json`;
+    const r = await fetch(url);
+    return r.ok && (await r.json()).description === marca.logo ? url : null;
+  } catch { return null; }
+}
+
 export async function usarAppDaMarca(marca: Marca): Promise<void> {
   if (!marca.propria) return;
   const icone = await iconeInstalar(marca);
   const o = window.location.origin;
-  const url = URL.createObjectURL(new Blob([JSON.stringify({
-    name: marca.nome, short_name: marca.nome, id: `${o}/?app=parceiro`, start_url: `${o}/`, scope: `${o}/`, display: "standalone",
+  const url = await fichaDoParceiro(marca) ?? URL.createObjectURL(new Blob([JSON.stringify({
+    name: marca.nome, short_name: marca.nome, id: `${o}/`, start_url: `${o}/`, scope: `${o}/`, display: "standalone",
     background_color: "#0b0908", theme_color: "#d4a730",
     icons: [{ src: icone, sizes: "192x192", type: "image/png", purpose: "any" }, { src: icone, sizes: "512x512", type: "image/png", purpose: "any" }],
   })], { type: "application/manifest+json" }));

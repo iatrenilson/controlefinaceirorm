@@ -48,7 +48,7 @@ self.addEventListener("notificationclick", e => {
   const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
   e.waitUntil((async () => {
     const abertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of abertas) if (c.url === url && "focus" in c) return c.focus();
+    for (const c of abertas) if (c.url.replace("?app=1", "") === url && "focus" in c) return c.focus();
     return self.clients.openWindow(url);
   })());
 });

@@ -12,7 +12,7 @@ const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
-import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, type Marca } from "@/lib/marca";
+import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, fichaDoParceiro, type Marca } from "@/lib/marca";
 const BUCKET = "carteira-docs";
 
 const TIPOS = [
@@ -293,7 +293,8 @@ export default function CarteiraCliente() {
         name: "Carteira CAC",
         short_name: "Carteira CAC",
         description: marca.nome,
-        start_url: `${window.location.origin}/carteira/${id}`,
+        id: `${window.location.origin}/carteira/${id}`,
+        start_url: `${window.location.origin}/carteira/${id}?app=1`, // ?app=1: aberta pelo aplicativo da própria carteira
         display: "standalone",
         background_color: "#0f172a",
         theme_color: "#c9a227",
@@ -316,7 +317,20 @@ export default function CarteiraCliente() {
 
     // sem o manifesto do site enquanto a marca não chega (instalar nesse intervalo levaria o ícone da Passarinho)
     document.querySelectorAll('link[rel="manifest"]').forEach(l => { manifestosDoSite.push(l); l.remove(); });
-    if (marcaPronta) iconeInstalar(marca).then(icone => { if (!saiu) { applyPWA(icone); usarIconeDaMarca(marca); } });
+    if (marcaPronta) iconeInstalar(marca).then(icone => { if (!saiu) { applyPWA(icone); usarIconeDaMarca(marca); corrigirAppAntigo(); } });
+    // Link aberto dentro do aplicativo "Passarinho" que o cliente do parceiro já tinha instalado: mostra primeiro a ficha
+    // dele com a logo do parceiro, para o Android atualizar o aplicativo sozinho; depois volta a da carteira. Nunca com
+    // alguém logado (o celular do admin abrindo a carteira de um parceiro trocaria a logo do aplicativo dele)
+    const corrigirAppAntigo = async () => {
+      if (!marca.propria || !window.matchMedia?.("(display-mode: standalone)").matches) return;
+      if (new URLSearchParams(window.location.search).has("app")) return;
+      if (Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k))) return;
+      const ficha = await fichaDoParceiro(marca);
+      const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+      if (!ficha || saiu || !link) return;
+      link.href = ficha;
+      setTimeout(() => { if (!saiu && manifestBlobUrl) { link.href = manifestBlobUrl; usarIconeDaMarca(marca); } }, 15000);
+    };
 
     return () => {
       saiu = true;
