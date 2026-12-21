@@ -760,6 +760,18 @@ export default function CarteiraDIgital() {
     const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
     if (error) toast.error("Não consegui liberar: " + error.message); else { toast.success("Carteira liberada até " + novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })); load(); }
   };
+  // dias à mão (2026-12-20, o usuário: "uma forma de dias manual para dar mais alguns dias"): soma ao que já tem
+  const darDias = async (c: CartCliente) => {
+    const txt = prompt(`Quantos dias dar para a carteira de ${c.nome}?`, "7");
+    if (txt === null) return;
+    const dias = parseInt(txt.replace(/\D/g, ""), 10);
+    if (!dias || dias < 1 || dias > 400) { toast.error("Digite um número de dias (1 a 400)."); return; }
+    const base = c.paga_ate && new Date(c.paga_ate) > new Date() ? new Date(c.paga_ate) : new Date();
+    const novo = new Date(base.getTime() + dias * 86400000);
+    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
+    if (error) toast.error("Não consegui salvar: " + error.message);
+    else { toast.success(`+${dias} ${dias === 1 ? "dia" : "dias"}: carteira liberada até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}`); load(); }
+  };
   const bloquear = async (c: CartCliente) => {
     if (!confirm(`Bloquear a carteira de ${c.nome}? Ela fica só com a consulta do processo até pagar.`)) return;
     const { error } = await supabase.from("carteira_clientes").update({ paga_ate: null } as never).eq("id", c.id);
@@ -865,6 +877,7 @@ export default function CarteiraDIgital() {
                             {paga ? `Paga até ${new Date(c.paga_ate!).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}` : "Não paga (só processo)"}
                           </span>
                           <button onClick={() => liberar30(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+1 mês (dia 7)</button>
+                          <button onClick={() => darDias(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+ dias…</button>
                           {paga && <button onClick={() => bloquear(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-red-500/40 hover:text-red-400">Bloquear</button>}
                         </div>
                       );
