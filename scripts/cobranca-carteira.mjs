@@ -99,11 +99,15 @@ if (!online && !SIMULAR) { console.log(`Hoje ${HOJE}: WhatsApp Web desligado ou 
 
 const admins = (await sb("user_roles?select=user_id&role=eq.admin")).map(r => r.user_id);
 if (!admins.length) { console.log("Nenhuma conta admin."); process.exit(0); }
-const carteiras = await sb(`carteira_clientes?select=id,codigo,nome,telefone,cpf,owner_id,paga_ate,pagamentos&owner_id=in.(${admins.join(",")})`);
+// 2026-12-21, o usuário: quem pagou a carteira é cliente dele para a renovação, venha de onde vier (link ou contas
+// parceiras, que vendem para a Passarinho). Renovação: todas as carteiras; oferta: só os clientes da conta da Passarinho.
+// Tudo sai pelo WhatsApp da Passarinho (fila da conta admin), que é quem recebe o Pix.
+const PASSARINHO = admins.includes("20021508-9edb-4f51-868d-75ebb2ae0215") ? "20021508-9edb-4f51-868d-75ebb2ae0215" : admins[0];
+const carteiras = await sb(`carteira_clientes?select=id,codigo,nome,telefone,cpf,owner_id,paga_ate,pagamentos`);
 const feitas = new Set((await sb(`carteira_cobrancas?select=carteira_id,etapa,referencia`)).map(c => `${c.carteira_id}|${c.etapa}|${c.referencia}`));
 const ofertadas = new Set((await sb(`carteira_cobrancas?select=carteira_id&etapa=eq.oferta`)).map(c => c.carteira_id));
 // telefone pelo cadastro em Clientes Armas (mesmo CPF), quando a carteira não tem
-const clientesArmas = await sb(`declaracao_clientes?select=owner_id,cpf,telefone&owner_id=in.(${admins.join(",")})&telefone=not.is.null`);
+const clientesArmas = await sb(`declaracao_clientes?select=owner_id,cpf,telefone&telefone=not.is.null`);
 const telPorCpf = new Map(clientesArmas.filter(c => so(c.cpf)).map(c => [c.owner_id + "|" + so(c.cpf), c.telefone]));
 
 let quando = new Date(Date.now() + 20000);
@@ -129,11 +133,11 @@ for (const c of carteiras) {
     try {
       if (SIMULAR) { cont.renovacao++; continue; }
       const pix = await gerarPix(c.codigo || c.id);
-      await enfileirar(c.owner_id, numero, c.nome, [textoRenovacao(etapa, nome, venc, pix.valor, link), pix.qr_code], proximo(ESPACO_RENOVACAO_MIN));
+      await enfileirar(PASSARINHO, numero, c.nome, [textoRenovacao(etapa, nome, venc, pix.valor, link), pix.qr_code], proximo(ESPACO_RENOVACAO_MIN));
       await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: c.id, etapa, referencia: venc, pagamento_id: String(pix.payment_id || "") }) });
       cont.renovacao++;
     } catch (e) { cont.erro++; console.error("Erro numa renovação:", String(e.message).slice(0, 120)); }
-  } else if (!jaPagou) {
+  } else if (!jaPagou && admins.includes(c.owner_id)) {
     if (cont.renovacao > 0 || cont.oferta >= OFERTAS_POR_RODADA || ofertasHoje >= OFERTAS_POR_DIA || ofertadas.has(c.id)) continue;
     if (!numero) { cont.semTelefone++; continue; }
     ofertas.push({ c, numero, nome, link }); cont.oferta++;
@@ -145,7 +149,7 @@ if (cont.renovacao) { ofertas.length = 0; cont.oferta = 0; }
 for (const o of ofertas) {
   if (SIMULAR) continue;
   try {
-    await enfileirar(o.c.owner_id, o.numero, o.c.nome, [textoOferta(o.nome, o.link)], proximo(OFERTA_DEPOIS_MIN));
+    await enfileirar(PASSARINHO, o.numero, o.c.nome, [textoOferta(o.nome, o.link)], proximo(OFERTA_DEPOIS_MIN));
     await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: o.c.id, etapa: "oferta", referencia: HOJE }) });
   } catch (e) { cont.oferta--; cont.erro++; console.error("Erro numa oferta:", String(e.message).slice(0, 120)); }
 }
