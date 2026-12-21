@@ -1,0 +1,138 @@
+// Cobrança e oferta da Carteira CAC pelo WhatsApp (2026-12-21, o usuário: "liga na renovação e liga um contexto de
+// oferecimento da carteira, deixando claro que a carteira é muito eficiente, pois as GTs vencem em 6 meses").
+// Rodado pelo GitHub (.github/workflows/cobranca-carteira.yml) de hora em hora, 9h–17h de Manaus, segunda a sábado.
+// Não manda nada direto: coloca as mensagens na fila (whatsapp_mensagens, status "pendente") e a Passarinho no
+// WhatsApp Web do computador com a chave "Pedidos" ligada envia, espaçadas (criada_em no futuro = espera a vez).
+// - Renovação (carteira já paga alguma vez): 3 dias antes do vencimento, no dia e 3 dias depois, com o Pix copia e cola.
+// - Oferta (nunca pagou): uma vez só, com o link da carteira. Poucas por rodada, para o WhatsApp não bloquear o número.
+// Só carteiras das contas admin (o WhatsApp da Passarinho). O repositório é público: o log mostra só contagens.
+const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
+const PUBLICA = "sb_publishable_MrjmPPr-njCr3m-YL7QbBw_cDoC2kYi";
+const CHAVE = process.env.SUPABASE_SERVICE_KEY;
+const SIMULAR = process.env.SIMULAR === "true";
+// devagar para o WhatsApp não bloquear o número (o usuário, 2026-12-21: "intervalo grande"; renovação "tempo menor"):
+// renovação: até 4 por rodada, 10 min entre uma e outra; oferta: 1 por rodada (1 por hora), sempre depois das renovações
+const RENOVACOES_POR_RODADA = 4;
+const OFERTAS_POR_RODADA = 1;
+const ESPACO_RENOVACAO_MIN = 10;
+const OFERTA_DEPOIS_MIN = 25; // a oferta sai pelo menos 25 min depois da última renovação da rodada
+if (!CHAVE) { console.error("Falta o segredo SUPABASE_SERVICE_KEY"); process.exit(1); }
+
+async function sb(caminho, init = {}) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, {
+    ...init, headers: { apikey: CHAVE, Authorization: `Bearer ${CHAVE}`, "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  if (!r.ok) throw new Error(`Supabase ${r.status} em ${caminho.split("?")[0]}: ${(await r.text()).slice(0, 200)}`);
+  return r.status === 204 ? null : r.json();
+}
+
+// datas em Manaus
+const diaManaus = d => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(d); // AAAA-MM-DD
+const HOJE = diaManaus(new Date());
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000); // b - a, em dias
+const br = iso => iso.split("-").reverse().slice(0, 2).join("/"); // dd/mm
+const reais = n => Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const primeiroNome = n => { const p = String(n || "").replace(/\(.*?\)/g, "").trim().split(/\s+/)[0] || ""; return p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : ""; };
+const so = v => String(v || "").replace(/\D/g, "");
+// telefone do Brasil → 55 + DDD + número (o WhatsApp acerta o 9º dígito na hora de abrir a conversa)
+function numeroWhats(tel) {
+  let d = so(tel).replace(/^0+/, "");
+  if (d.length === 10 || d.length === 11) d = "55" + d;
+  return /^55\d{10,11}$/.test(d) ? d : "";
+}
+
+const ASSINA = "_Passarinho Assessoria Bélica_";
+function textoRenovacao(etapa, nome, venc, valor, link) {
+  const ola = `Olá${nome ? ", " + nome : ""}! 👋`;
+  const pagar = "Para pagar, copie o código Pix da próxima mensagem e cole no app do seu banco (Pix → *Pix copia e cola*). A carteira é liberada na hora.";
+  if (etapa === "antes") return [ola, "", `Sua *Carteira CAC* vence no dia *${br(venc)}*. Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
+  if (etapa === "dia") return [ola, "", `Sua *Carteira CAC* vence *hoje* (${br(venc)}). Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
+  return [ola, "", `Sua *Carteira CAC* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados nela (o acompanhamento do processo continua grátis).`,
+    `Para liberar de novo: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
+}
+function textoOferta(nome, link) {
+  return [
+    `Olá${nome ? ", " + nome : ""}! 👋`, "",
+    "Você sabia que a sua *GT (Guia de Tráfego) vence a cada 6 meses*? Se passar do prazo, você fica irregular para levar a arma ao clube.", "",
+    "Com a *Carteira CAC* você não perde mais nenhum prazo:",
+    "🔔 Aviso no celular *antes* de cada documento vencer, principalmente a GT",
+    "📄 CR, CRAF e GT sempre no celular, até sem internet",
+    "📤 Você mesmo adiciona seus documentos", "",
+    "Tudo por *R$ 29,99 por mês* (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7).", "",
+    `👉 Ative pela sua carteira: ${link}`, "",
+    "O acompanhamento do processo continua grátis.", "", ASSINA,
+  ].join("\n");
+}
+
+// Pix da renovação (mesma função da carteira; vale alguns dias)
+async function gerarPix(ref) {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/create-payment`, {
+    method: "POST", headers: { apikey: PUBLICA, "Content-Type": "application/json" }, body: JSON.stringify({ carteira: ref, validade_dias: 6 }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!j?.qr_code) throw new Error("Pix não gerado");
+  return j;
+}
+
+// conversa do número (cria se não existir) e as mensagens na fila
+async function enfileirar(owner, numero, nome, textos, quando) {
+  const chat = `${numero}@c.us`;
+  let conv = (await sb(`whatsapp_conversas?select=id&owner_id=eq.${owner}&chat_id=eq.${encodeURIComponent(chat)}&limit=1`))[0];
+  if (!conv) conv = (await sb("whatsapp_conversas", { method: "POST", headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ owner_id: owner, chat_id: chat, telefone: numero, nome }) }))[0];
+  const linhas = textos.map((texto, i) => ({ owner_id: owner, conversa_id: conv.id, de: "robo", texto, status: "pendente",
+    criada_em: new Date(quando.getTime() + i * 2000).toISOString() }));
+  await sb("whatsapp_mensagens", { method: "POST", body: JSON.stringify(linhas) });
+}
+
+const admins = (await sb("user_roles?select=user_id&role=eq.admin")).map(r => r.user_id);
+if (!admins.length) { console.log("Nenhuma conta admin."); process.exit(0); }
+const carteiras = await sb(`carteira_clientes?select=id,codigo,nome,telefone,cpf,owner_id,paga_ate,pagamentos&owner_id=in.(${admins.join(",")})`);
+const feitas = new Set((await sb(`carteira_cobrancas?select=carteira_id,etapa,referencia`)).map(c => `${c.carteira_id}|${c.etapa}|${c.referencia}`));
+const ofertadas = new Set((await sb(`carteira_cobrancas?select=carteira_id&etapa=eq.oferta`)).map(c => c.carteira_id));
+// telefone pelo cadastro em Clientes Armas (mesmo CPF), quando a carteira não tem
+const clientesArmas = await sb(`declaracao_clientes?select=owner_id,cpf,telefone&owner_id=in.(${admins.join(",")})&telefone=not.is.null`);
+const telPorCpf = new Map(clientesArmas.filter(c => so(c.cpf)).map(c => [c.owner_id + "|" + so(c.cpf), c.telefone]));
+
+let quando = new Date(Date.now() + 60000);
+const proximo = min => { const q = quando; quando = new Date(quando.getTime() + min * 60000); return q; };
+const ofertas = []; // as ofertas vão para o fim da fila da rodada
+const cont = { renovacao: 0, oferta: 0, semTelefone: 0, erro: 0 };
+
+for (const c of carteiras) {
+  if (/\(TESTE/i.test(c.nome || "")) continue;
+  const numero = numeroWhats(c.telefone) || numeroWhats(telPorCpf.get(c.owner_id + "|" + so(c.cpf)));
+  const link = `https://rwinvestimentos.com.br/carteira/${c.codigo || c.id}`;
+  const nome = primeiroNome(c.nome);
+  const jaPagou = (c.pagamentos || []).length > 0 || !!c.paga_ate;
+
+  if (jaPagou && c.paga_ate) {
+    if (cont.renovacao >= RENOVACOES_POR_RODADA) continue;
+    const venc = diaManaus(new Date(c.paga_ate));
+    const falta = diasEntre(HOJE, venc);
+    const etapa = falta >= 1 && falta <= 3 ? "antes" : falta === 0 ? "dia" : falta <= -3 && falta >= -6 ? "depois" : null;
+    if (!etapa || feitas.has(`${c.id}|${etapa}|${venc}`)) continue;
+    if (!numero) { cont.semTelefone++; continue; }
+    try {
+      if (SIMULAR) { cont.renovacao++; continue; }
+      const pix = await gerarPix(c.codigo || c.id);
+      await enfileirar(c.owner_id, numero, c.nome, [textoRenovacao(etapa, nome, venc, pix.valor, link), pix.qr_code], proximo(ESPACO_RENOVACAO_MIN));
+      await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: c.id, etapa, referencia: venc, pagamento_id: String(pix.payment_id || "") }) });
+      cont.renovacao++;
+    } catch (e) { cont.erro++; console.error("Erro numa renovação:", String(e.message).slice(0, 120)); }
+  } else if (!jaPagou) {
+    if (cont.oferta >= OFERTAS_POR_RODADA || ofertadas.has(c.id)) continue;
+    if (!numero) { cont.semTelefone++; continue; }
+    ofertas.push({ c, numero, nome, link }); cont.oferta++;
+  }
+}
+// ofertas: depois das renovações, com folga
+if (ofertas.length) quando = new Date(quando.getTime() + (cont.renovacao ? OFERTA_DEPOIS_MIN * 60000 : 0));
+for (const o of ofertas) {
+  if (SIMULAR) continue;
+  try {
+    await enfileirar(o.c.owner_id, o.numero, o.c.nome, [textoOferta(o.nome, o.link)], proximo(OFERTA_DEPOIS_MIN));
+    await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: o.c.id, etapa: "oferta", referencia: HOJE }) });
+  } catch (e) { cont.oferta--; cont.erro++; console.error("Erro numa oferta:", String(e.message).slice(0, 120)); }
+}
+console.log(`${SIMULAR ? "[simulação] " : ""}Hoje ${HOJE}: ${cont.renovacao} renovação(ões) e ${cont.oferta} oferta(s) na fila; ${cont.semTelefone} sem telefone; ${cont.erro} erro(s).`);
