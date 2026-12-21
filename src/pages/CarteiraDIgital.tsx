@@ -23,7 +23,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; telArmas?: string; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; telArmas?: string; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -715,7 +715,11 @@ export default function CarteiraDIgital() {
     const soNum = (v?: string | null) => String(v || "").replace(/\D/g, "");
     const { data: armas } = await supabase.from("declaracao_clientes").select("cpf, telefone").not("telefone", "is", null);
     const telPorCpf = new Map(((armas || []) as { cpf?: string; telefone?: string }[]).filter(a => soNum(a.cpf) && soNum(a.telefone).length >= 10).map(a => [soNum(a.cpf), a.telefone!]));
-    setClientes(cs.map(c => ({ ...c, telArmas: soNum(c.cpf) ? telPorCpf.get(soNum(c.cpf)) : undefined, docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
+    // última mensagem da carteira mandada pelo WhatsApp (oferta ou cobrança), para mostrar ao lado do nome
+    const { data: envios } = await supabase.from("carteira_cobrancas" as never).select("carteira_id, etapa, enviada_em").order("enviada_em", { ascending: false });
+    const ultimoEnvio = new Map<string, { etapa: string; em: string }>();
+    for (const e of ((envios || []) as { carteira_id: string; etapa: string; enviada_em: string }[])) if (!ultimoEnvio.has(e.carteira_id)) ultimoEnvio.set(e.carteira_id, { etapa: e.etapa, em: e.enviada_em });
+    setClientes(cs.map(c => ({ ...c, telArmas: soNum(c.cpf) ? telPorCpf.get(soNum(c.cpf)) : undefined, envio: ultimoEnvio.get(c.id), docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
     setLoading(false);
   };
 
@@ -811,7 +815,16 @@ export default function CarteiraDIgital() {
               <div key={c.id} className="p-3 rounded-xl border bg-card border-border hover:border-primary/30 transition-colors">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-sm truncate">{c.nome}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-medium text-sm truncate">{c.nome}</p>
+                      {/* mensagem da carteira já mandada pelo WhatsApp (2026-12-21, o usuário pediu para saber ao lado do nome) */}
+                      {c.envio && (
+                        <span title={`Mandada pelo WhatsApp em ${new Date(c.envio.em).toLocaleString("pt-BR", { timeZone: "America/Manaus" })}`}
+                          className="shrink-0 rounded border border-green-500/40 bg-green-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-green-400">
+                          📨 {({ oferta: "Oferta", antes: "Cobrança (3 dias antes)", dia: "Cobrança (no dia)", depois: "Cobrança (vencida)" } as Record<string, string>)[c.envio.etapa] || "Mensagem"} enviada {new Date(c.envio.em).toLocaleDateString("pt-BR", { timeZone: "America/Manaus", day: "2-digit", month: "2-digit" })}
+                        </span>
+                      )}
+                    </div>
                     {c.telefone
                       ? <p className="text-xs text-muted-foreground">{c.telefone}{c.origem === "link" && <span className="ml-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-1 text-[10px] font-semibold text-sky-400">pelo link</span>}</p>
                       : c.telArmas
