@@ -1,6 +1,6 @@
 // Cobrança e oferta da Carteira CAC pelo WhatsApp (2026-12-21, o usuário: "liga na renovação e liga um contexto de
 // oferecimento da carteira, deixando claro que a carteira é muito eficiente, pois as GTs vencem em 6 meses").
-// Rodado pelo GitHub (.github/workflows/cobranca-carteira.yml) de hora em hora, 9h–17h de Manaus, segunda a sábado.
+// Rodado pelo GitHub (.github/workflows/cobranca-carteira.yml) de hora em hora, 9h–21h de Manaus, segunda a sábado.
 // Não manda nada direto: coloca as mensagens na fila (whatsapp_mensagens, status "pendente") e a Passarinho no
 // WhatsApp Web do computador com a chave "Pedidos" ligada envia, espaçadas (criada_em no futuro = espera a vez).
 // - Renovação (carteira já paga alguma vez): 3 dias antes do vencimento, no dia e 3 dias depois, com o Pix copia e cola.
@@ -84,6 +84,12 @@ async function enfileirar(owner, numero, nome, textos, quando) {
     criada_em: new Date(quando.getTime() + i * 2000).toISOString() }));
   await sb("whatsapp_mensagens", { method: "POST", body: JSON.stringify(linhas) });
 }
+
+// só enfileira com o WhatsApp Web aberto e conectado (sinal da Passarinho a cada minuto): com o computador desligado as
+// mensagens acumulariam e sairiam todas juntas quando ligasse (risco de bloqueio). A próxima rodada tenta de novo.
+const st = (await sb("app_config?select=valor&chave=eq.whatsapp_status"))[0]?.valor;
+const online = st?.conectado && st?.atende && Date.now() - Date.parse(st.visto_em || 0) < 10 * 60000;
+if (!online && !SIMULAR) { console.log(`Hoje ${HOJE}: WhatsApp Web desligado ou sem a chave Pedidos; nada na fila nesta rodada.`); process.exit(0); }
 
 const admins = (await sb("user_roles?select=user_id&role=eq.admin")).map(r => r.user_id);
 if (!admins.length) { console.log("Nenhuma conta admin."); process.exit(0); }
