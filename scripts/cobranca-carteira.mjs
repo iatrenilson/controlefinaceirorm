@@ -12,10 +12,13 @@ const CHAVE = process.env.SUPABASE_SERVICE_KEY;
 const SIMULAR = process.env.SIMULAR === "true";
 // devagar para o WhatsApp não bloquear o número (o usuário, 2026-12-21: "intervalo grande"; renovação "tempo menor"):
 // renovação: até 4 por rodada, 10 min entre uma e outra; oferta: 1 por rodada (1 por hora), sempre depois das renovações
-const RENOVACOES_POR_RODADA = 4;
+// 2026-12-21, o usuário: "1 hora está muito" e depois "coloca um tempo mais seguro" → o banco chama a cada 20 min e
+// cada rodada põe 1 cliente na fila: uma renovação, se houver; senão, uma oferta. No máximo 25 ofertas por dia.
+const RENOVACOES_POR_RODADA = 1;
 const OFERTAS_POR_RODADA = 1;
-const ESPACO_RENOVACAO_MIN = 10;
-const OFERTA_DEPOIS_MIN = 25; // a oferta sai pelo menos 25 min depois da última renovação da rodada
+const OFERTAS_POR_DIA = 25;
+const ESPACO_RENOVACAO_MIN = 20;
+const OFERTA_DEPOIS_MIN = 20;
 if (!CHAVE) { console.error("Falta o segredo SUPABASE_SERVICE_KEY"); process.exit(1); }
 
 async function sb(caminho, init = {}) {
@@ -101,7 +104,8 @@ const ofertadas = new Set((await sb(`carteira_cobrancas?select=carteira_id&etapa
 const clientesArmas = await sb(`declaracao_clientes?select=owner_id,cpf,telefone&owner_id=in.(${admins.join(",")})&telefone=not.is.null`);
 const telPorCpf = new Map(clientesArmas.filter(c => so(c.cpf)).map(c => [c.owner_id + "|" + so(c.cpf), c.telefone]));
 
-let quando = new Date(Date.now() + 60000);
+let quando = new Date(Date.now() + 20000);
+const ofertasHoje = (await sb(`carteira_cobrancas?select=id&etapa=eq.oferta&referencia=eq.${HOJE}`)).length;
 const proximo = min => { const q = quando; quando = new Date(quando.getTime() + min * 60000); return q; };
 const ofertas = []; // as ofertas vão para o fim da fila da rodada
 const cont = { renovacao: 0, oferta: 0, semTelefone: 0, erro: 0 };
@@ -128,13 +132,14 @@ for (const c of carteiras) {
       cont.renovacao++;
     } catch (e) { cont.erro++; console.error("Erro numa renovação:", String(e.message).slice(0, 120)); }
   } else if (!jaPagou) {
-    if (cont.oferta >= OFERTAS_POR_RODADA || ofertadas.has(c.id)) continue;
+    if (cont.renovacao > 0 || cont.oferta >= OFERTAS_POR_RODADA || ofertasHoje >= OFERTAS_POR_DIA || ofertadas.has(c.id)) continue;
     if (!numero) { cont.semTelefone++; continue; }
     ofertas.push({ c, numero, nome, link }); cont.oferta++;
   }
 }
 // ofertas: depois das renovações, com folga
-if (ofertas.length) quando = new Date(quando.getTime() + (cont.renovacao ? OFERTA_DEPOIS_MIN * 60000 : 0));
+// (com renovação nesta rodada, a oferta fica para a próxima)
+if (cont.renovacao) { ofertas.length = 0; cont.oferta = 0; }
 for (const o of ofertas) {
   if (SIMULAR) continue;
   try {
