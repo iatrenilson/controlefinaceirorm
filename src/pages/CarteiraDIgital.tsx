@@ -770,6 +770,8 @@ export default function CarteiraDIgital() {
     { key: "comtel", label: "📱 Com número", teste: temTel },
     { key: "semtel", label: "⚠️ Falta número", teste: c => !temTel(c) },
   ];
+  // cada conta tem o seu link de cadastro (com a logo dela); o da Passarinho é o curto
+  const linkCadastro = !euId || euId === "20021508-9edb-4f51-868d-75ebb2ae0215" ? "https://rwinvestimentos.com.br/carteira-cac" : `https://rwinvestimentos.com.br/carteira-cac/${euId}`;
   const daConta = (c: CartCliente) => conta === "todas" || (conta === "minhas" ? c.owner_id === euId : c.owner_id === conta);
   const outrasContas = [...new Set(clientes.map(c => c.owner_id).filter(o => o && o !== euId))] as string[];
   const nomeConta = (o?: string) => (o && nomesContas.get(o)) || "Outra conta";
@@ -787,15 +789,16 @@ export default function CarteiraDIgital() {
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* link aberto de cadastro da Carteira CAC (2026-12-21): para quem ainda não é cliente */}
-          <button onClick={() => {
-              // cada conta tem o seu link (com a logo dela); o da Passarinho é o curto
-              const link = !euId || euId === "20021508-9edb-4f51-868d-75ebb2ae0215" ? "https://rwinvestimentos.com.br/carteira-cac" : `https://rwinvestimentos.com.br/carteira-cac/${euId}`;
-              navigator.clipboard.writeText(link).then(() => toast.success("Link de cadastro copiado: " + link.replace("https://", ""))).catch(() => {});
-            }}
+          <button onClick={() => navigator.clipboard.writeText(linkCadastro).then(() => toast.success("Link de cadastro copiado: " + linkCadastro.replace("https://", ""))).catch(() => {})}
             title="Copia o link aberto para a pessoa criar a própria Carteira CAC"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
             <Copy className="h-3.5 w-3.5" />Link de cadastro
           </button>
+          {/* abrir o link de cadastro direto (2026-12-21, o usuário pediu copiar E abrir) */}
+          <a href={linkCadastro} target="_blank" rel="noopener noreferrer" title="Abrir a página de cadastro da Carteira CAC"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
+            <ExternalLink className="h-3.5 w-3.5" />Abrir
+          </a>
           <button onClick={() => setDialog("novo")}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors">
             <Plus className="h-3.5 w-3.5" />Novo Cliente
