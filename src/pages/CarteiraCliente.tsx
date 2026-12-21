@@ -583,6 +583,12 @@ export default function CarteiraCliente() {
                   Acompanhar processo ›
                 </a>
               )}
+              {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
+              {data.acompanhamento && data.pago === false && (
+                <p style={{ margin:"8px 0 0", color:"#5fda8a", fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
+                  ☝️ O acompanhamento do processo é <b>grátis</b>. Não precisa pagar a Carteira CAC para acompanhar.
+                </p>
+              )}
             </div>
 
             {/* Sininho: documentos vencidos ou perto de vencer */}
@@ -948,7 +954,7 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
   return (
     <div style={{ background: C.CARD, borderRadius: 16, padding: "18px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 Carteira Digital</p>
-      <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Ative sua Carteira Digital</h2>
+      <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Carteira CAC</h2>
       <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
         Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (vence todo dia 7) você tem:<br />
         📄 CR, CRAF e GT sempre no celular, até sem internet<br />
