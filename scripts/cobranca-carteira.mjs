@@ -42,6 +42,8 @@ const so = v => String(v || "").replace(/\D/g, "");
 function numeroWhats(tel) {
   let d = so(tel).replace(/^0+/, "");
   if (d.length === 10 || d.length === 11) d = "55" + d;
+  // nunca o seu próprio número (2026-12-21: cliente cadastrado com o número da Passarinho recebeu a oferta no seu WhatsApp)
+  if (/93161828$/.test(d)) return "";
   return /^55\d{10,11}$/.test(d) ? d : "";
 }
 
