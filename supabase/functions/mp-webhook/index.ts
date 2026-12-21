@@ -84,6 +84,16 @@ serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, status: payment.status }), { headers: corsHeaders });
   }
 
+  // Carteira CAC mensal (2026-12-20): external_reference "carteira:<id>" libera 30 dias (o mesmo pagamento nunca conta 2 vezes)
+  if (String(payment.external_reference || "").startsWith("carteira:")) {
+    const cid = String(payment.external_reference).slice(9);
+    if (Number(payment.transaction_amount) < 29.99) return new Response(JSON.stringify({ ok: true, note: "valor menor" }), { headers: corsHeaders });
+    const { data: ate, error: e } = await supabase.rpc("liberar_carteira", { p_id: cid, p_pagamento: String(payment.id), p_dias: 30 });
+    if (e) { console.error("liberar_carteira:", e.message); return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: corsHeaders }); }
+    console.log("Carteira liberada:", cid, ate);
+    return new Response(JSON.stringify({ ok: true, carteira: cid, paga_ate: ate }), { headers: corsHeaders });
+  }
+
   // Get user ID — primary: external_reference, fallback: email lookup via DB
   let userId: string | null = payment.external_reference || null;
 

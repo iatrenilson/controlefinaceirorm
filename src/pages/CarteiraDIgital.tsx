@@ -22,7 +22,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -747,8 +747,22 @@ export default function CarteiraDIgital() {
   const [busca, setBusca] = useState("");
   const [dialog, setDialog] = useState<CartCliente | null | "novo">(null);
 
+  // Carteira paga por mês (2026-12-20, R$ 29,99): o Pix do cliente libera sozinho; aqui dá para liberar ou bloquear à mão
+  const liberar30 = async (c: CartCliente) => {
+    const base = c.paga_ate && new Date(c.paga_ate) > new Date() ? new Date(c.paga_ate) : new Date();
+    const novo = new Date(base.getTime() + 30 * 86400000);
+    if (!confirm(`Liberar a carteira de ${c.nome} até ${novo.toLocaleDateString("pt-BR")}?`)) return;
+    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
+    if (error) toast.error("Não consegui liberar: " + error.message); else { toast.success("Carteira liberada até " + novo.toLocaleDateString("pt-BR")); load(); }
+  };
+  const bloquear = async (c: CartCliente) => {
+    if (!confirm(`Bloquear a carteira de ${c.nome}? Ela fica só com a consulta do processo até pagar.`)) return;
+    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: null } as never).eq("id", c.id);
+    if (error) toast.error("Não consegui bloquear: " + error.message); else { toast.success("Carteira bloqueada"); load(); }
+  };
+
   const load = async () => {
-    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf").order("nome");
+    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate").order("nome");
     if (!cs) { setLoading(false); return; }
     const ids = cs.map(c => c.id);
     let ds: CartDoc[] | null = null;
@@ -838,6 +852,18 @@ export default function CarteiraDIgital() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-sm truncate">{c.nome}</p>
                     {c.telefone && <p className="text-xs text-muted-foreground">{c.telefone}</p>}
+                    {(() => {
+                      const paga = !!c.paga_ate && new Date(c.paga_ate) > new Date();
+                      return (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className={`rounded border px-1.5 py-0.5 font-semibold ${paga ? "border-green-500/40 bg-green-500/10 text-green-400" : "border-red-500/40 bg-red-500/10 text-red-400"}`}>
+                            {paga ? `Paga até ${new Date(c.paga_ate!).toLocaleDateString("pt-BR")}` : "Não paga (só processo)"}
+                          </span>
+                          <button onClick={() => liberar30(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+30 dias</button>
+                          {paga && <button onClick={() => bloquear(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-red-500/40 hover:text-red-400">Bloquear</button>}
+                        </div>
+                      );
+                    })()}
                     <div className="flex gap-1 mt-1.5 flex-wrap">
                       {TIPOS.map(t => {
                         const ok = c.docs?.some(d => d.tipo === t.key);

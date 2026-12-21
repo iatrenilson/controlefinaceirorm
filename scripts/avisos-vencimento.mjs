@@ -64,7 +64,9 @@ const SEGUNDA = agoraManaus.find(p => p.type === "weekday")?.value === "Mon";
 const RODADA_DA_MANHA = HORA < 11;
 const emDias = n => n === 0 ? "hoje" : `em ${n} ${n === 1 ? "dia" : "dias"}`;
 
-const docs = await sb("carteira_docs?select=tipo,data_validade,carteira_cliente_id,carteira_clientes(nome)&data_validade=neq.");
+const docs = await sb("carteira_docs?select=tipo,data_validade,carteira_cliente_id,carteira_clientes(nome,paga_ate)&data_validade=neq.");
+// carteira paga por mês (2026-12-20): o cliente só recebe aviso de vencimento com a carteira paga (o admin continua vendo todos)
+const pagas = new Set(docs.filter(d => d.carteira_clientes?.paga_ate && new Date(d.carteira_clientes.paga_ate) > new Date()).map(d => d.carteira_cliente_id));
 const vencidos = [];
 for (const d of docs) {
   const dias = diasVencido(d.data_validade);
@@ -121,7 +123,7 @@ for (const insc of inscricoes) {
       titulo: `Carteira CAC: ${deles.length} ${deles.length === 1 ? "documento vencido" : "documentos vencidos"}`,
       corpo: lista + mais, url: "/carteira-digital", tag: "vencidos-admin",
     })) adminsAvisados++;
-  } else if (!SO_ADMIN) {
+  } else if (!SO_ADMIN && pagas.has(insc.carteira_cliente_id)) {
     const meus = vencidos.filter(v => v.cliente === insc.carteira_cliente_id);
     if (!meus.length) {
       // nada vencido: perto de vencer (rodada da manhã; toda segunda, e todo dia na última semana)

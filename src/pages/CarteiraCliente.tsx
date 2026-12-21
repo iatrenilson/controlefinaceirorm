@@ -22,7 +22,7 @@ const TIPOS = [
 
 interface CartDoc { id?: string; tipo: string; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
 // deferidos: processos que mudaram para Deferido nos últimos 2 dias (get_carteira_v2); ficam no sininho e somem sozinhos
-interface CarteiraData { id: string; nome: string; cpf?: string; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
+interface CarteiraData { id: string; nome: string; cpf?: string; pago?: boolean; paga_ate?: string | null; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -694,6 +694,11 @@ export default function CarteiraCliente() {
             </div>
           )}
 
+          {/* Carteira paga por mês (2026-12-20, R$ 29,99): sem pagar, só a consulta do processo; os documentos nem vêm do banco */}
+          {data.pago === false ? (
+            <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
+          ) : (<>
+          {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"0 0 14px" }}>
@@ -840,6 +845,7 @@ export default function CarteiraCliente() {
               })}
             </div>
           </div>
+          </>)}
 
           {/* Contato WhatsApp */}
           <a href={`https://wa.me/${marca.whatsapp}`} style={{
@@ -863,5 +869,94 @@ export default function CarteiraCliente() {
         </div>
       </div>
     </>
+  );
+}
+
+// ---------- Carteira paga por mês (2026-12-20, o usuário: R$ 29,99/mês) ----------
+// Pix gerado pelo Mercado Pago (função create-payment, igual à mensalidade do site); a carteira libera sozinha quando o
+// pagamento é aprovado (aviso do Mercado Pago ou a conferência abaixo, a cada 5 s enquanto o Pix está na tela).
+const VALOR_CARTEIRA = "R$ 29,99";
+const C = { GOLD: "#d4a730", GOLD_DIM: "rgba(212,167,48,0.12)", BORDA: "rgba(212,167,48,0.22)", CARD: "#131110", FG: "#ede7d9", MUTED: "#807060", FONT: "'Space Grotesk', system-ui, sans-serif" };
+
+function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () => void }) {
+  const [estado, setEstado] = useState<"parado" | "gerando" | "pronto" | "pago" | "erro">("parado");
+  const [pix, setPix] = useState<{ id: string; codigo: string; imagem: string } | null>(null);
+  const [copiou, setCopiou] = useState(false);
+  const chamar = (corpo: object) => fetch(`${SUPABASE_URL}/functions/v1/create-payment`, {
+    method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON }, body: JSON.stringify({ carteira: idCarteira, ...corpo }),
+  }).then(r => r.json());
+  const gerar = async () => {
+    setEstado("gerando");
+    try {
+      const j = await chamar({});
+      if (!j?.qr_code) throw new Error();
+      setPix({ id: String(j.payment_id), codigo: j.qr_code, imagem: j.qr_code_base64 || "" }); setEstado("pronto");
+    } catch { setEstado("erro"); }
+  };
+  useEffect(() => {
+    if (estado !== "pronto" || !pix) return;
+    const t = setInterval(async () => {
+      try { const j = await chamar({ verificar: pix.id }); if (j?.pago) { setEstado("pago"); clearInterval(t); setTimeout(aoPagar, 1500); } } catch { /* tenta de novo */ }
+    }, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado, pix]);
+  const copiar = () => { navigator.clipboard?.writeText(pix?.codigo || "").then(() => { setCopiou(true); setTimeout(() => setCopiou(false), 2500); }).catch(() => {}); };
+  const botao = { width: "100%", height: 44, borderRadius: 12, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: C.FONT } as const;
+
+  if (estado === "pago") return <p style={{ margin: "12px 0 0", color: "#22c55e", fontSize: 14, fontWeight: 700, textAlign: "center", fontFamily: C.FONT }}>✅ Pagamento recebido! Liberando sua carteira…</p>;
+  if (estado !== "pronto" || !pix) return (
+    <div style={{ marginTop: 12 }}>
+      <button onClick={gerar} disabled={estado === "gerando"} style={{ ...botao, opacity: estado === "gerando" ? 0.6 : 1 }}>
+        {estado === "gerando" ? "Gerando o Pix…" : `Pagar ${VALOR_CARTEIRA} por Pix`}
+      </button>
+      {estado === "erro" && <p style={{ margin: "8px 0 0", color: "#ef4444", fontSize: 12, textAlign: "center", fontFamily: C.FONT }}>Não consegui gerar o Pix agora. Tente de novo.</p>}
+    </div>
+  );
+  return (
+    <div style={{ marginTop: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+      {pix.imagem && <div style={{ background: "#fff", borderRadius: 12, padding: 8 }}><img src={`data:image/png;base64,${pix.imagem}`} alt="QR Code do Pix" style={{ width: 170, height: 170, display: "block" }} /></div>}
+      <textarea readOnly value={pix.codigo} rows={3} onFocus={e => e.target.select()}
+        style={{ width: "100%", resize: "none", borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 10, padding: 8, fontFamily: "monospace" }} />
+      <button onClick={copiar} style={botao}>{copiou ? "✓ Código copiado" : "Copiar código Pix"}</button>
+      <p style={{ margin: 0, color: C.MUTED, fontSize: 11, textAlign: "center", lineHeight: 1.6, fontFamily: C.FONT }}>
+        Pague no app do seu banco (Pix → copia e cola ou QR Code).<br />⏳ Aguardando o pagamento… a carteira libera sozinha.
+      </p>
+    </div>
+  );
+}
+
+function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string; nomeMarca: string; aoPagar: () => void }) {
+  return (
+    <div style={{ background: C.CARD, borderRadius: 16, padding: "18px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+      <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 Carteira Digital</p>
+      <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Ative sua Carteira Digital</h2>
+      <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
+        Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> você tem:<br />
+        📄 CR, CRAF e GT sempre no celular, até sem internet<br />
+        🔔 Aviso antes de cada documento vencer<br />
+        ✅ A consulta do processo continua grátis
+      </p>
+      <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
+      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para {nomeMarca}. Vale 30 dias.</p>
+    </div>
+  );
+}
+
+// carteira paga: mostra até quando vale; nos últimos 5 dias, oferece pagar o próximo mês
+function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pagaAte: string; idCarteira: string; nomeMarca: string; aoPagar: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const ate = new Date(pagaAte);
+  const dias = Math.ceil((ate.getTime() - Date.now()) / 86400000);
+  const data = ate.toLocaleDateString("pt-BR");
+  if (dias > 5) return <p style={{ margin: "0 0 10px", color: C.MUTED, fontSize: 11, textAlign: "center", fontFamily: C.FONT }}>Carteira ativa até {data}</p>;
+  return (
+    <div style={{ background: C.GOLD_DIM, borderRadius: 14, padding: "12px 14px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+      <p style={{ margin: 0, color: C.FG, fontSize: 13, fontWeight: 700 }}>⏳ Sua carteira vence {dias <= 0 ? "hoje" : `em ${dias} ${dias === 1 ? "dia" : "dias"}`} ({data})</p>
+      {!aberto
+        ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
+        : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
+      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para {nomeMarca}. O novo mês soma aos dias que faltam.</p>
+    </div>
   );
 }
