@@ -239,6 +239,7 @@ const AppRoutes = () => {
       <Route path="/visualizar-delay" element={<DelayViewer />} />
       <Route path="/carteira/:id" element={<CarteiraCliente />} />
       <Route path="/carteira-cac" element={<CarteiraCadastro />} />
+      <Route path="/carteira-cac/:conta" element={<CarteiraCadastro />} />
       <Route path="/acompanhamento/:id" element={<AcompanhamentoCliente />} />
       <Route path="/cadastro" element={<CadastroPublico />} />
       <Route path="/gru" element={<GruPix aberta />} />

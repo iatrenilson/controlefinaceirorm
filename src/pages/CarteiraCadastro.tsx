@@ -1,8 +1,8 @@
 // Cadastro aberto da Carteira CAC (2026-12-21, o usuário: link externo para quem não é cliente). A pessoa põe o nome
 // completo e o WhatsApp (DDD + 9 + 8 números, obrigatório) e cai direto na carteira nova para pagar o Pix.
 // A carteira é criada pela função do banco criar_carteira_publica (na conta da Passarinho, bloqueada até pagar).
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -33,6 +33,19 @@ const minhas = (): string[] => { try { return JSON.parse(localStorage.getItem(LS
 
 export default function CarteiraCadastro() {
   const navegar = useNavigate();
+  // link de um vendedor (/carteira-cac/<conta>, 2026-12-21): página com a logo e o nome dele; a carteira nasce na conta dele
+  const { conta } = useParams();
+  const contaOk = conta && /^[0-9a-f-]{36}$/i.test(conta) ? conta : "";
+  const [marca, setMarca] = useState<{ nome: string; logo: string; whatsapp: string } | null>(contaOk ? null : { nome: "Passarinho Assessoria Bélica", logo: "/logo-passarinho.png", whatsapp: WHATS_PASSARINHO });
+  useEffect(() => {
+    if (!contaOk) return;
+    fetch(`${SUPABASE_URL}/rest/v1/rpc/marca_da_conta`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` }, body: JSON.stringify({ p_conta: contaOk }) })
+      .then(r => r.json()).then(j => {
+        const w = String(j?.whatsapp || "").replace(/\D/g, "");
+        setMarca({ nome: j?.nome || "Carteira CAC", logo: j?.logo_url || "", whatsapp: w ? (w.startsWith("55") ? w : "55" + w) : WHATS_PASSARINHO });
+      })
+      .catch(() => setMarca({ nome: "Carteira CAC", logo: "", whatsapp: WHATS_PASSARINHO }));
+  }, [contaOk]);
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState("");
   const [tocou, setTocou] = useState({ nome: false, tel: false });
@@ -49,7 +62,7 @@ export default function CarteiraCadastro() {
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/criar_carteira_publica`, {
         method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` },
-        body: JSON.stringify({ p_nome: nome, p_telefone: tel }),
+        body: JSON.stringify({ p_nome: nome, p_telefone: tel, p_conta: contaOk || null }),
       });
       const j = await r.json().catch(() => null);
       if (j?.ok && j.codigo) {
@@ -64,13 +77,15 @@ export default function CarteiraCadastro() {
 
   const campo = (comErro: boolean) => ({ width: "100%", height: 48, borderRadius: 12, border: `1px solid ${comErro ? C.ERRO : C.BORDA}`, background: "rgba(255,255,255,0.03)",
     color: C.FG, fontSize: 16, padding: "0 14px", fontFamily: C.FONT, outline: "none" } as const);
-  const zap = (texto: string) => `https://wa.me/${WHATS_PASSARINHO}?text=${encodeURIComponent(texto)}`;
+  const zap = (texto: string) => `https://wa.me/${marca?.whatsapp || WHATS_PASSARINHO}?text=${encodeURIComponent(texto)}`;
+  const nomeMarca = marca?.nome || "";
 
   return (
     <div style={{ minHeight: "100vh", fontFamily: C.FONT, background: `radial-gradient(ellipse at 10% 0%, rgba(212,167,48,0.08) 0%, transparent 50%), ${C.BG}`, padding: "0 0 40px" }}>
       <div style={{ background: "linear-gradient(180deg, rgba(212,167,48,0.10) 0%, transparent 100%)", borderBottom: `1px solid ${C.BORDA}`, padding: "24px 16px 18px", textAlign: "center", marginBottom: 18 }}>
-        <img src="/logo-passarinho.png" alt="Passarinho Assessoria Bélica" style={{ height: 120, objectFit: "contain", display: "block", margin: "0 auto 8px", filter: "drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }} />
-        <p style={{ color: C.GOLD, fontSize: 10, margin: 0, letterSpacing: "0.20em", fontWeight: 700 }}>PASSARINHO ASSESSORIA BÉLICA</p>
+        {marca?.logo ? <img src={marca.logo} alt={nomeMarca} style={{ height: 120, maxWidth: "80%", objectFit: "contain", display: "block", margin: "0 auto 8px", filter: "drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }} />
+          : <div style={{ height: marca ? 0 : 120 }} />}
+        <p style={{ color: C.GOLD, fontSize: 10, margin: 0, letterSpacing: "0.20em", fontWeight: 700 }}>{nomeMarca.toUpperCase()}</p>
       </div>
 
       <div style={{ maxWidth: 440, margin: "0 auto", padding: "0 14px" }}>
@@ -103,11 +118,11 @@ export default function CarteiraCadastro() {
 
           {erro === "existe" && (
             <div style={{ marginTop: 14, padding: "12px 14px", borderRadius: 12, background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.4)", color: C.FG, fontSize: 13, lineHeight: 1.6 }}>
-              Este número já tem uma Carteira CAC. Fale com a Passarinho no WhatsApp para receber o link da sua carteira.
+              Este número já tem uma Carteira CAC. Fale com {nomeMarca || "a assessoria"} no WhatsApp para receber o link da sua carteira.
               <a href={zap("Olá! Já tenho a Carteira CAC e preciso do link da minha carteira.")} style={{ display: "block", marginTop: 8, color: "#5fda8a", fontWeight: 700, textDecoration: "none" }}>📱 Falar no WhatsApp</a>
             </div>
           )}
-          {erro === "limite" && <p style={{ color: C.ERRO, fontSize: 13, margin: "14px 0 0" }}>Muitos cadastros agora. Tente de novo mais tarde ou fale com a Passarinho no WhatsApp.</p>}
+          {erro === "limite" && <p style={{ color: C.ERRO, fontSize: 13, margin: "14px 0 0" }}>Muitos cadastros agora. Tente de novo mais tarde ou fale com {nomeMarca || "a assessoria"} no WhatsApp.</p>}
           {erro === "geral" && <p style={{ color: C.ERRO, fontSize: 13, margin: "14px 0 0" }}>Não consegui criar agora. Confira a internet e tente de novo.</p>}
 
           <button onClick={criar} disabled={enviando}
@@ -126,7 +141,7 @@ export default function CarteiraCadastro() {
           borderRadius: 16, textDecoration: "none", border: "1px solid rgba(37,211,102,0.25)" }}>
           <span style={{ fontSize: 22 }}>📱</span>
           <span><span style={{ display: "block", fontWeight: 700, fontSize: 14, color: "#5fda8a" }}>Dúvidas? WhatsApp</span>
-            <span style={{ display: "block", fontSize: 11, color: "#3a7a52" }}>Passarinho Assessoria Bélica</span></span>
+            <span style={{ display: "block", fontSize: 11, color: "#3a7a52" }}>{nomeMarca}</span></span>
         </a>
       </div>
     </div>

@@ -787,7 +787,11 @@ export default function CarteiraDIgital() {
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* link aberto de cadastro da Carteira CAC (2026-12-21): para quem ainda não é cliente */}
-          <button onClick={() => navigator.clipboard.writeText("https://rwinvestimentos.com.br/carteira-cac").then(() => toast.success("Link de cadastro copiado: rwinvestimentos.com.br/carteira-cac")).catch(() => {})}
+          <button onClick={() => {
+              // cada conta tem o seu link (com a logo dela); o da Passarinho é o curto
+              const link = !euId || euId === "20021508-9edb-4f51-868d-75ebb2ae0215" ? "https://rwinvestimentos.com.br/carteira-cac" : `https://rwinvestimentos.com.br/carteira-cac/${euId}`;
+              navigator.clipboard.writeText(link).then(() => toast.success("Link de cadastro copiado: " + link.replace("https://", ""))).catch(() => {});
+            }}
             title="Copia o link aberto para a pessoa criar a própria Carteira CAC"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
             <Copy className="h-3.5 w-3.5" />Link de cadastro
