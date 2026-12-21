@@ -23,7 +23,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; telArmas?: string; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -657,6 +657,7 @@ export default function CarteiraDIgital() {
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
   const [dialog, setDialog] = useState<CartCliente | null | "novo">(null);
+  const [grupo, setGrupo] = useState<"todos" | "link" | "comtel" | "semtel">("todos");
 
   // Carteira paga por mês (2026-12-20, R$ 29,99): o Pix do cliente libera sozinho; aqui dá para liberar ou bloquear à mão
   const liberar30 = async (c: CartCliente) => {
@@ -690,7 +691,7 @@ export default function CarteiraDIgital() {
   };
 
   const load = async () => {
-    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate").order("nome");
+    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate, origem").order("nome");
     if (!cs) { setLoading(false); return; }
     const ids = cs.map(c => c.id);
     let ds: CartDoc[] | null = null;
@@ -710,7 +711,11 @@ export default function CarteiraDIgital() {
     } else {
       ds = [];
     }
-    setClientes(cs.map(c => ({ ...c, docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
+    // telefone que falta na carteira mas existe no cadastro em Clientes Armas (mesmo CPF): a cobrança usa esse também
+    const soNum = (v?: string | null) => String(v || "").replace(/\D/g, "");
+    const { data: armas } = await supabase.from("declaracao_clientes").select("cpf, telefone").not("telefone", "is", null);
+    const telPorCpf = new Map(((armas || []) as { cpf?: string; telefone?: string }[]).filter(a => soNum(a.cpf) && soNum(a.telefone).length >= 10).map(a => [soNum(a.cpf), a.telefone!]));
+    setClientes(cs.map(c => ({ ...c, telArmas: soNum(c.cpf) ? telPorCpf.get(soNum(c.cpf)) : undefined, docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
     setLoading(false);
   };
 
@@ -741,7 +746,15 @@ export default function CarteiraDIgital() {
     toast.success("Cliente removido.");
   };
 
-  const filtrados = clientes.filter(c => casaComBusca(c.nome, c.cpf, busca));
+  // grupos (2026-12-21, o usuário: separar os do link, os que já têm número e os que falta cadastrar o número)
+  const temTel = (c: CartCliente) => String(c.telefone || "").replace(/\D/g, "").length >= 10 || !!c.telArmas;
+  const GRUPOS: { key: typeof grupo; label: string; teste: (c: CartCliente) => boolean }[] = [
+    { key: "todos", label: "Todos", teste: () => true },
+    { key: "link", label: "🔗 Pelo link", teste: c => c.origem === "link" },
+    { key: "comtel", label: "📱 Com número", teste: temTel },
+    { key: "semtel", label: "⚠️ Falta número", teste: c => !temTel(c) },
+  ];
+  const filtrados = clientes.filter(c => (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca));
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto">
@@ -768,7 +781,19 @@ export default function CarteiraDIgital() {
       </div>
 
       <input placeholder="Buscar cliente..." value={busca} onChange={e => setBusca(e.target.value)}
-        className="w-full mb-4 px-3 py-2 text-sm rounded-lg border bg-card border-border focus:outline-none focus:ring-2 focus:ring-primary/30" />
+        className="w-full mb-3 px-3 py-2 text-sm rounded-lg border bg-card border-border focus:outline-none focus:ring-2 focus:ring-primary/30" />
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {GRUPOS.map(g => {
+          const n = clientes.filter(g.teste).length;
+          return (
+            <button key={g.key} onClick={() => setGrupo(g.key)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${grupo === g.key ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}>
+              {g.label} <span className="opacity-70">({n})</span>
+            </button>
+          );
+        })}
+      </div>
+      {grupo === "semtel" && <p className="-mt-2 mb-3 text-xs text-muted-foreground">Estes não recebem a cobrança nem a oferta pelo WhatsApp. Cadastre o número no ✏️ de cada um.</p>}
 
       {loading ? (
         <p className="text-muted-foreground text-sm text-center py-10">Carregando...</p>
@@ -787,7 +812,11 @@ export default function CarteiraDIgital() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-sm truncate">{c.nome}</p>
-                    {c.telefone && <p className="text-xs text-muted-foreground">{c.telefone}</p>}
+                    {c.telefone
+                      ? <p className="text-xs text-muted-foreground">{c.telefone}{c.origem === "link" && <span className="ml-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-1 text-[10px] font-semibold text-sky-400">pelo link</span>}</p>
+                      : c.telArmas
+                        ? <p className="text-xs text-muted-foreground">{c.telArmas} <span className="text-[10px] opacity-70">(do cadastro Clientes Armas)</span></p>
+                        : <p className="text-xs font-semibold text-amber-500">⚠️ Sem número de WhatsApp</p>}
                     {(() => {
                       const paga = !!c.paga_ate && new Date(c.paga_ate) > new Date();
                       return (
