@@ -84,11 +84,13 @@ serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, status: payment.status }), { headers: corsHeaders });
   }
 
-  // Carteira CAC mensal (2026-12-20): external_reference "carteira:<id>" libera 30 dias (o mesmo pagamento nunca conta 2 vezes)
+  // Carteira CAC mensal (2026-12-20): external_reference "carteira:<id>" libera até o dia 7 calculado (o mesmo pagamento nunca conta 2 vezes)
   if (String(payment.external_reference || "").startsWith("carteira:")) {
     const cid = String(payment.external_reference).slice(9);
-    if (Number(payment.transaction_amount) < 29.99) return new Response(JSON.stringify({ ok: true, note: "valor menor" }), { headers: corsHeaders });
-    const { data: ate, error: e } = await supabase.rpc("liberar_carteira", { p_id: cid, p_pagamento: String(payment.id), p_dias: 30 });
+    // a data até quando vale foi calculada ao gerar o Pix (dia 7, proporcional) e veio na metadata do pagamento
+    const ateMeta = payment.metadata?.ate_carteira ? new Date(payment.metadata.ate_carteira) : null;
+    if (!ateMeta || isNaN(ateMeta.getTime())) return new Response(JSON.stringify({ ok: true, note: "sem data da carteira" }), { headers: corsHeaders });
+    const { data: ate, error: e } = await supabase.rpc("liberar_carteira_ate", { p_id: cid, p_pagamento: String(payment.id), p_ate: ateMeta.toISOString() });
     if (e) { console.error("liberar_carteira:", e.message); return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: corsHeaders }); }
     console.log("Carteira liberada:", cid, ate);
     return new Response(JSON.stringify({ ok: true, carteira: cid, paga_ate: ate }), { headers: corsHeaders });

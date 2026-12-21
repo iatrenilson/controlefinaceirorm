@@ -876,12 +876,19 @@ export default function CarteiraCliente() {
 // Pix gerado pelo Mercado Pago (função create-payment, igual à mensalidade do site); a carteira libera sozinha quando o
 // pagamento é aprovado (aviso do Mercado Pago ou a conferência abaixo, a cada 5 s enquanto o Pix está na tela).
 const VALOR_CARTEIRA = "R$ 29,99";
+const reaisBR = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const C = { GOLD: "#d4a730", GOLD_DIM: "rgba(212,167,48,0.12)", BORDA: "rgba(212,167,48,0.22)", CARD: "#131110", FG: "#ede7d9", MUTED: "#807060", FONT: "'Space Grotesk', system-ui, sans-serif" };
 
 function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () => void }) {
   const [estado, setEstado] = useState<"parado" | "gerando" | "pronto" | "pago" | "erro">("parado");
   const [pix, setPix] = useState<{ id: string; codigo: string; imagem: string } | null>(null);
   const [copiou, setCopiou] = useState(false);
+  const [cota, setCota] = useState<{ valor: number; ate: string; dias: number | null; renovacao: boolean } | null>(null);
+  useEffect(() => {
+    fetch(`${SUPABASE_URL}/functions/v1/create-payment`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON }, body: JSON.stringify({ carteira: idCarteira, cotar: true }),
+    }).then(r => r.json()).then(j => { if (j?.valor) setCota(j); }).catch(() => {});
+  }, [idCarteira]);
   const chamar = (corpo: object) => fetch(`${SUPABASE_URL}/functions/v1/create-payment`, {
     method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON }, body: JSON.stringify({ carteira: idCarteira, ...corpo }),
   }).then(r => r.json());
@@ -907,8 +914,19 @@ function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () 
   if (estado === "pago") return <p style={{ margin: "12px 0 0", color: "#22c55e", fontSize: 14, fontWeight: 700, textAlign: "center", fontFamily: C.FONT }}>✅ Pagamento recebido! Liberando sua carteira…</p>;
   if (estado !== "pronto" || !pix) return (
     <div style={{ marginTop: 12 }}>
+      {/* valor do servidor: vence todo dia 7; o primeiro pagamento é proporcional aos dias até o dia 7 */}
+      {cota && (
+        <p style={{ margin: "0 0 8px", color: C.FG, fontSize: 12, textAlign: "center", lineHeight: 1.6, fontFamily: C.FONT }}>
+          {cota.renovacao || cota.dias === null
+            ? <>Mensalidade: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>
+            : cota.dias >= 5
+              ? <>Agora você paga só os <b>{cota.dias} dias</b> até o dia 7: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>
+              : <>Faltam {cota.dias} {cota.dias === 1 ? "dia" : "dias"} para o dia 7, então já entra o mês seguinte: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>}
+          <br /><span style={{ color: C.MUTED }}>Sua carteira vale até {new Date(cota.ate).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}.</span>
+        </p>
+      )}
       <button onClick={gerar} disabled={estado === "gerando"} style={{ ...botao, opacity: estado === "gerando" ? 0.6 : 1 }}>
-        {estado === "gerando" ? "Gerando o Pix…" : `Pagar ${VALOR_CARTEIRA} por Pix`}
+        {estado === "gerando" ? "Gerando o Pix…" : `Pagar ${cota ? reaisBR(cota.valor) : ""} por Pix`.replace("  ", " ")}
       </button>
       {estado === "erro" && <p style={{ margin: "8px 0 0", color: "#ef4444", fontSize: 12, textAlign: "center", fontFamily: C.FONT }}>Não consegui gerar o Pix agora. Tente de novo.</p>}
     </div>
@@ -932,13 +950,13 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 Carteira Digital</p>
       <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Ative sua Carteira Digital</h2>
       <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
-        Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> você tem:<br />
+        Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (vence todo dia 7) você tem:<br />
         📄 CR, CRAF e GT sempre no celular, até sem internet<br />
         🔔 Aviso antes de cada documento vencer<br />
         ✅ A consulta do processo continua grátis
       </p>
       <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
-      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para {nomeMarca}. Vale 30 dias.</p>
+      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para {nomeMarca}. Depois, {VALOR_CARTEIRA} todo dia 7.</p>
     </div>
   );
 }
@@ -948,7 +966,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
   const [aberto, setAberto] = useState(false);
   const ate = new Date(pagaAte);
   const dias = Math.ceil((ate.getTime() - Date.now()) / 86400000);
-  const data = ate.toLocaleDateString("pt-BR");
+  const data = ate.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" });
   if (dias > 5) return <p style={{ margin: "0 0 10px", color: C.MUTED, fontSize: 11, textAlign: "center", fontFamily: C.FONT }}>Carteira ativa até {data}</p>;
   return (
     <div style={{ background: C.GOLD_DIM, borderRadius: 14, padding: "12px 14px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
@@ -956,7 +974,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
       {!aberto
         ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
         : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
-      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para {nomeMarca}. O novo mês soma aos dias que faltam.</p>
+      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para {nomeMarca}. O próximo mês vai até o outro dia 7.</p>
     </div>
   );
 }

@@ -88,9 +88,42 @@ serve(async (req) => {
   }
 });
 
-// ---------- Carteira CAC (mensal) ----------
-const VALOR_CARTEIRA = 29.99;
+// ---------- Carteira CAC (mensal, vencimento todo dia 7) ----------
+// 2026-12-20, o usuário: R$ 29,99/mês, todos vencem no dia 7. Primeiro pagamento proporcional aos dias até o próximo
+// dia 7 (R$ 29,99 ÷ 30 × dias); com menos de 5 dias, já soma o mês seguinte inteiro. Renovação: R$ 29,99 e passa
+// para o dia 7 do mês seguinte. A data até quando vale vai junto no pagamento (metadata) e é ela que o webhook usa.
+const MENSAL = 29.99;
+const DIA_VENC = 7;
+const FUSO_H = 4; // Manaus (UTC-4)
 const resp = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+// fim do dia 7 (23:59:59 em Manaus) do mês a+m, em UTC
+const fimDia7 = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, DIA_VENC, 23 + FUSO_H, 59, 59));
+// próximo vencimento (dia 7) depois de "de"
+function proximoVenc(de: Date): Date {
+  const local = new Date(de.getTime() - FUSO_H * 3600000);
+  let alvo = fimDia7(local.getUTCFullYear(), local.getUTCMonth());
+  if (alvo.getTime() <= de.getTime()) alvo = fimDia7(local.getUTCFullYear(), local.getUTCMonth() + 1);
+  return alvo;
+}
+const somaMes = (d: Date) => { const l = new Date(d.getTime() - FUSO_H * 3600000); return fimDia7(l.getUTCFullYear(), l.getUTCMonth() + 1); };
+
+// quanto cobrar e até quando a carteira vale depois deste pagamento
+function calcularCarteira(pagaAte: Date | null, agora = new Date()) {
+  if (pagaAte && pagaAte > agora) {
+    // renovação: soma um mês a partir do vencimento atual (se o vencimento não for dia 7, vai para o próximo dia 7)
+    const p = proximoVenc(pagaAte);
+    const ate = (p.getTime() - pagaAte.getTime()) / 86400000 < 5 ? somaMes(p) : p;
+    return { valor: MENSAL, ate, dias: null as number | null, renovacao: true };
+  }
+  let ate = proximoVenc(agora);
+  // dias de calendário (em Manaus) de hoje até o dia 7; mês cheio nunca passa de R$ 29,99
+  const diaLocal = (d: Date) => { const l = new Date(d.getTime() - FUSO_H * 3600000); return Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate()); };
+  const dias = Math.round((diaLocal(ate) - diaLocal(agora)) / 86400000);
+  let valor = Math.min(MENSAL, Math.round((MENSAL / 30) * dias * 100) / 100);
+  if (dias < 5) { ate = somaMes(ate); valor = Math.round((valor + MENSAL) * 100) / 100; }
+  return { valor, ate, dias, renovacao: false };
+}
 
 // deno-lint-ignore no-explicit-any
 async function pixCarteira(corpo: any): Promise<Response> {
@@ -107,27 +140,33 @@ async function pixCarteira(corpo: any): Promise<Response> {
     const r = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(corpo.verificar))}`, { headers: { Authorization: `Bearer ${mpToken}` } });
     if (!r.ok) return resp({ ok: true, pago: false });
     const p = await r.json();
-    if (p.status === "approved" && p.external_reference === `carteira:${cid}` && Number(p.transaction_amount) >= VALOR_CARTEIRA) {
-      const { data: ate } = await admin.rpc("liberar_carteira", { p_id: cid, p_pagamento: String(p.id), p_dias: 30 });
+    const ateMeta = p.metadata?.ate_carteira ? new Date(p.metadata.ate_carteira) : null;
+    if (p.status === "approved" && p.external_reference === `carteira:${cid}` && ateMeta && !isNaN(ateMeta.getTime())) {
+      const { data: ate } = await admin.rpc("liberar_carteira_ate", { p_id: cid, p_pagamento: String(p.id), p_ate: ateMeta.toISOString() });
       return resp({ ok: true, pago: true, paga_ate: ate });
     }
     return resp({ ok: true, pago: false, status: p.status });
   }
 
+  const conta = calcularCarteira(cart.paga_ate ? new Date(cart.paga_ate) : null);
+  // só mostra o valor (a tela usa antes de gerar o Pix)
+  if (corpo.cotar) return resp({ ok: true, valor: conta.valor, ate: conta.ate.toISOString(), dias: conta.dias, renovacao: conta.renovacao });
+
   const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
     method: "POST",
     headers: { Authorization: `Bearer ${mpToken}`, "Content-Type": "application/json", "X-Idempotency-Key": `cart-${cid}-${Date.now()}` },
     body: JSON.stringify({
-      transaction_amount: VALOR_CARTEIRA,
-      description: "Carteira Digital CAC — mensal",
+      transaction_amount: conta.valor,
+      description: "Carteira Digital CAC — " + (conta.renovacao ? "mensal" : "até o dia 7"),
       payment_method_id: "pix",
       payer: { email: "cliente.carteira@rwinvestimentos.com.br" },
       external_reference: `carteira:${cid}`,
+      metadata: { ate_carteira: conta.ate.toISOString() },
       notification_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/mp-webhook`,
     }),
   });
   if (!mpRes.ok) { console.error("MP carteira:", mpRes.status, await mpRes.text()); return resp({ error: "Não consegui gerar o Pix agora." }, 500); }
   const data = await mpRes.json();
   const tx = data.point_of_interaction?.transaction_data;
-  return resp({ ok: true, payment_id: data.id, qr_code: tx?.qr_code, qr_code_base64: tx?.qr_code_base64, valor: VALOR_CARTEIRA });
+  return resp({ ok: true, payment_id: data.id, qr_code: tx?.qr_code, qr_code_base64: tx?.qr_code_base64, valor: conta.valor, ate: conta.ate.toISOString() });
 }
