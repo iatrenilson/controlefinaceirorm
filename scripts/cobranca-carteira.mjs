@@ -23,7 +23,8 @@ async function sb(caminho, init = {}) {
     ...init, headers: { apikey: CHAVE, Authorization: `Bearer ${CHAVE}`, "Content-Type": "application/json", ...(init.headers || {}) },
   });
   if (!r.ok) throw new Error(`Supabase ${r.status} em ${caminho.split("?")[0]}: ${(await r.text()).slice(0, 200)}`);
-  return r.status === 204 ? null : r.json();
+  const t = await r.text(); // inserção sem "return=representation" volta vazia (201)
+  return t ? JSON.parse(t) : null;
 }
 
 // datas em Manaus
