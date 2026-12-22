@@ -22,6 +22,8 @@ import { useToast } from "@/hooks/use-toast";
 import { getSafeErrorMessage } from "@/lib/safe-error";
 import { casaComBusca } from "@/lib/buscaCliente";
 
+type Periodicidade = "mensal" | "quinzenal" | "vinte_dias" | "diario";
+
 interface Cliente {
   id: string;
   nome: string;
@@ -32,7 +34,7 @@ interface Cliente {
   dataPagamento: string;
   parcelas: number;
   parcelaAtual: number;
-  periodicidade: "mensal" | "quinzenal" | "vinte_dias";
+  periodicidade: Periodicidade;
 }
 
 const Emprestimos = () => {
@@ -57,11 +59,11 @@ const Emprestimos = () => {
   const [dataPagamento, setDataPagamento] = useState<Date>(addDays(new Date(), 30));
   const [numeroParcelas, setNumeroParcelas] = useState("1");
   const [telefone, setTelefone] = useState("");
-  const [periodicidade, setPeriodicidade] = useState<"mensal" | "quinzenal" | "vinte_dias">("mensal");
+  const [periodicidade, setPeriodicidade] = useState<Periodicidade>("mensal");
 
-  const getDiasPeriodo = (p: string) => p === "quinzenal" ? 15 : p === "vinte_dias" ? 20 : 30;
+  const getDiasPeriodo = (p: string) => p === "quinzenal" ? 15 : p === "vinte_dias" ? 20 : p === "diario" ? 1 : 30;
 
-  const handleSetPeriodicidade = (p: "mensal" | "quinzenal" | "vinte_dias") => {
+  const handleSetPeriodicidade = (p: Periodicidade) => {
     setPeriodicidade(p);
     setDataPagamento(addDays(dataEmprestimo ?? new Date(), getDiasPeriodo(p)));
   };
@@ -84,7 +86,7 @@ const Emprestimos = () => {
   const [editTelefone, setEditTelefone] = useState("");
   const [editDataEmprestimo, setEditDataEmprestimo] = useState<Date>();
   const [editDataPagamento, setEditDataPagamento] = useState<Date>();
-  const [editPeriodicidade, setEditPeriodicidade] = useState<"mensal" | "quinzenal" | "vinte_dias">("mensal");
+  const [editPeriodicidade, setEditPeriodicidade] = useState<Periodicidade>("mensal");
 
   // Search & filter state
   const [busca, setBusca] = useState("");
@@ -159,7 +161,7 @@ const Emprestimos = () => {
         dataPagamento: d.data_pagamento,
         parcelas: Number(d.parcelas) || 1,
         parcelaAtual: Number(d.parcela_atual) || 1,
-        periodicidade: (d.periodicidade as "mensal" | "quinzenal" | "vinte_dias") || "mensal",
+        periodicidade: (d.periodicidade as Periodicidade) || "mensal",
       }));
     setClientes(mapped);
     try { sessionStorage.setItem("emprestimos_cache", JSON.stringify(mapped)); } catch {}
@@ -321,7 +323,9 @@ const Emprestimos = () => {
           const day = pagDate.getDate();
           const prevMonth = month === 0 ? 11 : month - 1;
           const prevYear = month === 0 ? year - 1 : year;
-          const dataAnterior = `${prevYear}-${String(prevMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const dataAnterior = cliente.periodicidade === "diario"
+            ? format(addDays(pagDate, -1), "yyyy-MM-dd")
+            : `${prevYear}-${String(prevMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
           await supabase
             .from("clientes")
@@ -676,7 +680,9 @@ const Emprestimos = () => {
     // Se ainda tem parcelas restantes (parcelaAtual > 1), apenas avança
     if (cliente.parcelas > 1 && cliente.parcelaAtual > 1) {
       const novaParcelaAtual = cliente.parcelaAtual - 1;
-      const novaData = addMonths(parseISO(cliente.dataPagamento), 1);
+      const novaData = cliente.periodicidade === "diario"
+        ? addDays(parseISO(cliente.dataPagamento), 1)
+        : addMonths(parseISO(cliente.dataPagamento), 1);
       const novaDataStr = format(novaData, "yyyy-MM-dd");
       const proxFmt = format(novaData, "dd/MM/yyyy");
       const descricao = `Parcela ${cliente.parcelas - novaParcelaAtual}/${cliente.parcelas} recebida de ${cliente.nome}`;
@@ -793,7 +799,7 @@ const Emprestimos = () => {
                 </div>
                 <div className="space-y-2">
                   <Label>Periodicidade</Label>
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <Button type="button" size="sm" onClick={() => handleSetPeriodicidade("mensal")}
                       className={`flex-1 h-9 border transition-all ${periodicidade === "mensal" ? "bg-blue-600 text-white border-blue-600" : "bg-transparent text-blue-400 border-blue-500/50 hover:bg-blue-500/10"}`}>
                       Mensal
@@ -805,6 +811,10 @@ const Emprestimos = () => {
                     <Button type="button" size="sm" onClick={() => handleSetPeriodicidade("quinzenal")}
                       className={`flex-1 h-9 border transition-all ${periodicidade === "quinzenal" ? "bg-purple-600 text-white border-purple-600" : "bg-transparent text-purple-400 border-purple-500/50 hover:bg-purple-500/10"}`}>
                       Quinzenal
+                    </Button>
+                    <Button type="button" size="sm" onClick={() => handleSetPeriodicidade("diario")}
+                      className={`flex-1 h-9 border transition-all ${periodicidade === "diario" ? "bg-teal-600 text-white border-teal-600" : "bg-transparent text-teal-400 border-teal-500/50 hover:bg-teal-500/10"}`}>
+                      Diário
                     </Button>
                   </div>
                 </div>
@@ -927,7 +937,7 @@ const Emprestimos = () => {
             </div>
             <div className="space-y-2">
               <Label>Periodicidade</Label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <Button type="button" size="sm" onClick={() => setEditPeriodicidade("mensal")}
                   className={`flex-1 h-9 border transition-all ${editPeriodicidade === "mensal" ? "bg-blue-600 text-white border-blue-600" : "bg-transparent text-blue-400 border-blue-500/50 hover:bg-blue-500/10"}`}>
                   Mensal
@@ -939,6 +949,10 @@ const Emprestimos = () => {
                 <Button type="button" size="sm" onClick={() => setEditPeriodicidade("quinzenal")}
                   className={`flex-1 h-9 border transition-all ${editPeriodicidade === "quinzenal" ? "bg-purple-600 text-white border-purple-600" : "bg-transparent text-purple-400 border-purple-500/50 hover:bg-purple-500/10"}`}>
                   Quinzenal
+                </Button>
+                <Button type="button" size="sm" onClick={() => setEditPeriodicidade("diario")}
+                  className={`flex-1 h-9 border transition-all ${editPeriodicidade === "diario" ? "bg-teal-600 text-white border-teal-600" : "bg-transparent text-teal-400 border-teal-500/50 hover:bg-teal-500/10"}`}>
+                  Diário
                 </Button>
               </div>
             </div>
@@ -1298,7 +1312,7 @@ const Emprestimos = () => {
                                     <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (parcela ${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                     <AlertDialogDescription>
                                       {c.parcelas > 1
-                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança 1 mês.</>
+                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança {c.periodicidade === "diario" ? "1 dia" : "1 mês"}.</>
                                         : <>O valor de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> será devolvido à carteira.</>}
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
@@ -1431,8 +1445,8 @@ const Emprestimos = () => {
                               <TableCell className="text-muted-foreground">{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</TableCell>
                               <TableCell className="text-muted-foreground font-mono text-xs">{c.telefone || "—"}</TableCell>
                               <TableCell>
-                                <Badge className={`inline-flex items-center justify-center whitespace-nowrap w-20 text-[10px] ${c.periodicidade === "quinzenal" ? "bg-purple-600 hover:bg-purple-700 text-white" : c.periodicidade === "vinte_dias" ? "bg-orange-600 hover:bg-orange-700 text-white" : "bg-blue-600 hover:bg-blue-700 text-white"}`}>
-                                  {c.periodicidade === "quinzenal" ? "Quinzenal" : c.periodicidade === "vinte_dias" ? "20 Dias" : "Mensal"}
+                                <Badge className={`inline-flex items-center justify-center whitespace-nowrap w-20 text-[10px] ${c.periodicidade === "quinzenal" ? "bg-purple-600 hover:bg-purple-700 text-white" : c.periodicidade === "vinte_dias" ? "bg-orange-600 hover:bg-orange-700 text-white" : c.periodicidade === "diario" ? "bg-teal-600 hover:bg-teal-700 text-white" : "bg-blue-600 hover:bg-blue-700 text-white"}`}>
+                                  {c.periodicidade === "quinzenal" ? "Quinzenal" : c.periodicidade === "vinte_dias" ? "20 Dias" : c.periodicidade === "diario" ? "Diário" : "Mensal"}
                                 </Badge>
                               </TableCell>
                               <TableCell>
@@ -1453,7 +1467,7 @@ const Emprestimos = () => {
                                         <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                         <AlertDialogDescription>
                                           {c.parcelas > 1
-                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança 1 mês.</>
+                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança {c.periodicidade === "diario" ? "1 dia" : "1 mês"}.</>
                                             : <>O valor total de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (valor + juros) será devolvido à sua carteira.</>}
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
@@ -1572,7 +1586,7 @@ const Emprestimos = () => {
             {clientes.map((c, i) => {
               const valorJuros = c.valor * (c.juros / 100);
               const valorReceber = c.valor + valorJuros;
-              const periodo = c.periodicidade === "quinzenal" ? "Quinzenal" : c.periodicidade === "vinte_dias" ? "20 Dias" : "Mensal";
+              const periodo = c.periodicidade === "quinzenal" ? "Quinzenal" : c.periodicidade === "vinte_dias" ? "20 Dias" : c.periodicidade === "diario" ? "Diário" : "Mensal";
               return (
                 <tr key={c.id} style={{ background: i % 2 === 0 ? "#0f172a" : "#1e293b" }}>
                   <td style={{ padding: "8px 10px", fontWeight: 600 }}>{c.nome}</td>
@@ -1582,7 +1596,7 @@ const Emprestimos = () => {
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: c.periodicidade === "quinzenal" ? "#7c3aed" : c.periodicidade === "vinte_dias" ? "#ea580c" : "#2563eb", color: "#fff", borderRadius: "4px", padding: "0 10px", height: "22px", fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}>{periodo}</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: c.periodicidade === "quinzenal" ? "#7c3aed" : c.periodicidade === "vinte_dias" ? "#ea580c" : c.periodicidade === "diario" ? "#0d9488" : "#2563eb", color: "#fff", borderRadius: "4px", padding: "0 10px", height: "22px", fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}>{periodo}</span>
                   </td>
                   <td style={{ padding: "8px 10px" }}>
                     {(() => {
