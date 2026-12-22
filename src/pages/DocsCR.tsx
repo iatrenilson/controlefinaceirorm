@@ -4,6 +4,7 @@ import { FileCheck2, FileX2, Search, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { casaComBusca } from "@/lib/buscaCliente";
+import { IconeDocCR } from "@/components/IconeDocCR";
 
 const DOCS_CR = [
   { id: "ant_federal",       label: "Certidão negativa de antecedentes criminais da Justiça Federal",              tag: "" },
@@ -198,7 +199,7 @@ export default function DocsCR() {
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {DOCS_CR.map((d, i) => (
                     <span key={d.id} className="text-[10px] text-muted-foreground">
-                      <span className="font-bold text-foreground">{i + 1}</span> — {d.label}
+                      <span className="font-bold text-foreground">{i + 1}</span> — <IconeDocCR id={d.id} className="h-3.5 w-3.5 mr-1" />{d.label}
                       {d.tag ? <span className="text-amber-400/70 ml-1">({d.tag})</span> : ""}
                     </span>
                   ))}

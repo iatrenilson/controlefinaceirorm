@@ -12,6 +12,7 @@ import { carregarMarca, ehAdminDeVerdade, logoDataUrl, useMarca } from "@/lib/ma
 import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
+import { IconeDocCR } from "@/components/IconeDocCR";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
 import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -3281,7 +3282,7 @@ export default function Declaracoes() {
                   <div className="px-3 py-2 border-t border-border/20 bg-muted/10">
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {DOCS_CR.map((d, i) => (
-                        <span key={d.id} className="text-[10px] text-muted-foreground"><span className="font-bold text-foreground">{i + 1}</span> — {d.label}{d.tag ? <span className="text-amber-400/70 ml-1">({d.tag})</span> : ""}</span>
+                        <span key={d.id} className="text-[10px] text-muted-foreground"><span className="font-bold text-foreground">{i + 1}</span> — <IconeDocCR id={d.id} className="h-3.5 w-3.5 mr-1" />{d.label}{d.tag ? <span className="text-amber-400/70 ml-1">({d.tag})</span> : ""}</span>
                       ))}
                     </div>
                   </div>
@@ -3479,6 +3480,7 @@ export default function Declaracoes() {
                                           {item
                                             ? <FileCheck2 className="h-3 w-3 text-green-400 flex-shrink-0" />
                                             : <FileX2 className="h-3 w-3 text-red-400/50 flex-shrink-0" />}
+                                          <IconeDocCR id={d.id} className="h-3.5 w-3.5" />
                                           <span className={`text-[10px] leading-tight ${item ? "text-green-300" : "text-foreground/60"}`}>{rotuloDocCR(d, item?.fileName)}</span>
                                         </div>
                                       );
@@ -3747,6 +3749,7 @@ export default function Declaracoes() {
                         {item ? <FileCheck2 className="h-3.5 w-3.5 text-green-400 flex-shrink-0" />
                           : pendente ? <FileCheck2 className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />
                           : <FileX2 className="h-3.5 w-3.5 text-muted-foreground/40 flex-shrink-0" />}
+                        <IconeDocCR id={doc.id} className="h-5 w-5" />
                         <div className="flex-1 min-w-0">
                           <p className={`text-[11px] leading-tight ${item ? "text-green-300" : pendente ? "text-amber-300" : "text-foreground/70"}`}>{rotuloDocCR(doc, item?.fileName, pendente?.subTipo)}</p>
                           {alvo ? <p className="text-[9px] text-primary font-semibold">Solte o arquivo aqui{item || pendente ? " (substitui o atual)" : ""}</p>
