@@ -40,10 +40,10 @@ export function quando(dias: number): string {
 }
 
 const irPara = (tipo: string) => document.getElementById(`tipo-${tipo}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-const MOSTRAR = 4;
+const PLURAL: Record<string, string> = { craf: "CRAFs", gt: "guias de tráfego", cert: "certificados" };
 
 export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whatsapp: string; nome: string }) {
-  const [todos, setTodos] = useState(false);
+  const [aberto, setAberto] = useState(false); // fechado ao entrar (2026-12-22, o usuário: "um monte de informação, as coisas ficam lá para baixo")
   const prazos = prazosDosDocs(docs);
   const vencidos = prazos.filter(p => p.vencido), perto = prazos.filter(p => p.perto);
   const emDia = prazos.length - vencidos.length, semData = docs.length - prazos.length;
@@ -64,10 +64,16 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
     : `Próximo prazo ${quando(prazos[0].dias)}`;
   const pedir = [...vencidos, ...perto];
   const texto = `Olá! Aqui é ${nome}. Quero renovar:\n` + pedir.map(p => `• ${p.nome}${p.arma ? ` (${p.arma})` : ""}: ${p.vencido ? "venceu" : "vence"} em ${p.data}`).join("\n");
-  const lista = todos ? prazos : prazos.slice(0, MOSTRAR);
+  // mesmo documento, mesma arma e mesma data (ex.: 4 guias da G2C) viram uma linha só
+  const lista: (Prazo & { n: number })[] = [];
+  for (const p of prazos) {
+    const igual = lista.find(l => l.tipo === p.tipo && l.arma === p.arma && l.data === p.data);
+    if (igual) igual.n++; else lista.push({ ...p, n: 1 });
+  }
+  const nomeLinha = (p: Prazo & { n: number }) => p.n > 1 ? `${p.n} ${PLURAL[p.tipo] ?? p.nome}` : p.nome;
+  const urgentes = lista.filter(p => p.vencido || p.perto);
 
   return (
-    <>
       <div style={{ ...cartao, border: `1px solid ${cor}` }} data-painel="situacao">
         <p style={{ margin: 0, color: TEXTO, fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>
           <span aria-hidden style={{ display: "inline-block", width: 11, height: 11, borderRadius: "50%", background: cor, marginRight: 9, verticalAlign: 1 }} />{frase}
@@ -81,18 +87,25 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
         {prazos.length > 0 && semData > 0 && (pedir.length > 0 || !faltaData.length) && (
           <p style={{ margin: "10px 0 0", color: APAGADO, fontSize: 12 }}>{pl(semData, "documento está", "documentos estão")} sem data de validade e não {semData === 1 ? "entra" : "entram"} nesta conta.</p>
         )}
+        {!aberto && urgentes.slice(0, 2).map(p => (
+          <p key={p.chave} style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.4, color: TEXTO, overflowWrap: "anywhere" }}>
+            {nomeLinha(p)}{p.arma ? ` · ${p.arma}` : ""}<span style={{ display: "block", color: p.cor, fontSize: 12, fontWeight: 600 }}>{p.data} · {p.vencido ? "venceu" : "vence"} {quando(p.dias)}</span>
+          </p>
+        ))}
+        {!aberto && urgentes.length > 2 && <p style={{ margin: "8px 0 0", color: APAGADO, fontSize: 12 }}>e mais {urgentes.length - 2}</p>}
         {pedir.length > 0 && (
           <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"
             style={{ display: "block", marginTop: 14, padding: "12px 10px", borderRadius: 12, background: OURO, color: "#1a1408", fontSize: 14, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>
             Pedir renovação no WhatsApp
           </a>
         )}
-      </div>
-
-      {prazos.length > 0 && (
-        <div style={cartao} data-painel="prazos">
-          <p style={titulo}>Seus prazos</p>
-          <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {prazos.length > 0 && (
+          <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ width: "100%", minHeight: 44, marginTop: 12, borderRadius: 10, border: `1px solid ${BORDA}`, background: "none", color: OURO, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONTE }}>
+            {aberto ? "Fechar os prazos ▴" : prazos.length === 1 ? "Ver o prazo ▾" : `Ver todos os ${prazos.length} prazos ▾`}
+          </button>
+        )}
+        {aberto && (
+          <ol data-painel="prazos" style={{ listStyle: "none", margin: "16px 0 0", padding: 0 }}>
             {lista.map((p, i) => (
               <li key={p.chave} style={{ position: "relative", paddingLeft: 24 }}>
                 {i < lista.length - 1 && <span aria-hidden style={{ position: "absolute", left: 5, top: 16, bottom: -6, width: 2, background: BORDA }} />}
@@ -100,20 +113,14 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
                 <button onClick={() => irPara(p.tipo)} style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", fontFamily: FONTE,
                   padding: i < lista.length - 1 ? "0 0 16px" : 0 }}>
                   <span style={{ display: "block", color: p.vencido || p.perto ? p.cor : APAGADO, fontSize: 12, fontWeight: 600 }}>{p.data} · {p.vencido ? "venceu" : "vence"} {quando(p.dias)}</span>
-                  <span style={{ display: "block", color: TEXTO, fontSize: 14, fontWeight: 600, marginTop: 1, overflowWrap: "anywhere" }}>{p.nome}</span>
+                  <span style={{ display: "block", color: TEXTO, fontSize: 14, fontWeight: 600, marginTop: 1, overflowWrap: "anywhere" }}>{nomeLinha(p)}</span>
                   {p.arma && <span style={{ display: "block", color: APAGADO, fontSize: 12, overflowWrap: "anywhere" }}>{p.arma}</span>}
                 </button>
               </li>
             ))}
           </ol>
-          {prazos.length > MOSTRAR && (
-            <button onClick={() => setTodos(v => !v)} style={{ width: "100%", minHeight: 40, marginTop: 12, borderRadius: 10, border: `1px solid ${BORDA}`, background: "none", color: OURO, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONTE }}>
-              {todos ? "Mostrar menos" : `Ver todos os ${prazos.length} prazos`}
-            </button>
-          )}
-        </div>
-      )}
-    </>
+        )}
+      </div>
   );
 }
 

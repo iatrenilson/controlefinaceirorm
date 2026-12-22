@@ -1084,11 +1084,9 @@ function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnv
   };
   const campo = { width: "100%", height: 38, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 13, padding: "0 10px", fontFamily: C.FONT } as const;
   if (!aberto) return (
-    <button onClick={() => setAberto(true)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", marginBottom: 12, background: C.CARD,
-      borderRadius: 14, border: `1px solid ${C.BORDA}`, cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
-      <span style={{ fontSize: 22 }}>📤</span>
-      <span><span style={{ display: "block", color: C.GOLD, fontSize: 14, fontWeight: 700 }}>Enviar documento</span>
-        <span style={{ display: "block", color: C.MUTED, fontSize: 11, marginTop: 1 }}>Adicione seu CR, CRAF, GT ou certificado</span></span>
+    <button data-enviar-doc onClick={() => setAberto(true)} style={{ display: "flex", alignItems: "center", gap: 7, width: "fit-content", minHeight: 40, padding: "0 16px", margin: "0 auto 12px", background: "none",
+      borderRadius: 999, border: `1px solid ${C.BORDA}`, color: C.GOLD, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: C.FONT }}>
+      <span aria-hidden style={{ fontSize: 14 }}>📤</span>Toque aqui para enviar um documento
     </button>
   );
   return (
