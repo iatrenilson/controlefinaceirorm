@@ -63,7 +63,7 @@ function textoOferta(nome, link) {
     `Olá${nome ? ", " + nome : ""}! 👋`, "",
     "Você sabia que a sua *guia de tráfego vence a cada 6 meses*? Se passar do prazo, você fica irregular para levar a arma ao clube.", "",
     "Com a *Carteira CAC* você tem direito a *1 renovação de guia de tráfego a cada 6 meses de uso* (2 por ano), com *taxa e serviço inclusos*. ✅", "",
-    "E não perde mais nenhum prazo:",
+    "Você não perde mais nenhum prazo:",
     "🔔 Aviso no celular *antes* de cada documento vencer",
     "📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet",
     "📤 Você mesmo adiciona seus documentos", "",
