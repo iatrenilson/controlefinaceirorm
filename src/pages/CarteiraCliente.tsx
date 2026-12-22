@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, Trash2 } from "lucide-react";
+import { manterAtualizado } from "@/lib/atualizarApp";
 import { docColorido, type DocColorido, type ModeloDoc } from "@/lib/crColorido";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
@@ -97,6 +98,23 @@ function ChaveColorir({ ligada, onChange }: { ligada: boolean; onChange: (v: boo
   );
 }
 
+// Lixeira vermelha: na lista de documentos (2026-12-21, os clientes não achavam dentro do Expandir) e no Expandir. Sempre confirma
+function LixeiraDoc({ nome, onExcluir, lado = 32 }: { nome: string; onExcluir: () => Promise<void>; lado?: number }) {
+  const [apagando, setApagando] = useState(false);
+  return (
+    <button title="Apagar este documento" aria-label={`Apagar ${nome}`} disabled={apagando}
+      onClick={async () => {
+        if (!confirm(`Apagar "${nome}" da sua carteira?\n\nIsso não dá para desfazer.`)) return;
+        setApagando(true);
+        try { await onExcluir(); } catch (e) { alert(String((e as Error)?.message || e)); }
+        setApagando(false);
+      }}
+      style={{ width:lado, height:lado, padding:0, flexShrink:0, borderRadius:8, background:"rgba(239,68,68,0.12)", border:"1px solid rgba(239,68,68,0.45)", color:"#ef4444", cursor: apagando ? "wait" : "pointer", display:"flex", alignItems:"center", justifyContent:"center", opacity: apagando ? 0.5 : 1 }}>
+      <Trash2 size={16} />
+    </button>
+  );
+}
+
 function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInternet = false, onExcluir }: {
   url: string; nome: string; modelo?: ModeloDoc; colorir: boolean; onColorir: (v: boolean) => void; onClose: () => void; semInternet?: boolean;
   onExcluir?: () => Promise<void>; // lixeira (só carteira paga, com internet)
@@ -129,11 +147,10 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
     paginasDoPdf(url).then(p => { if (vivo) setPaginas(p); }, () => { if (vivo) setPaginas("erro"); });
     return () => { vivo = false; };
   }, [url, pdfDaCopia]);
-  const [apagando, setApagando] = useState(false);
   const janela = useRef<HTMLDivElement>(null);
   useEscComPdf(janela); // Esc fecha mesmo depois de clicar no PDF
   return (
-    <div ref={janela} tabIndex={-1}
+    <div ref={janela} tabIndex={-1} data-ocupado
       onClick={e => e.target === e.currentTarget && onClose()}
       style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,0.88)", display:"flex", flexDirection:"column", padding:0, outline:"none" }}
     >
@@ -145,18 +162,7 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
             style={{ padding:"6px 14px", background:"#c9a227", color:"#0a0b0f", borderRadius:8, border:"none", fontSize:12, fontWeight:700, cursor:"pointer" }}>
             ⬇ Baixar
           </button>
-          {/* lixeira vermelha (2026-12-21, o usuário pediu aqui dentro do Expandir para não ficar exposta), com confirmação */}
-          {onExcluir && !semInternet && (
-            <button title="Apagar este documento" aria-label="Apagar este documento" disabled={apagando}
-              onClick={async () => {
-                if (!confirm(`Apagar "${nome}" da sua carteira?\n\nIsso não dá para desfazer.`)) return;
-                setApagando(true);
-                try { await onExcluir(); } catch (e) { alert(String((e as Error)?.message || e)); setApagando(false); }
-              }}
-              style={{ width:32, height:32, borderRadius:8, background:"rgba(239,68,68,0.12)", border:"1px solid rgba(239,68,68,0.45)", color:"#ef4444", cursor: apagando ? "wait" : "pointer", display:"flex", alignItems:"center", justifyContent:"center", opacity: apagando ? 0.5 : 1 }}>
-              <Trash2 size={16} />
-            </button>
-          )}
+          {onExcluir && !semInternet && <LixeiraDoc nome={nome} onExcluir={onExcluir} />}
           <button onClick={onClose}
             style={{ width:32, height:32, borderRadius:8, background:"rgba(201,162,39,0.10)", border:"1px solid rgba(201,162,39,0.28)", color:"#c9a227", cursor:"pointer", fontSize:18, display:"flex", alignItems:"center", justifyContent:"center" }}>
             ✕
@@ -248,6 +254,7 @@ export default function CarteiraCliente() {
   // o "Permitir".
   const chavePerguntouAvisos = `carteira_avisos_perguntado_${id}`;
   const [perguntarAvisos, setPerguntarAvisos] = useState(false);
+  useEffect(manterAtualizado, []); // versão nova do site entra sozinha no app instalado
   // O usuário pediu: enquanto não ativar, pergunta TODA vez que o cliente entra (abrir a carteira ou voltar para ela),
   // mesmo que tenha respondido "Agora não" antes
   useEffect(() => {
@@ -542,6 +549,16 @@ export default function CarteiraCliente() {
     }
   };
 
+  // o cliente apaga um documento da própria carteira (só carteira paga, com internet)
+  const excluirDoc = async (docId: string) => {
+    const fd = new FormData(); fd.append("acao", "excluir"); fd.append("carteira", id!); fd.append("doc_id", docId);
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/carteira-enviar`, { method: "POST", headers: { apikey: SUPABASE_ANON }, body: fd });
+    const j = await r.json().catch(() => null);
+    if (!j?.ok) throw new Error(j?.erro || "Não consegui apagar agora.");
+    setRecarga(n => n + 1);
+  };
+  const podeApagar = !!data?.pago && !salvoEm;
+
   return (
     <>
       {/* Puxar para baixo: setinha que vira "Atualizando…" */}
@@ -553,13 +570,7 @@ export default function CarteiraCliente() {
         </div>
       )}
       {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm}
-        onExcluir={data?.pago && preview.docId ? async () => {
-          const fd = new FormData(); fd.append("acao", "excluir"); fd.append("carteira", id!); fd.append("doc_id", preview.docId!);
-          const r = await fetch(`${SUPABASE_URL}/functions/v1/carteira-enviar`, { method: "POST", headers: { apikey: SUPABASE_ANON }, body: fd });
-          const j = await r.json().catch(() => null);
-          if (!j?.ok) throw new Error(j?.erro || "Não consegui apagar agora.");
-          setPreview(null); setRecarga(n => n + 1);
-        } : undefined} />}
+        onExcluir={data?.pago && preview.docId ? async () => { await excluirDoc(preview.docId!); setPreview(null); } : undefined} />}
       {perguntarAvisos && pushEstado === "inativo" && (
         <div role="dialog" aria-modal="true" aria-labelledby="pergunta-avisos-titulo"
           style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,0.72)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
@@ -830,8 +841,8 @@ export default function CarteiraCliente() {
                             {expanded && gtDocs.map((doc, i) => {
                               const url = urlDoc(doc.arquivo_path);
                               return (
-                                <div key={doc.id ?? i} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding:"8px 14px 8px 24px", borderTop:"1px solid rgba(201,162,39,0.06)" }}>
-                                  <div style={{ minWidth:0, flex:1 }}>
+                                <div key={doc.id ?? i} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"6px 10px", padding:"8px 14px 8px 24px", borderTop:"1px solid rgba(201,162,39,0.06)" }}>
+                                  <div style={{ minWidth:0, flex:"1 1 110px" }}>
                                     <p style={{ color:FG, fontSize:12, margin:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontFamily:FONT }}>
                                       {gtDocs.length > 1 ? `${i+1}. ` : ""}{doc.arquivo_nome}
                                     </p>
@@ -847,7 +858,7 @@ export default function CarteiraCliente() {
                                       );
                                     })()}
                                   </div>
-                                  <div style={{ display:"flex", gap:6, flexShrink:0 }}>
+                                  <div style={{ display:"flex", gap:6, flexShrink:0, marginLeft:"auto" }}>
                                     <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label, docId: doc.id })}
                                       style={{ padding:"6px 10px", background:"rgba(201,162,39,0.12)", color:GOLD, borderRadius:7, border:`1px solid ${GOLD_BORDER}`, fontSize:11, fontWeight:600, cursor:"pointer" }}>
                                       ⛶ Expandir
@@ -856,6 +867,7 @@ export default function CarteiraCliente() {
                                       style={{ padding:"6px 10px", background:GOLD, color:"#0a0b0f", borderRadius:7, border:"none", fontSize:11, fontWeight:700, cursor:"pointer" }}>
                                       ⬇ Baixar
                                     </button>
+                                    {podeApagar && doc.id && <LixeiraDoc nome={doc.arquivo_nome || label} lado={30} onExcluir={() => excluirDoc(doc.id!)} />}
                                   </div>
                                 </div>
                               );
@@ -869,11 +881,11 @@ export default function CarteiraCliente() {
                       const modelo: ModeloDoc | undefined = key === "cr" || key === "craf" ? key : undefined;
                       const nomeDoc = doc.arquivo_nome || `${label}.pdf`;
                       return (
-                        <div key={docKey} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding:"10px 14px", borderBottom: i < docList.length - 1 ? "1px solid rgba(201,162,39,0.10)" : "none" }}>
-                          <p style={{ color:FG, fontSize:12, margin:0, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", flex:1, fontFamily:FONT }}>
+                        <div key={docKey} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"6px 10px", padding:"10px 14px", borderBottom: i < docList.length - 1 ? "1px solid rgba(201,162,39,0.10)" : "none" }}>
+                          <p style={{ color:FG, fontSize:12, margin:0, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", flex:"1 1 110px", fontFamily:FONT }}>
                             {docList.length > 1 ? `${i+1}. ` : ""}{doc.arquivo_nome}
                           </p>
-                          <div style={{ display:"flex", gap:6, flexShrink:0 }}>
+                          <div style={{ display:"flex", gap:6, flexShrink:0, marginLeft:"auto" }}>
                             <button onClick={() => setPreview({ url, nome: doc.arquivo_nome || label, modelo, docId: doc.id })}
                               style={{ padding:"6px 10px", background:"rgba(201,162,39,0.12)", color:GOLD, borderRadius:7, border:`1px solid ${GOLD_BORDER}`, fontSize:11, fontWeight:600, cursor:"pointer" }}>
                               ⛶ Expandir
@@ -886,6 +898,7 @@ export default function CarteiraCliente() {
                               style={{ padding:"6px 10px", background:GOLD, color:"#0a0b0f", borderRadius:7, border:"none", fontSize:11, fontWeight:700, cursor:"pointer", minWidth:72 }}>
                               {baixando === docKey ? "⏳" : "⬇ Baixar"}
                             </button>
+                            {podeApagar && doc.id && <LixeiraDoc nome={doc.arquivo_nome || label} lado={30} onExcluir={() => excluirDoc(doc.id!)} />}
                           </div>
                         </div>
                       );
@@ -982,7 +995,7 @@ function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () 
     </div>
   );
   return (
-    <div style={{ marginTop: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+    <div data-ocupado style={{ marginTop: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
       {pix.imagem && <div style={{ background: "#fff", borderRadius: 12, padding: 8 }}><img src={`data:image/png;base64,${pix.imagem}`} alt="QR Code do Pix" style={{ width: 170, height: 170, display: "block" }} /></div>}
       <textarea readOnly value={pix.codigo} rows={3} onFocus={e => e.target.select()}
         style={{ width: "100%", resize: "none", borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 10, padding: 8, fontFamily: "monospace" }} />
@@ -1072,7 +1085,7 @@ function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnv
     </button>
   );
   return (
-    <div style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+    <div data-ocupado style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
       <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual documento?</label>
       <select value={tipo} onChange={e => { setTipo(e.target.value); setMsg(null); }} style={{ ...campo, marginBottom: 10 }}>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, BellOff } from "lucide-react";
+import { manterAtualizado } from "@/lib/atualizarApp";
 import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
 
 // Página pública que o cliente abre pelo link /acompanhamento/<iniciais do nome, ex.: rmc> (ou o id antigo do cliente em Clientes Armas).
@@ -139,6 +140,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
 export default function AcompanhamentoCliente() {
   const { id } = useParams();
   const [dados, setDados] = useState<Dados | null>(null);
+  useEffect(manterAtualizado, []); // versão nova do site entra sozinha no app instalado
   const [marca, setMarca] = useState<Marca>(MARCA_NEUTRA);
   const [marcaPronta, setMarcaPronta] = useState(false); // a tela só abre com a logo certa
   useEffect(() => { if (id) marcaDoCliente(id, SUPABASE_URL, SUPABASE_ANON).then(m => { if (m) setMarca(m); setMarcaPronta(true); }); }, [id]);
