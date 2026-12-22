@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { RenovarParaMim } from "@/components/RenovarParaMim";
 import { situacaoDoc, ultimaData } from "@/lib/avisosCarteira";
 
 // Começo da tela do CAC em Dia (2026-12-22, o usuário quer a tela diferente e melhor que a de outros aplicativos):
@@ -42,7 +43,7 @@ export function quando(dias: number): string {
 const irPara = (tipo: string) => document.getElementById(`tipo-${tipo}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 const PLURAL: Record<string, string> = { craf: "CRAFs", gt: "guias de tráfego", cert: "certificados" };
 
-export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whatsapp: string; nome: string }) {
+export function PainelPrazos({ docs, whatsapp, nome, idCarteira, url, chave }: { docs: DocPrazo[]; whatsapp: string; nome: string; idCarteira: string; url: string; chave: string }) {
   const [aberto, setAberto] = useState(false); // fechado ao entrar (2026-12-22, o usuário: "um monte de informação, as coisas ficam lá para baixo")
   const prazos = prazosDosDocs(docs);
   const vencidos = prazos.filter(p => p.vencido), perto = prazos.filter(p => p.perto);
@@ -65,10 +66,10 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
   const pedir = [...vencidos, ...perto];
   const texto = `Olá! Aqui é ${nome}. Quero renovar:\n` + pedir.map(p => `• ${p.nome}${p.arma ? ` (${p.arma})` : ""}: ${p.vencido ? "venceu" : "vence"} em ${p.data}`).join("\n");
   // mesmo documento, mesma arma e mesma data (ex.: 4 guias da G2C) viram uma linha só
-  const lista: (Prazo & { n: number })[] = [];
+  const lista: (Prazo & { n: number; ids: string[] })[] = [];
   for (const p of prazos) {
     const igual = lista.find(l => l.tipo === p.tipo && l.arma === p.arma && l.data === p.data);
-    if (igual) igual.n++; else lista.push({ ...p, n: 1 });
+    if (igual) { igual.n++; igual.ids.push(p.chave); } else lista.push({ ...p, n: 1, ids: [p.chave] });
   }
   const nomeLinha = (p: Prazo & { n: number }) => p.n > 1 ? `${p.n} ${PLURAL[p.tipo] ?? p.nome}` : p.nome;
   const urgentes = lista.filter(p => p.vencido || p.perto);
@@ -100,12 +101,8 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
           </p>
         ))}
         {!aberto && urgentes.length > 2 && <p style={{ margin: "8px 0 0", color: APAGADO, fontSize: 12 }}>e mais {urgentes.length - 2}</p>}
-        {pedir.length > 0 && (
-          <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"
-            style={{ display: "block", marginTop: 14, padding: "12px 10px", borderRadius: 12, background: OURO, color: "#1a1408", fontSize: 14, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>
-            Pedir renovação no WhatsApp
-          </a>
-        )}
+        <RenovarParaMim idCarteira={idCarteira} url={url} chave={chave} linkWhats={`https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`}
+          itens={urgentes.map(p => ({ ids: p.ids, nome: nomeLinha(p) + (p.arma ? ` · ${p.arma}` : ""), prazo: `${p.data} · ${p.vencido ? "venceu" : "vence"} ${quando(p.dias)}`, cor: p.cor }))} />
         {aberto && (
           <ol data-painel="prazos" style={{ listStyle: "none", margin: "16px 0 0", padding: 0 }}>
             {lista.map((p, i) => (

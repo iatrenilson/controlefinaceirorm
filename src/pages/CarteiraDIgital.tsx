@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PedidosRenovacao } from "@/components/PedidosRenovacao";
 import { useSearchParams } from "react-router-dom";
 import { norm } from "@/lib/utils";
 import { buscarClientes, casaComBusca } from "@/lib/buscaCliente";
@@ -809,6 +810,7 @@ export default function CarteiraDIgital() {
         </div>
       </div>
 
+      {!loading && <PedidosRenovacao clientes={clientes} />}
       <input placeholder="Buscar cliente..." value={busca} onChange={e => setBusca(e.target.value)}
         className="w-full mb-3 px-3 py-2 text-sm rounded-lg border bg-card border-border focus:outline-none focus:ring-2 focus:ring-primary/30" />
       {outrasContas.length > 0 && (

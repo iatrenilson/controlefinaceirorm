@@ -758,7 +758,7 @@ export default function CarteiraCliente() {
           </div>
 
           {/* Situação e linha do tempo dos prazos (só carteira paga: sem pagar os documentos nem vêm do banco) */}
-          {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} />}
+          {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} idCarteira={id!} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
           {(docsMap.cr || docsMap.craf || docsMap.gt) && data.pago !== false && <BotaoAbordagem onClick={() => setAbordagem(true)} />}
           {data.acompanhamento && !salvoEm && <ProcessosAndamento acompanhamento={data.acompanhamento} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
 
