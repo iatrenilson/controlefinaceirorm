@@ -168,21 +168,56 @@ async function pngReduzido(img: HTMLImageElement, largura: number): Promise<Arra
   return blob.arrayBuffer();
 }
 
+// Desfaz o "preditor" PNG (compactação extra que o CR antigo usa no brasão): cada linha vem com 1 byte dizendo o filtro
+function semPreditor(d: Uint8Array, w: number, h: number): Uint8Array | null {
+  const n = w * 3;
+  if (d.length < (n + 1) * h) return null;
+  const out = new Uint8Array(n * h);
+  for (let y = 0; y < h; y++) {
+    const filtro = d[y * (n + 1)], de = y * (n + 1) + 1, para = y * n;
+    for (let x = 0; x < n; x++) {
+      const esq = x >= 3 ? out[para + x - 3] : 0, cima = y ? out[para + x - n] : 0, diag = y && x >= 3 ? out[para + x - n - 3] : 0;
+      let soma = 0;
+      if (filtro === 1) soma = esq;
+      else if (filtro === 2) soma = cima;
+      else if (filtro === 3) soma = (esq + cima) >> 1;
+      else if (filtro === 4) {
+        const p = esq + cima - diag, pe = Math.abs(p - esq), pc = Math.abs(p - cima), pd = Math.abs(p - diag);
+        soma = pe <= pc && pe <= pd ? esq : pc <= pd ? cima : diag;
+      }
+      out[para + x] = d[de + x] + soma; // o Uint8Array já guarda só o resto da divisão por 256
+    }
+  }
+  return out;
+}
+
 // Troca as cores direto nas imagens do PDF: tiras da borda (preto -> cor) e marca d'água (cinza -> brasão colorido)
 function recolorirImagens(L: any, doc: any, page: any, brasao: HTMLImageElement, corBorda: RGB): boolean {
   const N = (s: string) => L.PDFName.of(s);
   const xobjs = page.node.Resources()?.lookup(N("XObject"), L.PDFDict);
   if (!xobjs) return false;
+  // o CR antigo (assinado pelo Exército, 2022) guarda as cores com perfil ICC de 3 canais; o novo, em RGB simples
+  const ehRGB = (d: any) => {
+    const cs = d.lookup(N("ColorSpace"));
+    if (cs === N("DeviceRGB")) return true;
+    if (!(cs instanceof L.PDFArray) || cs.lookup(0) !== N("ICCBased")) return false;
+    return cs.lookup(1)?.dict?.lookup(N("N"))?.asNumber?.() === 3;
+  };
   const imagens: { ref: any; dict: any; w: number; h: number; dados: Uint8Array }[] = [];
   for (const [, ref] of xobjs.entries()) {
     const st = doc.context.lookup(ref);
     if (!(st instanceof L.PDFRawStream)) continue;
     const d = st.dict;
-    if (d.get(N("Subtype")) !== N("Image") || d.get(N("ColorSpace")) !== N("DeviceRGB") || d.get(N("BitsPerComponent"))?.asNumber() !== 8) continue;
-    if (d.get(N("Filter")) !== N("FlateDecode") || d.has(N("DecodeParms"))) continue;
+    if (d.get(N("Subtype")) !== N("Image") || !ehRGB(d) || d.get(N("BitsPerComponent"))?.asNumber() !== 8) continue;
+    if (d.get(N("Filter")) !== N("FlateDecode")) continue;
     const w = d.get(N("Width")).asNumber(), h = d.get(N("Height")).asNumber();
-    const dados: Uint8Array = L.decodePDFRawStream(st).decode();
-    if (dados.length === w * h * 3) imagens.push({ ref, dict: d, w, h, dados });
+    const parms = d.lookup(N("DecodeParms"));
+    const num = (k: string) => (parms instanceof L.PDFDict ? parms.lookup(N(k))?.asNumber?.() : undefined);
+    const preditor = num("Predictor") ?? 1;
+    if (parms && (!(parms instanceof L.PDFDict) || (preditor !== 1 && (preditor < 10 || num("Colors") !== 3 || num("Columns") !== w)))) continue;
+    const bruto: Uint8Array = L.decodePDFRawStream(st).decode();
+    const dados = preditor >= 10 ? semPreditor(bruto, w, h) : bruto;
+    if (dados?.length === w * h * 3) imagens.push({ ref, dict: d, w, h, dados });
   }
   const tiras = imagens.filter(i => Math.max(i.w, i.h) / Math.min(i.w, i.h) > 12);
   const marca = imagens
