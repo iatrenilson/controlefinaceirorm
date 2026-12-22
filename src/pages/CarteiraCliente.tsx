@@ -12,6 +12,7 @@ import { guardarCopia, lerCopia, urlsDaCopia, paginasDoPdf, registrarServiceWork
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
+import { PainelPrazos, ProcessosAndamento } from "@/components/PainelCacEmDia";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
 import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, fichaDoParceiro, type Marca } from "@/lib/marca";
@@ -732,6 +733,10 @@ export default function CarteiraCliente() {
             )}
           </div>
 
+          {/* Situação e linha do tempo dos prazos (só carteira paga: sem pagar os documentos nem vêm do banco) */}
+          {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} />}
+          {data.acompanhamento && !salvoEm && <ProcessosAndamento acompanhamento={data.acompanhamento} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
+
           {/* Instalar o aplicativo */}
           {!instalado && (
             <div style={{ marginBottom:12 }}>
@@ -740,7 +745,7 @@ export default function CarteiraCliente() {
                 <span style={{ fontSize:24 }}>📲</span>
                 <span>
                   <span style={{ display:"block", color:GOLD, fontSize:14, fontWeight:700 }}>Instalar o aplicativo</span>
-                  <span style={{ display:"block", color:FG_MUTED, fontSize:11, marginTop:1 }}>Sua carteira na tela do celular, como um app</span>
+                  <span style={{ display:"block", color:FG_MUTED, fontSize:11, marginTop:1 }}>O CAC em Dia na tela do seu celular</span>
                 </span>
               </button>
               {ajudaInstalar && (
