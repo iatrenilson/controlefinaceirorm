@@ -15,8 +15,8 @@ export function BotaoAbordagem({ onClick }: { onClick: () => void }) {
       border: `1px solid ${OURO}`, cursor: "pointer", textAlign: "left", fontFamily: FONTE }}>
       <ShieldCheck size={26} color={OURO} style={{ flexShrink: 0 }} aria-hidden />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", color: TEXTO, fontSize: 16, fontWeight: 700 }}>Modo abordagem</span>
-        <span style={{ display: "block", color: APAGADO, fontSize: 12, marginTop: 1 }}>CR, CRAF e guia da arma, juntos na tela</span>
+        <span style={{ display: "block", color: TEXTO, fontSize: 16, fontWeight: 700 }}>Documentos para a blitz</span>
+        <span style={{ display: "block", color: APAGADO, fontSize: 12, marginTop: 1 }}>Abre CR, CRAF e guia da arma juntos</span>
       </span>
       <ChevronRight size={20} color={OURO} aria-hidden />
     </button>
@@ -122,13 +122,13 @@ export function ModoAbordagem({ docs, urlDoc, semInternet, onAbrir, onFechar }: 
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Modo abordagem" data-ocupado style={{ position: "fixed", inset: 0, zIndex: 900, background: FUNDO, display: "flex", flexDirection: "column", fontFamily: FONTE }}>
+    <div role="dialog" aria-modal="true" aria-label="Documentos para a blitz" data-ocupado style={{ position: "fixed", inset: 0, zIndex: 900, background: FUNDO, display: "flex", flexDirection: "column", fontFamily: FONTE }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(10px + env(safe-area-inset-top)) 12px 10px", borderBottom: `1px solid ${BORDA}`, flexShrink: 0 }}>
         {arma && (armas.length > 1 || soltos.length > 0) && (
           <button onClick={() => escolher(null)} aria-label="Trocar de arma" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: OURO, cursor: "pointer", flexShrink: 0 }}><ChevronLeft size={26} /></button>
         )}
         <div style={{ flex: 1, minWidth: 0, paddingLeft: 4 }}>
-          <p style={{ margin: 0, color: TEXTO, fontSize: 17, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{arma ? arma.nome : "Modo abordagem"}</p>
+          <p style={{ margin: 0, color: TEXTO, fontSize: 17, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{arma ? arma.nome : "Documentos para a blitz"}</p>
           {arma?.serie && <p style={{ margin: 0, color: APAGADO, fontSize: 13 }}>Série {arma.serie}</p>}
         </div>
         <button onClick={() => window.history.back()} aria-label="Fechar" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 10, background: "none", border: `1px solid ${BORDA}`, color: OURO, cursor: "pointer", flexShrink: 0 }}><X size={22} /></button>

@@ -78,7 +78,14 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
         <p style={{ margin: 0, color: TEXTO, fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>
           <span aria-hidden style={{ display: "inline-block", width: 11, height: 11, borderRadius: "50%", background: cor, marginRight: 9, verticalAlign: 1 }} />{frase}
         </p>
-        <p style={{ margin: "4px 0 0", color: APAGADO, fontSize: 13, lineHeight: 1.5 }}>{apoio}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
+          <p style={{ margin: 0, flex: 1, minWidth: 0, color: APAGADO, fontSize: 13, lineHeight: 1.5 }}>{apoio}</p>
+          {prazos.length > 0 && (
+            <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ minHeight: 40, margin: "-8px -8px -8px 0", padding: "0 8px", border: "none", background: "none", color: OURO, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer", fontFamily: FONTE }}>
+              {aberto ? "Fechar ▴" : prazos.length === 1 ? "Ver prazo ▾" : `Ver ${prazos.length} prazos ▾`}
+            </button>
+          )}
+        </div>
         {prazos.length > 0 && (
           <div aria-hidden style={{ display: "flex", gap: 4, marginTop: 12 }}>
             {prazos.map(p => <span key={p.chave} style={{ flex: 1, height: 6, borderRadius: 3, background: p.cor }} />)}
@@ -98,11 +105,6 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
             style={{ display: "block", marginTop: 14, padding: "12px 10px", borderRadius: 12, background: OURO, color: "#1a1408", fontSize: 14, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>
             Pedir renovação no WhatsApp
           </a>
-        )}
-        {prazos.length > 0 && (
-          <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ width: "100%", minHeight: 44, marginTop: 12, borderRadius: 10, border: `1px solid ${BORDA}`, background: "none", color: OURO, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONTE }}>
-            {aberto ? "Fechar os prazos ▴" : prazos.length === 1 ? "Ver o prazo ▾" : `Ver todos os ${prazos.length} prazos ▾`}
-          </button>
         )}
         {aberto && (
           <ol data-painel="prazos" style={{ listStyle: "none", margin: "16px 0 0", padding: 0 }}>

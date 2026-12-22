@@ -231,6 +231,7 @@ export default function CarteiraCliente() {
   };
   const [baixando, setBaixando] = useState<string | null>(null);
   const [abordagem, setAbordagem] = useState(false);
+  const [enviarAberto, setEnviarAberto] = useState(false);
   // Sininho de avisos: documentos vencidos ou perto de vencer, com a mesma regra e os mesmos prazos do sininho do site
   // (lib/avisosCarteira). O número some depois que o cliente abre a lista; volta quando surge aviso novo.
   const [avisosAberto, setAvisosAberto] = useState(false);
@@ -614,7 +615,7 @@ export default function CarteiraCliente() {
           {marca.logo && <img
             src={marca.logo.startsWith("/") ? "https://rwinvestimentos.com.br" + marca.logo : marca.logo}
             alt={marca.nome}
-            style={{ height:140, objectFit:"contain", display:"block", margin:"0 auto 10px", filter:"drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }}
+            style={{ height:104, objectFit:"contain", display:"block", margin:"0 auto 8px", filter:"drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }}
             onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
           />}
           <p style={{ color:GOLD, fontSize:10, margin:0, letterSpacing:"0.20em", fontWeight:700, fontFamily:FONT }}>{marca.nome.toUpperCase()}</p>
@@ -635,21 +636,40 @@ export default function CarteiraCliente() {
               <p style={{ color:GOLD, fontSize:10, margin:"0 0 4px", textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ CAC em Dia</p>
               <h1 style={{ color:FG, fontSize:24, fontWeight:800, margin:0, fontFamily:FONT }}>{primeiroNome(data.nome)}</h1>
               <p style={{ color:FG_MUTED, fontSize:12, margin:"4px 0 0", fontFamily:FONT }}>{data.nome}</p>
+              {data.pago && data.paga_ate && <p style={{ color:FG_MUTED, fontSize:11, margin:"2px 0 0", fontFamily:FONT }}>Ativa até {new Date(data.paga_ate).toLocaleDateString("pt-BR", { timeZone:"America/Manaus" })}</p>}
+            </div>
+            {/* atalhos pequenos numa linha só (2026-12-22, o usuário: "ficou tudo muito embolado") */}
+            <div data-atalhos style={{ display:"flex", flexWrap:"wrap", gap:8, marginTop: data.acompanhamento || !instalado ? 12 : 0 }}>
               {/* Link de acompanhamento do processo (status na PF), pelo cliente com o mesmo CPF em Clientes Armas */}
               {data.acompanhamento && (
                 <a href={`${import.meta.env.BASE_URL}acompanhamento/${data.acompanhamento}?carteira=1`}
-                  style={{ display:"inline-block", marginTop:10, padding:"5px 12px", borderRadius:999, border:`1px solid ${GOLD_BORDER}`,
-                    color:GOLD, fontSize:12, fontWeight:600, textDecoration:"none", fontFamily:FONT }}>
+                  style={{ display:"inline-flex", alignItems:"center", minHeight:36, padding:"0 13px", borderRadius:999, border:`1px solid ${GOLD_BORDER}`,
+                    color:GOLD, fontSize:12, fontWeight:600, fontFamily:FONT, textDecoration:"none" }}>
                   Acompanhar processo ›
                 </a>
               )}
+              {!instalado && (
+                <button onClick={instalarApp} aria-expanded={ajudaInstalar} style={{ display:"inline-flex", alignItems:"center", minHeight:36, padding:"0 13px", borderRadius:999, border:`1px solid ${GOLD_BORDER}`,
+                    color:GOLD, fontSize:12, fontWeight:600, fontFamily:FONT, background:"transparent", cursor:"pointer" }}>
+                  📲 Instalar o app
+                </button>
+              )}
+            </div>
               {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
               {data.acompanhamento && data.pago === false && (
                 <p style={{ margin:"8px 0 0", color:"#5fda8a", fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
                   ☝️ Processo feito pela nossa assessoria: você acompanha <b>grátis</b> aqui pelo sistema, sem pagar o CAC em Dia.
                 </p>
               )}
-            </div>
+            {!instalado && ajudaInstalar && (
+              <div style={{ marginTop:12, paddingTop:12, borderTop:`1px solid ${GOLD_BORDER}`, color:FG, fontSize:12, lineHeight:1.7, fontFamily:FONT }}>
+                {ehIOS ? (
+                  <>No iPhone, pelo <b>Safari</b>:<br />1. Toque em <b>Compartilhar</b> (o quadrado com a seta ↑)<br />2. Toque em <b>Adicionar à Tela de Início</b><br />3. Toque em <b>Adicionar</b></>
+                ) : (
+                  <>Toque no menu <b>⋮</b> do navegador e depois em <b>Instalar aplicativo</b> (ou <b>Adicionar à tela inicial</b>).</>
+                )}
+              </div>
+            )}
 
             {/* Sininho: documentos vencidos ou perto de vencer */}
             <button onClick={alternarAvisos} aria-label="Avisos de vencimento" title="Avisos de vencimento" aria-expanded={avisosAberto}
@@ -717,7 +737,7 @@ export default function CarteiraCliente() {
                     {pushEstado === "sem" ? (
                       <p style={{ margin:0, color:FG_MUTED, fontSize:11, lineHeight:1.6 }}>
                         {ehIOS && !abertoComoApp()
-                          ? "Avisos no iPhone: instale o aplicativo (botão \"Instalar o aplicativo\", logo abaixo) e ative por ele."
+                          ? "Avisos no iPhone: instale o aplicativo (botão \"Instalar o app\", aqui em cima) e ative por ele."
                           : "Este navegador não recebe notificações. Abra o link no Chrome para ativar os avisos."}
                       </p>
                     ) : pushEstado === "bloqueado" ? (
@@ -737,46 +757,27 @@ export default function CarteiraCliente() {
             )}
           </div>
 
-          {(docsMap.cr || docsMap.craf || docsMap.gt) && data.pago !== false && <BotaoAbordagem onClick={() => setAbordagem(true)} />}
           {/* Situação e linha do tempo dos prazos (só carteira paga: sem pagar os documentos nem vêm do banco) */}
           {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} />}
+          {(docsMap.cr || docsMap.craf || docsMap.gt) && data.pago !== false && <BotaoAbordagem onClick={() => setAbordagem(true)} />}
           {data.acompanhamento && !salvoEm && <ProcessosAndamento acompanhamento={data.acompanhamento} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
-
-          {/* Instalar o aplicativo */}
-          {!instalado && (
-            <div style={{ marginBottom:12 }}>
-              <button onClick={instalarApp} style={{ width:"100%", display:"flex", alignItems:"center", gap:12, padding:"14px 18px", background:GOLD_DIM,
-                borderRadius:16, border:`1px solid ${GOLD_BORDER}`, cursor:"pointer", textAlign:"left", fontFamily:FONT }}>
-                <span style={{ fontSize:24 }}>📲</span>
-                <span>
-                  <span style={{ display:"block", color:GOLD, fontSize:14, fontWeight:700 }}>Instalar o aplicativo</span>
-                  <span style={{ display:"block", color:FG_MUTED, fontSize:11, marginTop:1 }}>O CAC em Dia na tela do seu celular</span>
-                </span>
-              </button>
-              {ajudaInstalar && (
-                <div style={{ marginTop:8, padding:"12px 16px", background:CARD_BG, borderRadius:12, border:`1px solid ${GOLD_BORDER}`, color:FG, fontSize:12, lineHeight:1.7, fontFamily:FONT }}>
-                  {ehIOS ? (
-                    <>No iPhone, pelo <b>Safari</b>:<br />1. Toque em <b>Compartilhar</b> (o quadrado com a seta ↑)<br />2. Toque em <b>Adicionar à Tela de Início</b><br />3. Toque em <b>Adicionar</b></>
-                  ) : (
-                    <>Toque no menu <b>⋮</b> do navegador e depois em <b>Instalar aplicativo</b> (ou <b>Adicionar à tela inicial</b>).</>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Carteira paga por mês (2026-12-20, R$ 29,99): sem pagar, só a consulta do processo; os documentos nem vêm do banco */}
           {data.pago === false ? (
             <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
           {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
-          {data.pago && !salvoEm && <EnviarDocCarteira idCarteira={id!} aoEnviar={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"0 0 14px" }}>
-              <p style={{ color:GOLD, fontSize:10, margin:0, textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ Documentos</p>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, margin:"0 0 14px" }}>
+              <p style={{ color:GOLD, fontSize:14, margin:0, flex:"1 1 90px", fontWeight:700, fontFamily:FONT }}>Documentos</p>
+              {data.pago && !salvoEm && (
+                <button data-enviar-doc onClick={() => setEnviarAberto(v => !v)} aria-expanded={enviarAberto} style={{ minHeight:32, padding:"0 12px", borderRadius:999, border:`1px solid ${GOLD_BORDER}`,
+                  background: enviarAberto ? GOLD_DIM : "transparent", color:GOLD, fontSize:12, fontWeight:700, cursor:"pointer", whiteSpace:"nowrap", fontFamily:FONT }}>+ Enviar</button>
+              )}
               {(docsMap.cr?.length || docsMap.craf?.length) ? <ChaveColorir ligada={colorir} onChange={setColorir} /> : null}
             </div>
+            {data.pago && !salvoEm && enviarAberto && <EnviarDocCarteira idCarteira={id!} aoEnviar={() => setRecarga(n => n + 1)} aoFechar={() => setEnviarAberto(false)} />}
             <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
               {TIPOS.map(({ key, label, desc, emoji }) => {
                 const docList = docsMap[key] ?? [];
@@ -1042,7 +1043,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
   const ate = new Date(pagaAte);
   const dias = Math.ceil((ate.getTime() - Date.now()) / 86400000);
   const data = ate.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" });
-  if (dias > 5) return <p style={{ margin: "0 0 10px", color: C.MUTED, fontSize: 11, textAlign: "center", fontFamily: C.FONT }}>Carteira ativa até {data}</p>;
+  if (dias > 5) return null; // a data aparece no cartão do nome
   return (
     <div style={{ background: C.GOLD_DIM, borderRadius: 14, padding: "12px 14px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ margin: 0, color: C.FG, fontSize: 13, fontWeight: 700 }}>⏳ Sua carteira vence {dias <= 0 ? "hoje" : `em ${dias} ${dias === 1 ? "dia" : "dias"}`} ({data})</p>
@@ -1060,8 +1061,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
 const TIPOS_ENVIO = [
   { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "GT (Guia de Tráfego)" }, { key: "cert", label: "Certificado" },
 ];
-function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnviar: () => void }) {
-  const [aberto, setAberto] = useState(false);
+function EnviarDocCarteira({ idCarteira, aoEnviar, aoFechar }: { idCarteira: string; aoEnviar: () => void; aoFechar: () => void }) {
   const [tipo, setTipo] = useState("cr");
   const [arma, setArma] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -1088,12 +1088,6 @@ function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnv
     finally { setEnviando(false); }
   };
   const campo = { width: "100%", height: 38, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 13, padding: "0 10px", fontFamily: C.FONT } as const;
-  if (!aberto) return (
-    <button data-enviar-doc onClick={() => setAberto(true)} style={{ display: "flex", alignItems: "center", gap: 7, width: "fit-content", minHeight: 40, padding: "0 16px", margin: "0 auto 12px", background: "none",
-      borderRadius: 999, border: `1px solid ${C.BORDA}`, color: C.GOLD, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: C.FONT }}>
-      <span aria-hidden style={{ fontSize: 14 }}>📤</span>Toque aqui para enviar um documento
-    </button>
-  );
   return (
     <div data-ocupado style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
@@ -1115,7 +1109,7 @@ function EnviarDocCarteira({ idCarteira, aoEnviar }: { idCarteira: string; aoEnv
         </label>
       </ArrastarArquivo>
       {msg && <p style={{ margin: "10px 0 0", color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.texto}</p>}
-      <button onClick={() => { setAberto(false); setMsg(null); }} style={{ display: "block", margin: "10px auto 0", background: "none", border: "none", color: C.MUTED, fontSize: 11, textDecoration: "underline", cursor: "pointer", fontFamily: C.FONT }}>Fechar</button>
+      <button onClick={aoFechar} style={{ display: "block", margin: "10px auto 0", background: "none", border: "none", color: C.MUTED, fontSize: 11, textDecoration: "underline", cursor: "pointer", fontFamily: C.FONT }}>Fechar</button>
     </div>
   );
 }
