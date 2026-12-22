@@ -12,6 +12,7 @@ import { guardarCopia, lerCopia, urlsDaCopia, paginasDoPdf, registrarServiceWork
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
+import { BotaoAbordagem, ModoAbordagem } from "@/components/ModoAbordagem";
 import { PainelPrazos, ProcessosAndamento } from "@/components/PainelCacEmDia";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
@@ -214,7 +215,7 @@ export default function CarteiraCliente() {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc; docId?: string } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc; docId?: string; original?: boolean } | null>(null);
   // Sem internet: data e hora da cópia mostrada, e os documentos guardados no aparelho (endereço original → blob:)
   const [salvoEm, setSalvoEm] = useState<number | null>(null);
   const [docsDaCopia, setDocsDaCopia] = useState<Record<string, string>>({});
@@ -229,6 +230,7 @@ export default function CarteiraCliente() {
     try { localStorage.setItem("carteira_colorir", v ? "1" : "0"); } catch { /* armazenamento bloqueado: vale só nesta visita */ }
   };
   const [baixando, setBaixando] = useState<string | null>(null);
+  const [abordagem, setAbordagem] = useState(false);
   // Sininho de avisos: documentos vencidos ou perto de vencer, com a mesma regra e os mesmos prazos do sininho do site
   // (lib/avisosCarteira). O número some depois que o cliente abre a lista; volta quando surge aviso novo.
   const [avisosAberto, setAvisosAberto] = useState(false);
@@ -571,7 +573,9 @@ export default function CarteiraCliente() {
           {atualizando ? "⟳ Atualizando…" : puxado >= 70 ? "↻ Solte para atualizar" : "↓ Puxe para atualizar"}
         </div>
       )}
-      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm}
+      {abordagem && <ModoAbordagem docs={data.docs ?? []} urlDoc={urlDoc} semInternet={!!salvoEm} onFechar={() => { setAbordagem(false); setPreview(null); }}
+        onAbrir={d => setPreview({ url: urlDoc(d.arquivo_path), nome: d.arquivo_nome, modelo: d.tipo === "cr" || d.tipo === "craf" ? d.tipo : undefined, original: true })} />}
+      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir && !preview.original} onColorir={v => { setColorir(v); setPreview(p => p && { ...p, original: false }); }} onClose={() => setPreview(null)} semInternet={!!salvoEm}
         onExcluir={data?.pago && preview.docId ? async () => { await excluirDoc(preview.docId!); setPreview(null); } : undefined} />}
       {perguntarAvisos && pushEstado === "inativo" && (
         <div role="dialog" aria-modal="true" aria-labelledby="pergunta-avisos-titulo"
@@ -733,6 +737,7 @@ export default function CarteiraCliente() {
             )}
           </div>
 
+          {(docsMap.cr || docsMap.craf || docsMap.gt) && data.pago !== false && <BotaoAbordagem onClick={() => setAbordagem(true)} />}
           {/* Situação e linha do tempo dos prazos (só carteira paga: sem pagar os documentos nem vêm do banco) */}
           {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} />}
           {data.acompanhamento && !salvoEm && <ProcessosAndamento acompanhamento={data.acompanhamento} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
