@@ -24,6 +24,22 @@ import { casaComBusca } from "@/lib/buscaCliente";
 
 type Periodicidade = "mensal" | "quinzenal" | "vinte_dias" | "diario";
 
+const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Diário: o cliente paga um valor por dia, já com os juros, durante os dias escolhidos (cada dia é uma parcela)
+const valorPorDia = (c: { valor: number; juros: number; parcelas: number }) => (c.valor + c.valor * (c.juros / 100)) / c.parcelas;
+
+const ContaDiaria = ({ valor, juros, dias }: { valor: string; juros: string; dias: string }) => {
+  const v = parseFloat(valor), j = parseFloat(juros) || 0, d = parseInt(dias);
+  if (!(v > 0) || !(d > 0)) return <p className="text-xs text-muted-foreground">Preencha o valor, os juros e os dias para ver quanto o cliente paga por dia.</p>;
+  return (
+    <div className="rounded-lg border border-teal-500/50 bg-teal-500/10 p-3 text-sm">
+      <p>O cliente paga <strong className="text-teal-400">{reais(valorPorDia({ valor: v, juros: j, parcelas: d }))} por dia</strong></p>
+      <p className="text-xs text-muted-foreground">{d} {d === 1 ? "dia" : "dias"} · total com juros {reais(v + v * (j / 100))}</p>
+    </div>
+  );
+};
+
 interface Cliente {
   id: string;
   nome: string;
@@ -58,10 +74,14 @@ const Emprestimos = () => {
   const [dataEmprestimo, setDataEmprestimo] = useState<Date>(new Date());
   const [dataPagamento, setDataPagamento] = useState<Date>(addDays(new Date(), 30));
   const [numeroParcelas, setNumeroParcelas] = useState("1");
+  const [diasDiario, setDiasDiario] = useState("");
   const [telefone, setTelefone] = useState("");
   const [periodicidade, setPeriodicidade] = useState<Periodicidade>("mensal");
 
   const getDiasPeriodo = (p: string) => p === "quinzenal" ? 15 : p === "vinte_dias" ? 20 : p === "diario" ? 1 : 30;
+
+  // Pagando só os juros (que são do contrato inteiro), o Diário renova pelos dias do contrato
+  const diasSoJuros = (c: Cliente) => c.periodicidade === "diario" ? c.parcelas : getDiasPeriodo(c.periodicidade);
 
   const textoAvanco = (p: string) => p === "mensal" ? "1 mês" : p === "diario" ? "1 dia" : `${getDiasPeriodo(p)} dias`;
 
@@ -77,7 +97,7 @@ const Emprestimos = () => {
 
   // Summary popup state
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [summaryData, setSummaryData] = useState<{ nome: string; valor: number; juros: number; dataEmprestimo: string; dataPagamento: string; total: number } | null>(null);
+  const [summaryData, setSummaryData] = useState<{ nome: string; valor: number; juros: number; dataEmprestimo: string; dataPagamento: string; total: number; porDia?: { valor: number; dias: number; pagos: number } } | null>(null);
 
   // Edit dialog state
   const [editOpen, setEditOpen] = useState(false);
@@ -89,6 +109,10 @@ const Emprestimos = () => {
   const [editDataEmprestimo, setEditDataEmprestimo] = useState<Date>();
   const [editDataPagamento, setEditDataPagamento] = useState<Date>();
   const [editPeriodicidade, setEditPeriodicidade] = useState<Periodicidade>("mensal");
+  const [editParcelas, setEditParcelas] = useState("");
+  const editOriginal = clientes.find((c) => c.id === editId);
+  const editPagas = editOriginal ? editOriginal.parcelas - editOriginal.parcelaAtual : 0;
+  const editMostraParcelas = editPeriodicidade === "diario" || editOriginal?.periodicidade === "diario";
 
   // Search & filter state
   const [busca, setBusca] = useState("");
@@ -326,7 +350,7 @@ const Emprestimos = () => {
           const prevMonth = month === 0 ? 11 : month - 1;
           const prevYear = month === 0 ? year - 1 : year;
           const dataAnterior = cliente.periodicidade !== "mensal"
-            ? format(addDays(pagDate, -getDiasPeriodo(cliente.periodicidade)), "yyyy-MM-dd")
+            ? format(addDays(pagDate, -diasSoJuros(cliente)), "yyyy-MM-dd")
             : `${prevYear}-${String(prevMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
           await supabase
@@ -421,6 +445,7 @@ const Emprestimos = () => {
     setDataPagamento(addDays(new Date(), 30));
     setPeriodicidade("mensal");
     setNumeroParcelas("1");
+    setDiasDiario("");
   };
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -433,7 +458,7 @@ const Emprestimos = () => {
       const empValor = parseFloat(valor);
 
 
-      const totalParcelas = Math.max(1, parseInt(numeroParcelas) || 1);
+      const totalParcelas = Math.max(1, parseInt(periodicidade === "diario" ? diasDiario : numeroParcelas) || 1);
       const { error } = await supabase.from("clientes").insert({
         user_id: user.id,
         nome,
@@ -466,6 +491,7 @@ const Emprestimos = () => {
         dataEmprestimo: format(dataEmprestimo, "dd/MM/yyyy"),
         dataPagamento: format(dataPagamento, "dd/MM/yyyy"),
         total,
+        porDia: periodicidade === "diario" ? { valor: total / totalParcelas, dias: totalParcelas, pagos: 0 } : undefined,
       });
       resetAddForm();
       setOpen(false);
@@ -485,7 +511,8 @@ const Emprestimos = () => {
       juros: c.juros,
       dataEmprestimo: format(parseISO(c.dataEmprestimo), "dd/MM/yyyy"),
       dataPagamento: format(parseISO(c.dataPagamento), "dd/MM/yyyy"),
-      total,
+      total: c.periodicidade === "diario" ? valorPorDia(c) * c.parcelaAtual : total,
+      porDia: c.periodicidade === "diario" ? { valor: valorPorDia(c), dias: c.parcelas, pagos: c.parcelas - c.parcelaAtual } : undefined,
     });
     setSummaryOpen(true);
   };
@@ -499,6 +526,7 @@ const Emprestimos = () => {
     setEditDataEmprestimo(parseISO(c.dataEmprestimo));
     setEditDataPagamento(parseISO(c.dataPagamento));
     setEditPeriodicidade(c.periodicidade || "mensal");
+    setEditParcelas(String(c.parcelas));
     setEditOpen(true);
   };
 
@@ -516,6 +544,9 @@ const Emprestimos = () => {
         data_emprestimo: format(editDataEmprestimo, "yyyy-MM-dd"),
         data_pagamento: format(editDataPagamento, "yyyy-MM-dd"),
         periodicidade: editPeriodicidade,
+        ...(editMostraParcelas && parseInt(editParcelas) > editPagas
+          ? { parcelas: parseInt(editParcelas), parcela_atual: parseInt(editParcelas) - editPagas }
+          : {}),
       })
       .eq("id", editId);
 
@@ -577,7 +608,11 @@ const Emprestimos = () => {
     return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para confirmar que o pagamento dos encargos no valor de R$ ${valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} foi recebido com sucesso. ✅\nPróximo vencimento: ${novaDataFmt}.\nCaso tenha alguma dúvida, estou à disposição.\nAgradeço sua atenção! 😊`;
   };
 
-  const gerarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
+  const gerarMensagemCobranca = (cliente: Cliente) => {
+    if (cliente.periodicidade === "diario") {
+      const dia = cliente.parcelas - cliente.parcelaAtual + 1;
+      return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar do pagamento diário de ${reais(valorPorDia(cliente))} (dia ${dia} de ${cliente.parcelas}), com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, que ainda está em aberto.\n\nSe já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
+    }
     const valorAcrescimo = cliente.valor * (cliente.juros / 100);
     const valorTotal = cliente.valor + valorAcrescimo;
     // o cliente pode pagar só o acréscimo (a porcentagem do contrato): a cobrança já diz quanto é (2026-12-02, o usuário pediu)
@@ -587,13 +622,13 @@ const Emprestimos = () => {
     return `Olá, ${cliente.nome}! Tudo bem?\n\nPassando para lembrar que o pagamento no valor de R$ ${valorTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, com vencimento em ${format(parseISO(cliente.dataPagamento), "dd/MM/yyyy")}, ainda está em aberto.\n\n${soAcrescimo}Se já realizou o pagamento, por favor desconsidere esta mensagem. Caso precise de algum ajuste ou tenha alguma dúvida, estou à disposição.\n\nAgradeço sua atenção! 😊`;
   };
 
-  const copiarMensagemCobranca = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string }) => {
+  const copiarMensagemCobranca = (cliente: Cliente) => {
     const msg = gerarMensagemCobranca(cliente);
     navigator.clipboard.writeText(msg);
     toast({ title: "Mensagem copiada!", description: "A mensagem de cobrança foi copiada para a área de transferência." });
   };
 
-  const enviarWhatsApp = (cliente: { nome: string; valor: number; juros: number; dataPagamento: string; telefone: string }) => {
+  const enviarWhatsApp = (cliente: Cliente) => {
     try {
       const msg = gerarMensagemCobranca(cliente);
       const telefoneFormatado = cliente.telefone.replace(/\D/g, "");
@@ -654,7 +689,7 @@ const Emprestimos = () => {
     if (!cliente || !user) return;
 
     const valorJuros = cliente.valor * (cliente.juros / 100);
-    const novaData = addDays(parseISO(cliente.dataPagamento), getDiasPeriodo(cliente.periodicidade));
+    const novaData = addDays(parseISO(cliente.dataPagamento), diasSoJuros(cliente));
     const novaDataPagamento = format(novaData, "yyyy-MM-dd");
     // Copia imediatamente enquanto ainda está no contexto de clique do usuário
     navigator.clipboard.writeText(gerarMensagemConfirmacaoJuros(cliente, novaDataPagamento)).catch(() => {});
@@ -777,6 +812,7 @@ const Emprestimos = () => {
                   <Label>Valor do Empréstimo (R$)</Label>
                   <Input type="number" step="0.01" min="0.01" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} required />
                 </div>
+                {periodicidade !== "diario" && (
                 <div className="space-y-2">
                   <Label>Nº de Parcelas</Label>
                   <div className="flex gap-2">
@@ -788,6 +824,7 @@ const Emprestimos = () => {
                     ))}
                   </div>
                 </div>
+                )}
                 <div className="space-y-2">
                   <Label>Juros (%)</Label>
                   <div className="flex gap-2">
@@ -819,13 +856,20 @@ const Emprestimos = () => {
                       Diário
                     </Button>
                   </div>
+                  {periodicidade === "diario" && (
+                    <div className="space-y-2 pt-1">
+                      <Label htmlFor="dias-diario">Quantidade de dias</Label>
+                      <Input id="dias-diario" type="number" min="1" max="365" step="1" placeholder="Ex: 12" value={diasDiario} onChange={(e) => setDiasDiario(e.target.value)} required />
+                      <ContaDiaria valor={valor} juros={juros} dias={diasDiario} />
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label>Prazo rápido</Label>
                   <div className="flex gap-2">
                     {[7, 15, 20, 30].map((dias) => (
                       <Button key={dias} type="button" size="sm" variant="outline" className="flex-1 text-xs px-1"
-                        onClick={() => setDataPagamento(addDays(dataEmprestimo ?? new Date(), dias))}>
+                        onClick={() => periodicidade === "diario" ? setDiasDiario(String(dias)) : setDataPagamento(addDays(dataEmprestimo ?? new Date(), dias))}>
                         {dias}d
                       </Button>
                     ))}
@@ -885,8 +929,11 @@ const Emprestimos = () => {
                 <div className="space-y-1 pt-1">
                   <p>💵 Valor: <span className="font-semibold">R$ {summaryData.valor.toFixed(2)}</span></p>
                   <p>📊 Acréscimo <span className="font-semibold">{summaryData.juros}%</span></p>
+                  {summaryData.porDia && (
+                    <p>📆 Valor por dia: <span className="font-semibold text-teal-400">{reais(summaryData.porDia.valor)}</span> — {summaryData.porDia.pagos} de {summaryData.porDia.dias} dias pagos</p>
+                  )}
                   <p>⏳ Saldo devedor: <span className="font-semibold text-green-500">R$ {summaryData.total.toFixed(2)}</span></p>
-                  <p>📅 Próximo vencimento: <span className="font-semibold">{summaryData.dataPagamento}</span> — R$ {summaryData.total.toFixed(2)}</p>
+                  <p>📅 Próximo vencimento: <span className="font-semibold">{summaryData.dataPagamento}</span> — R$ {(summaryData.porDia?.valor ?? summaryData.total).toFixed(2)}</p>
                 </div>
                 <p className="pt-1 text-muted-foreground text-xs">Qualquer dúvida estou à disposição! 🙏</p>
               </div>
@@ -896,7 +943,7 @@ const Emprestimos = () => {
                   className="flex-1"
                   onClick={() => {
                     const fmt = (v: number) => v.toFixed(2);
-                    const text = `*_Situação do seu Contrato_*\n\nOlá ${summaryData.nome}!\nSegue o resumo do seu contrato:\n\n💵 Valor: R$ ${fmt(summaryData.valor)}\n📊 Acréscimo ${summaryData.juros}%\n⏳ Saldo devedor: R$ ${fmt(summaryData.total)}\n📅 Próximo vencimento: ${summaryData.dataPagamento} — R$ ${fmt(summaryData.total)}\n\nQualquer dúvida estou à disposição! 🙏`;
+                    const text = `*_Situação do seu Contrato_*\n\nOlá ${summaryData.nome}!\nSegue o resumo do seu contrato:\n\n💵 Valor: R$ ${fmt(summaryData.valor)}\n📊 Acréscimo ${summaryData.juros}%\n${summaryData.porDia ? `📆 Valor por dia: ${reais(summaryData.porDia.valor)} — ${summaryData.porDia.pagos} de ${summaryData.porDia.dias} dias pagos\n` : ""}⏳ Saldo devedor: R$ ${fmt(summaryData.total)}\n📅 Próximo vencimento: ${summaryData.dataPagamento} — R$ ${fmt(summaryData.porDia?.valor ?? summaryData.total)}\n\nQualquer dúvida estou à disposição! 🙏`;
                     navigator.clipboard.writeText(text);
                     toast({ title: "Resumo copiado!" });
                   }}
@@ -957,6 +1004,13 @@ const Emprestimos = () => {
                   Diário
                 </Button>
               </div>
+              {editMostraParcelas && (
+                <div className="space-y-2 pt-1">
+                  <Label htmlFor="edit-parcelas">{editPeriodicidade === "diario" ? "Quantidade de dias" : "Nº de Parcelas"}{editPagas > 0 ? ` (${editPagas} já ${editPagas === 1 ? "pago" : "pagos"})` : ""}</Label>
+                  <Input id="edit-parcelas" type="number" min={editPagas + 1} max="365" step="1" value={editParcelas} onChange={(e) => setEditParcelas(e.target.value)} required />
+                  {editPeriodicidade === "diario" && <ContaDiaria valor={editValor} juros={editJuros} dias={editParcelas} />}
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
@@ -1383,6 +1437,7 @@ const Emprestimos = () => {
                             <span>Juros: <span className="font-mono text-foreground">{c.juros}%</span></span>
                             <span>Juros R$: <span className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                             <span>Receber: <span className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
+                            {c.periodicidade === "diario" && <span className="text-teal-400">{reais(valorPorDia(c))}/dia</span>}
                             <span>Emp: {format(parseISO(c.dataEmprestimo), "dd/MM/yy")}</span>
                             <span>Pag: {format(parseISO(c.dataPagamento), "dd/MM/yy")}</span>
                           </div>
@@ -1442,7 +1497,10 @@ const Emprestimos = () => {
                               <TableCell className="font-mono">R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                               <TableCell className="font-mono">{c.juros}%</TableCell>
                               <TableCell className="font-mono text-warning">R$ {valorJuros.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
-                              <TableCell className="font-mono font-semibold text-success">R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                              <TableCell className="font-mono font-semibold text-success">
+                                R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {c.periodicidade === "diario" && <div className="text-[10px] font-normal text-teal-400 whitespace-nowrap">{reais(valorPorDia(c))}/dia</div>}
+                              </TableCell>
                               <TableCell className="text-muted-foreground">{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</TableCell>
                               <TableCell className="text-muted-foreground">{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</TableCell>
                               <TableCell className="text-muted-foreground font-mono text-xs">{c.telefone || "—"}</TableCell>
@@ -1594,7 +1652,7 @@ const Emprestimos = () => {
                   <td style={{ padding: "8px 10px", fontWeight: 600 }}>{c.nome}</td>
                   <td style={{ padding: "8px 10px" }}>R$ {c.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   <td style={{ padding: "8px 10px", color: "#fb923c" }}>{c.juros}%</td>
-                  <td style={{ padding: "8px 10px", color: "#34d399" }}>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td style={{ padding: "8px 10px", color: "#34d399" }}>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{c.periodicidade === "diario" ? ` (${reais(valorPorDia(c))}/dia)` : ""}</td>
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataEmprestimo), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px", color: "#94a3b8" }}>{format(parseISO(c.dataPagamento), "dd/MM/yyyy")}</td>
                   <td style={{ padding: "8px 10px" }}>
