@@ -27,15 +27,41 @@ jobs:
           DADOS="$RUNNER_TEMP/dados"
           mkdir -p "$DADOS"
 
-          TABLES=("delay_clientes" "delay_transacoes" "delay_share_links" "clientes" "financeiro" "profiles" "wallet_transactions")
+          # tabela:coluna de ordem. Clientes Armas e carteiras entraram em 22/12/2026.
+          TABLES=(
+            delay_clientes:id delay_transacoes:id delay_share_links:id
+            clientes:id financeiro:id profiles:id wallet_transactions:id
+            declaracao_clientes:id declaracao_docs_cr:id processos_pf:id
+            cliente_lancamentos:id cliente_precos:owner_id,categoria
+            carteira_clientes:id carteira_docs:id carteira_renovacoes:id carteira_cobrancas:id
+            marca_conta:owner_id
+          )
 
-          for TABLE in "${TABLES[@]}"; do
-            curl -s \
-              "${{ secrets.VITE_SUPABASE_URL }}/rest/v1/${TABLE}?select=*" \
-              -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
-              -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
-              > "$DADOS/${TABLE}_${DIA}.json"
-            echo "Exportado: ${TABLE} ($(wc -c < "$DADOS/${TABLE}_${DIA}.json") bytes)"
+          # O banco entrega no máximo 1000 linhas por pedido: busca em partes e confere com o total
+          for ITEM in "${TABLES[@]}"; do
+            TABLE="${ITEM%%:*}"; ORDEM="${ITEM#*:}"
+            ARQ="$DADOS/${TABLE}_${DIA}.json"
+            PARTES="$RUNNER_TEMP/partes"; rm -rf "$PARTES"; mkdir -p "$PARTES"
+            INICIO=0; TOTAL=-1; OK=1
+            while :; do
+              CODIGO=$(curl -s --retry 3 -D "$RUNNER_TEMP/cab" -o "$PARTES/$(printf %08d $INICIO).json" -w '%{http_code}' \
+                "${{ secrets.VITE_SUPABASE_URL }}/rest/v1/${TABLE}?select=*&order=${ORDEM}&limit=1000&offset=${INICIO}" \
+                -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+                -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+                -H "Prefer: count=exact") || CODIGO=000
+              case "$CODIGO" in 200|206) ;; *) OK=0; break ;; esac
+              TOTAL=$(tr -d '\r' < "$RUNNER_TEMP/cab" | sed -n 's#^content-range: .*/##Ip')
+              INICIO=$((INICIO + 1000))
+              [ "$INICIO" -ge "${TOTAL:-0}" ] && break
+            done
+            LINHAS=0
+            if [ "$OK" = 1 ] && jq -c -s 'add // []' "$PARTES"/*.json > "$ARQ"; then LINHAS=$(jq length "$ARQ"); fi
+            if [ "$OK" = 1 ] && [ "$LINHAS" = "$TOTAL" ]; then
+              echo "Exportado: ${TABLE} (${LINHAS} linhas)"
+            else
+              echo "::error::${TABLE}: backup incompleto (${LINHAS} de ${TOTAL} linhas, resposta ${CODIGO})"
+              echo "FALHOU=1" >> "$GITHUB_ENV"
+            fi
           done
 
           # Check auth users
@@ -66,3 +92,8 @@ jobs:
           git add backups/
           git diff --staged --quiet || git commit -m "backup: dados de $(date +%d/%m/%Y)"
           git push
+
+      # O que deu para salvar já foi salvo; aqui o GitHub avisa por e-mail que faltou algo
+      - name: Avisar se ficou incompleto
+        if: env.FALHOU == '1'
+        run: exit 1
