@@ -126,6 +126,30 @@ const SeletorCartao = ({ valor, setValor, usados }: { valor: string; setValor: (
   );
 };
 
+// Vencimento fixo dos cartões do dono (2026-12-21): o dia não muda, só o mês. Vale só na conta dele: nas outras contas
+// o mesmo banco pode vencer em outro dia. Em mês mais curto (fevereiro) cai no último dia do mês
+const CONTA_VENC_FIXO = "20021508-9edb-4f51-868d-75ebb2ae0215";
+const DIA_VENC_CARTAO: Record<string, number> = { "MERCADO PAGO": 15, "NUBANK": 23, "PICPAY": 29 };
+const vencFixo = (dia: number, ano: number, mes: number) => new Date(ano, mes, Math.min(dia, new Date(ano, mes + 1, 0).getDate()));
+// primeiro vencimento a partir da compra
+const proximoVencFixo = (dia: number, compra: Date) => {
+  const v = vencFixo(dia, compra.getFullYear(), compra.getMonth());
+  return compra.getDate() <= v.getDate() ? v : vencFixo(dia, compra.getFullYear(), compra.getMonth() + 1);
+};
+const VencimentoFixo = ({ dia, valor, setValor }: { dia: number; valor: Date; setValor: (d: Date) => void }) => {
+  const mudar = (n: number) => setValor(vencFixo(dia, valor.getFullYear(), valor.getMonth() + n));
+  return (
+    <>
+      <div className="flex items-center justify-between h-10 rounded-md border border-input bg-background">
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-7 text-base" title="Mês anterior" aria-label="Mês anterior" onClick={() => mudar(-1)}>‹</Button>
+        <span className="text-xs">{format(valor, "dd/MM/yyyy")}</span>
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-7 text-base" title="Próximo mês" aria-label="Próximo mês" onClick={() => mudar(1)}>›</Button>
+      </div>
+      <p className="text-[10px] text-muted-foreground">Todo dia {dia}. As setas mudam só o mês.</p>
+    </>
+  );
+};
+
 interface Transacao {
   id: string;
   descricao: string;
@@ -199,6 +223,12 @@ const Index = () => {
   const [cartaoEditDataVenc, setCartaoEditDataVenc] = useState<Date | undefined>(undefined);
   const [cartaoEditQtd, setCartaoEditQtd] = useState("1");
 
+  const diaVencCartao = (cartao: string): number | undefined => user?.id === CONTA_VENC_FIXO ? DIA_VENC_CARTAO[cartao.trim().toUpperCase()] : undefined;
+  const diaAdd = diaVencCartao(cartaoNome), diaEdit = diaVencCartao(cartaoEditNome);
+  useEffect(() => { setCartaoDataVencimento(diaAdd ? proximoVencFixo(diaAdd, cartaoDataCompra) : undefined); }, [diaAdd, cartaoDataCompra, cartaoOpen]);
+  // na edição o mês do item é mantido; só o dia acompanha o cartão
+  const vencEdit = diaEdit ? (cartaoEditDataVenc ? vencFixo(diaEdit, cartaoEditDataVenc.getFullYear(), cartaoEditDataVenc.getMonth()) : proximoVencFixo(diaEdit, cartaoEditDataCompra)) : cartaoEditDataVenc;
+
   const openCartaoEdit = (item: CartaoItem) => {
     setCartaoEditId(item.id);
     setCartaoEditNome(item.cartao);
@@ -218,7 +248,7 @@ const Index = () => {
       descricao: cartaoEditDesc.trim().toUpperCase(),
       valor: parseFloat(cartaoEditValor),
       data_compra: format(cartaoEditDataCompra, "yyyy-MM-dd"),
-      data_vencimento: cartaoEditDataVenc ? format(cartaoEditDataVenc, "yyyy-MM-dd") : null,
+      data_vencimento: vencEdit ? format(vencEdit, "yyyy-MM-dd") : null,
       quantidade: parseInt(cartaoEditQtd) || 1,
     }).eq("id", cartaoEditId);
     if (error) { toast.error("Erro ao editar item"); return; }
@@ -471,6 +501,15 @@ const Index = () => {
       return acc;
     }, {});
   }, [cartaoItens, filtroMes]);
+
+  // compra parcelada: o vencimento mostrado é o da parcela do mês da tela, não o da primeira
+  const vencNoMes = (item: CartaoItem): string | null => {
+    if (!item.data_vencimento || item.quantidade <= 1 || filtroMes === "todos") return item.data_vencimento;
+    const [ano, mes] = filtroMes.split("-").map(Number);
+    const d = parseISO(item.data_vencimento);
+    return format(vencFixo(diaVencCartao(item.cartao) ?? d.getDate(), ano, mes - 1), "yyyy-MM-dd");
+  };
+  const primeiroVenc = (itens: CartaoItem[]) => itens.map(vencNoMes).filter(Boolean).sort()[0] ?? undefined;
 
   const gruposCartaoEmAberto = useMemo(() => {
     const mes = filtroMes === "todos" ? format(new Date(), "yyyy-MM") : filtroMes;
@@ -878,7 +917,7 @@ const Index = () => {
                             </div>
                             <div className="space-y-1.5">
                               <Label>Data de Vencimento</Label>
-                              <Popover>
+                              {diaAdd && cartaoDataVencimento ? <VencimentoFixo dia={diaAdd} valor={cartaoDataVencimento} setValor={setCartaoDataVencimento} /> : <Popover>
                                 <PopoverTrigger asChild>
                                   <Button variant="outline" className="w-full justify-start text-left font-normal text-xs px-2">
                                     <CalendarIcon className="mr-1 h-3.5 w-3.5" />
@@ -888,7 +927,7 @@ const Index = () => {
                                 <PopoverContent className="w-auto p-0" align="start">
                                   <Calendar mode="single" selected={cartaoDataVencimento} onSelect={d => setCartaoDataVencimento(d)} initialFocus className="p-3 pointer-events-auto" />
                                 </PopoverContent>
-                              </Popover>
+                              </Popover>}
                             </div>
                           </div>
                           <div className="space-y-1.5">
@@ -956,7 +995,7 @@ const Index = () => {
                                     <div className="flex gap-3 mt-0.5">
                                       <span className="text-xs text-muted-foreground">Compra: {format(parseISO(item.data_compra), "dd/MM/yyyy")}</span>
                                       {item.data_vencimento && (
-                                        <span className="text-xs text-orange-400 font-medium">Vence: {format(parseISO(item.data_vencimento), "dd/MM/yyyy")}</span>
+                                        <span className="text-xs text-orange-400 font-medium">Vence: {format(parseISO(vencNoMes(item)!), "dd/MM/yyyy")}</span>
                                       )}
                                     </div>
                                   </div>
@@ -1035,14 +1074,14 @@ const Index = () => {
                 {/* Mobile cards */}
                 <div className="space-y-3 md:hidden">
                   {Object.entries(gruposCartaoEmAberto).sort(([, aItens], [, bItens]) => {
-                    const aV = aItens.filter(i => i.data_vencimento).map(i => i.data_vencimento!).sort()[0] ?? "9999";
-                    const bV = bItens.filter(i => i.data_vencimento).map(i => i.data_vencimento!).sort()[0] ?? "9999";
+                    const aV = primeiroVenc(aItens) ?? "9999";
+                    const bV = primeiroVenc(bItens) ?? "9999";
                     return aV.localeCompare(bV);
                   }).map(([nomeCartao, itens]) => {
                     const total = itens.reduce((s, i) => s + i.valor, 0);
                     const isNu = nomeCartao === "NUBANK";
                     const isPic = nomeCartao === "PICPAY";
-                    const vencMin = itens.filter(i => i.data_vencimento).sort((a, b) => (a.data_vencimento ?? "").localeCompare(b.data_vencimento ?? ""))[0]?.data_vencimento;
+                    const vencMin = primeiroVenc(itens);
                     return (
                       <div key={`cartao-m-${nomeCartao}`} className={`border rounded-lg p-3 space-y-1 ${isNu ? "border-purple-500/30 bg-purple-500/5" : isPic ? "border-green-500/30 bg-green-500/5" : "border-blue-500/30 bg-blue-500/5"}`}>
                         <div className="flex items-center justify-between">
@@ -1139,14 +1178,14 @@ const Index = () => {
                     </TableHeader>
                     <TableBody>
                       {Object.entries(gruposCartaoEmAberto).sort(([, aItens], [, bItens]) => {
-                        const aV = aItens.filter(i => i.data_vencimento).map(i => i.data_vencimento!).sort()[0] ?? "9999";
-                        const bV = bItens.filter(i => i.data_vencimento).map(i => i.data_vencimento!).sort()[0] ?? "9999";
+                        const aV = primeiroVenc(aItens) ?? "9999";
+                        const bV = primeiroVenc(bItens) ?? "9999";
                         return aV.localeCompare(bV);
                       }).map(([nomeCartao, itens]) => {
                         const total = itens.reduce((s, i) => s + i.valor, 0);
                         const isNu = nomeCartao === "NUBANK";
                         const isPic = nomeCartao === "PICPAY";
-                        const vencMin = itens.filter(i => i.data_vencimento).sort((a, b) => (a.data_vencimento ?? "").localeCompare(b.data_vencimento ?? ""))[0]?.data_vencimento;
+                        const vencMin = primeiroVenc(itens);
                         const mes = filtroMes === "todos" ? format(new Date(), "yyyy-MM") : filtroMes;
                         const pago = cartaoPagos.has(`${nomeCartao}|${mes}`);
                         return (
@@ -1420,7 +1459,7 @@ const Index = () => {
               </div>
               <div className="space-y-1.5">
                 <Label>Data de Vencimento</Label>
-                <Popover>
+                {diaEdit && vencEdit ? <VencimentoFixo dia={diaEdit} valor={vencEdit} setValor={setCartaoEditDataVenc} /> : <Popover>
                   <PopoverTrigger asChild>
                     <Button variant="outline" className="w-full justify-start text-left font-normal text-xs px-2">
                       <CalendarIcon className="mr-1 h-3.5 w-3.5" />{cartaoEditDataVenc ? format(cartaoEditDataVenc, "dd/MM/yyyy") : "Selecionar"}
@@ -1429,7 +1468,7 @@ const Index = () => {
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar mode="single" selected={cartaoEditDataVenc} onSelect={d => setCartaoEditDataVenc(d)} initialFocus className="p-3 pointer-events-auto" />
                   </PopoverContent>
-                </Popover>
+                </Popover>}
               </div>
             </div>
             <div className="space-y-1.5">
