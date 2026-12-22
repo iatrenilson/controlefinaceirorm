@@ -63,6 +63,8 @@ const Emprestimos = () => {
 
   const getDiasPeriodo = (p: string) => p === "quinzenal" ? 15 : p === "vinte_dias" ? 20 : p === "diario" ? 1 : 30;
 
+  const textoAvanco = (p: string) => p === "mensal" ? "1 mês" : p === "diario" ? "1 dia" : `${getDiasPeriodo(p)} dias`;
+
   const handleSetPeriodicidade = (p: Periodicidade) => {
     setPeriodicidade(p);
     setDataPagamento(addDays(dataEmprestimo ?? new Date(), getDiasPeriodo(p)));
@@ -323,8 +325,8 @@ const Emprestimos = () => {
           const day = pagDate.getDate();
           const prevMonth = month === 0 ? 11 : month - 1;
           const prevYear = month === 0 ? year - 1 : year;
-          const dataAnterior = cliente.periodicidade === "diario"
-            ? format(addDays(pagDate, -1), "yyyy-MM-dd")
+          const dataAnterior = cliente.periodicidade !== "mensal"
+            ? format(addDays(pagDate, -getDiasPeriodo(cliente.periodicidade)), "yyyy-MM-dd")
             : `${prevYear}-${String(prevMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
           await supabase
@@ -680,9 +682,9 @@ const Emprestimos = () => {
     // Se ainda tem parcelas restantes (parcelaAtual > 1), apenas avança
     if (cliente.parcelas > 1 && cliente.parcelaAtual > 1) {
       const novaParcelaAtual = cliente.parcelaAtual - 1;
-      const novaData = cliente.periodicidade === "diario"
-        ? addDays(parseISO(cliente.dataPagamento), 1)
-        : addMonths(parseISO(cliente.dataPagamento), 1);
+      const novaData = cliente.periodicidade === "mensal"
+        ? addMonths(parseISO(cliente.dataPagamento), 1)
+        : addDays(parseISO(cliente.dataPagamento), getDiasPeriodo(cliente.periodicidade));
       const novaDataStr = format(novaData, "yyyy-MM-dd");
       const proxFmt = format(novaData, "dd/MM/yyyy");
       const descricao = `Parcela ${cliente.parcelas - novaParcelaAtual}/${cliente.parcelas} recebida de ${cliente.nome}`;
@@ -1312,7 +1314,7 @@ const Emprestimos = () => {
                                     <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (parcela ${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                     <AlertDialogDescription>
                                       {c.parcelas > 1
-                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança {c.periodicidade === "diario" ? "1 dia" : "1 mês"}.</>
+                                        ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s) após este pagamento. Vencimento avança {textoAvanco(c.periodicidade)}.</>
                                         : <>O valor de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> será devolvido à carteira.</>}
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
@@ -1467,7 +1469,7 @@ const Emprestimos = () => {
                                         <AlertDialogTitle>Confirmar pagamento{c.parcelas > 1 ? ` (${c.parcelas - c.parcelaAtual + 1}/${c.parcelas})` : ""}?</AlertDialogTitle>
                                         <AlertDialogDescription>
                                           {c.parcelas > 1
-                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança {c.periodicidade === "diario" ? "1 dia" : "1 mês"}.</>
+                                            ? <>Parcela de <strong>R$ {((c.valor + c.valor * c.juros / 100) / c.parcelas).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>. Restam {c.parcelaAtual - 1} parcela(s). Vencimento avança {textoAvanco(c.periodicidade)}.</>
                                             : <>O valor total de <strong>R$ {valorReceber.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (valor + juros) será devolvido à sua carteira.</>}
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
