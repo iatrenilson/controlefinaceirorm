@@ -14,6 +14,12 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.mode === "navigate") {
+    // a página de verdade abre em "/?/caminho" (404.html do GitHub Pages) e viria guardada por até 10 min: confere sempre
+    // com o site, para o app instalado abrir na versão nova
+    if (url.pathname === "/" && url.search.startsWith("?/")) {
+      e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).catch(() => fetch(req)));
+      return;
+    }
     if (!url.pathname.startsWith("/carteira/")) return;
     e.respondWith(fetch(req).catch(async () =>
       (await caches.match(CHAVE_PAGINA, { cacheName: CACHE_CARTEIRA })) || Response.error()));
