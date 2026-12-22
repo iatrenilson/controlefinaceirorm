@@ -85,7 +85,7 @@ export const PaywallScreen = ({ hoursLeft = 0, isTrialExpired = true }: PaywallS
     "Assessoria Bélica Tecnológica",
     "Emissão automática de certidões negativas",
     "Declarações e procurações em PDF",
-    "Carteira Digital CAC para seus clientes",
+    "CAC em Dia: prazos e documentos dos seus clientes",
     "Acompanhamento dos processos na Polícia Federal",
     "Sua marca: nome e logotipo próprios",
     "E muito mais",

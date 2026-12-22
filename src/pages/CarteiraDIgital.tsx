@@ -786,19 +786,19 @@ export default function CarteiraDIgital() {
         <div className="flex items-center gap-3">
           <Wallet className="h-5 w-5 text-primary flex-shrink-0" />
           <div>
-            <h1 className="text-lg font-bold leading-tight">Carteira Digital</h1>
+            <h1 className="text-lg font-bold leading-tight">CAC em Dia</h1>
             <p className="text-xs text-muted-foreground">CR · CRAF da Arma · GT</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* link aberto de cadastro da Carteira CAC (2026-12-21): para quem ainda não é cliente */}
           <button onClick={() => navigator.clipboard.writeText(linkCadastro).then(() => toast.success("Link de cadastro copiado: " + linkCadastro.replace("https://", ""))).catch(() => {})}
-            title="Copia o link aberto para a pessoa criar a própria Carteira CAC"
+            title="Copia o link aberto para a pessoa criar o próprio CAC em Dia"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
             <Copy className="h-3.5 w-3.5" />Link de cadastro
           </button>
           {/* abrir o link de cadastro direto (2026-12-21, o usuário pediu copiar E abrir) */}
-          <a href={linkCadastro} target="_blank" rel="noopener noreferrer" title="Abrir a página de cadastro da Carteira CAC"
+          <a href={linkCadastro} target="_blank" rel="noopener noreferrer" title="Abrir a página de cadastro do CAC em Dia"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
             <ExternalLink className="h-3.5 w-3.5" />Abrir
           </a>
@@ -842,7 +842,7 @@ export default function CarteiraDIgital() {
       ) : filtrados.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground">
           <Wallet className="h-10 w-10 mx-auto mb-3 opacity-20" />
-          <p className="text-sm">Nenhum cliente na Carteira Digital.</p>
+          <p className="text-sm">Nenhum cliente no CAC em Dia.</p>
           <p className="text-xs mt-1">Clique em "Novo Cliente" para começar.</p>
         </div>
       ) : (

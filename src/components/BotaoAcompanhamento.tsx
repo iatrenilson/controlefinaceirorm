@@ -43,7 +43,7 @@ function explicarStatus(status: string) {
 // cliente entende. Deferido antigo não entra (só o dos últimos 2 dias, que é novidade); rascunho também não. Serviço
 // que já tem um deferido não mostra o indeferido antigo dele. O mesmo serviço com o mesmo status vira uma linha só.
 // link: o da Carteira Digital do cliente (todo cliente tem uma desde 2026-11-22); app: nome do ícone instalado
-async function montarMensagem(clienteId: string, nome: string, link: string, app = "Carteira CAC", nomeMarca = MARCA_PADRAO.nome) {
+async function montarMensagem(clienteId: string, nome: string, link: string, app = "CAC em Dia", nomeMarca = MARCA_PADRAO.nome) {
   const { data } = await supabase.from("processos_pf" as any) // eslint-disable-line @typescript-eslint/no-explicit-any
     .select("servico, status, descricao, status_mudou_em").eq("cliente_id", clienteId);
   const DOIS_DIAS = 2 * 86400000;
@@ -62,7 +62,7 @@ async function montarMensagem(clienteId: string, nome: string, link: string, app
   const parceiro = !!user && user.id !== "20021508-9edb-4f51-868d-75ebb2ae0215";
   const comercial = parceiro ? [
     "",
-    "💳 *Carteira CAC:* seu CR, CRAF e guia de tráfego sempre no celular (até sem internet) e aviso *antes* de cada documento vencer. A *guia de tráfego vence a cada 6 meses*: com a carteira você não perde o prazo.",
+    "✅ *CAC em Dia:* a gente acompanha os seus prazos e avisa *antes* de cada documento vencer. A *guia de tráfego vence a cada 6 meses*, e você não precisa ficar lembrando. CR, CRAF e guia ficam no celular, até sem internet.",
     GUIAS_WHATS,
     "Por *R$ 29,99 por mês*, é só ativar pelo mesmo link acima.",
   ] : [];
@@ -107,7 +107,7 @@ function linkWhatsApp(telefone: string | undefined, texto: string) {
 export function BotaoAcompanhamento({ clienteId, codigo, carteira, nome, telefone, pequeno }: { clienteId: string; codigo?: string; carteira?: string; nome: string; telefone?: string; pequeno?: boolean }) {
   const ref = codigo || clienteId;
   const linkCliente = carteira ? linkCarteira(carteira) : linkAcompanhamento(ref);
-  const app = carteira ? "Carteira CAC" : "Meu processo";
+  const app = carteira ? "CAC em Dia" : "Meu processo";
   const marca = useMarca();
   // ver a página do processo em si (com ?carteira=1 ela não redireciona para a carteira)
   const linkProcesso = linkAcompanhamento(ref) + (carteira ? "?carteira=1" : "");

@@ -120,7 +120,7 @@ for (const insc of inscricoes) {
     const lista = deles.slice(0, 4).map(v => `${v.rotulo} — ${v.nome} (${haDias(v.dias)})`).join("; ");
     const mais = deles.length > 4 ? ` e mais ${deles.length - 4}` : "";
     if (await enviar(insc, {
-      titulo: `Carteira CAC: ${deles.length} ${deles.length === 1 ? "documento vencido" : "documentos vencidos"}`,
+      titulo: `CAC em Dia: ${deles.length} ${deles.length === 1 ? "documento vencido" : "documentos vencidos"}`,
       corpo: lista + mais, url: "/carteira-digital", tag: "vencidos-admin",
     })) adminsAvisados++;
   } else if (!SO_ADMIN && pagas.has(insc.carteira_cliente_id)) {

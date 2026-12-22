@@ -88,13 +88,13 @@ async function baixarDoc(url: string, nome: string, modelo?: ModeloDoc) {
 
 function ChaveColorir({ ligada, onChange }: { ligada: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!ligada)} aria-pressed={ligada} title={ligada ? "Voltar aos originais" : "Colorir CR e CRAF"}
+    <button onClick={() => onChange(!ligada)} aria-pressed={ligada} title={ligada ? "Voltar aos originais" : "Ver CR e CRAF em cores"}
       style={{ display:"flex", alignItems:"center", gap:8, padding:"5px 11px", borderRadius:999, cursor:"pointer", fontSize:11, fontWeight:700, whiteSpace:"nowrap",
         border:`1px solid ${ligada ? "#009c3b" : "rgba(255,255,255,0.22)"}`, background: ligada ? "rgba(0,156,59,0.18)" : "transparent", color: ligada ? "#3ddc84" : "#cfcfcf" }}>
       <span style={{ position:"relative", width:30, height:16, borderRadius:999, background: ligada ? "#009c3b" : "rgba(255,255,255,0.25)", flexShrink:0 }}>
         <span style={{ position:"absolute", top:2, left: ligada ? 16 : 2, width:12, height:12, borderRadius:"50%", background:"#fff", transition:"left .15s" }} />
       </span>
-      🎨 Colorir
+      🎨 Em cores
     </button>
   );
 }
@@ -181,9 +181,9 @@ function PreviewModal({ url, nome, modelo, colorir, onColorir, onClose, semInter
               : <p style={{ color:"#e8d5a0", fontSize:13, margin:"auto" }}>Carregando...</p>
         : usarRender
           ? colorido
-            ? <img src={colorir ? colorido.previa : colorido.previaOriginal} alt={colorir ? `${nome} colorido` : nome}
+            ? <img src={colorir ? colorido.previa : colorido.previaOriginal} alt={colorir ? `${nome} em cores` : nome}
                 style={{ width:"100%", height:"auto", display:"block", borderRadius:4, background:"#fff" }} />
-            : <p style={{ color:"#e8d5a0", fontSize:13, margin:"auto" }}>{colorir ? "Colorindo..." : "Carregando..."}</p>
+            : <p style={{ color:"#e8d5a0", fontSize:13, margin:"auto" }}>{colorir ? "Preparando..." : "Carregando..."}</p>
           : isPdf
             ? <iframe src={viewerUrl} title={nome} style={{ width:"100%", height:"100%", border:"none", borderRadius:8, background:"#fff" }} />
             : <img src={url} alt={nome} style={{ maxWidth:"100%", maxHeight:"100%", borderRadius:8, objectFit:"contain" }} />
@@ -298,8 +298,8 @@ export default function CarteiraCliente() {
       // o manifesto do site (o do admin, em index.html) não vale aqui: a carteira instala com o dela, que abre neste link
       document.querySelectorAll('link[rel="manifest"]').forEach(l => { manifestosDoSite.push(l); l.remove(); });
       const manifest = {
-        name: "Carteira CAC",
-        short_name: "Carteira CAC",
+        name: "CAC em Dia",
+        short_name: "CAC em Dia",
         description: marca.nome,
         id: `${window.location.origin}/carteira/${id}`,
         start_url: `${window.location.origin}/carteira/${id}?app=1`, // ?app=1: aberta pelo aplicativo da própria carteira
@@ -316,11 +316,11 @@ export default function CarteiraCliente() {
       addToHead(appleIcon);
       const appleMeta = document.createElement("meta"); appleMeta.name = "apple-mobile-web-app-capable"; appleMeta.content = "yes";
       addToHead(appleMeta);
-      const appleTitle = document.createElement("meta"); appleTitle.name = "apple-mobile-web-app-title"; appleTitle.content = "Carteira CAC";
+      const appleTitle = document.createElement("meta"); appleTitle.name = "apple-mobile-web-app-title"; appleTitle.content = "CAC em Dia";
       addToHead(appleTitle);
       const themeColor = document.createElement("meta"); themeColor.name = "theme-color"; themeColor.content = "#c9a227";
       addToHead(themeColor);
-      document.title = "Carteira CAC";
+      document.title = "CAC em Dia";
     };
 
     // sem o manifesto do site enquanto a marca não chega (instalar nesse intervalo levaria o ícone da Passarinho)
@@ -627,7 +627,7 @@ export default function CarteiraCliente() {
           {/* Card cliente */}
           <div style={{ position:"relative", background:CARD_BG, borderRadius:16, padding:"18px 20px", marginBottom:12, border:`1px solid ${GOLD_BORDER}`, backdropFilter:"blur(12px)" }}>
             <div style={{ paddingRight:48 }}>
-              <p style={{ color:GOLD, fontSize:10, margin:"0 0 4px", textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ Carteira Digital</p>
+              <p style={{ color:GOLD, fontSize:10, margin:"0 0 4px", textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ CAC em Dia</p>
               <h1 style={{ color:FG, fontSize:24, fontWeight:800, margin:0, fontFamily:FONT }}>{primeiroNome(data.nome)}</h1>
               <p style={{ color:FG_MUTED, fontSize:12, margin:"4px 0 0", fontFamily:FONT }}>{data.nome}</p>
               {/* Link de acompanhamento do processo (status na PF), pelo cliente com o mesmo CPF em Clientes Armas */}
@@ -641,7 +641,7 @@ export default function CarteiraCliente() {
               {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
               {data.acompanhamento && data.pago === false && (
                 <p style={{ margin:"8px 0 0", color:"#5fda8a", fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
-                  ☝️ O acompanhamento do processo é <b>grátis</b>. Não precisa pagar a Carteira CAC para acompanhar.
+                  ☝️ O acompanhamento do processo é <b>grátis</b>. Não precisa pagar o CAC em Dia para acompanhar.
                 </p>
               )}
             </div>
@@ -764,7 +764,7 @@ export default function CarteiraCliente() {
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, margin:"0 0 14px" }}>
-              <p style={{ color:GOLD, fontSize:10, margin:0, textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ Seus Documentos</p>
+              <p style={{ color:GOLD, fontSize:10, margin:0, textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ Documentos</p>
               {(docsMap.cr?.length || docsMap.craf?.length) ? <ChaveColorir ligada={colorir} onChange={setColorir} /> : null}
             </div>
             <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
@@ -1011,8 +1011,8 @@ function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () 
 function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string; nomeMarca: string; aoPagar: () => void }) {
   return (
     <div style={{ background: C.CARD, borderRadius: 16, padding: "18px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
-      <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 Carteira Digital</p>
-      <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Carteira CAC</h2>
+      <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 CAC em Dia</p>
+      <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>A gente cuida dos seus prazos</h2>
       <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
         Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (vence todo dia 7) você tem:<br />
         ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />

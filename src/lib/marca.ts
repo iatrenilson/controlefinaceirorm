@@ -14,7 +14,7 @@ const daLinha = (d: { nome?: string | null; logo_url?: string | null; whatsapp?:
   d && (d.nome || d.logo_url) ? { nome: d.nome || MARCA_PADRAO.nome, logo: d.logo_url || "", whatsapp: soNumeros(d.whatsapp), propria: true } : MARCA_PADRAO;
 
 // não deu para saber de quem é o cliente (sem internet na primeira vez): página sem logo, nunca a do dono do sistema
-export const MARCA_NEUTRA: Marca = { nome: "Carteira CAC", logo: "", whatsapp: MARCA_PADRAO.whatsapp, propria: true };
+export const MARCA_NEUTRA: Marca = { nome: "CAC em Dia", logo: "", whatsapp: MARCA_PADRAO.whatsapp, propria: true };
 
 let cache: Marca | null = null;
 let carregando: Promise<Marca> | null = null;

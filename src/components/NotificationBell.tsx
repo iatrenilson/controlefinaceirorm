@@ -380,7 +380,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
         <DialogHeader>
           <DialogTitle>🔔 Ativar avisos de vencimento?</DialogTitle>
           <DialogDescription>
-            Receba neste celular, às 9h, 13h e 18h, a lista dos documentos vencidos da Carteira CAC.
+            Receba neste celular, às 9h, 13h e 18h, a lista dos documentos vencidos do CAC em Dia.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
@@ -423,8 +423,8 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
 
         <ScrollArea className="flex-1 overflow-auto">
           {[
-            { lista: avisos.filter(a => a.vencido), titulo: "Carteira CAC — documentos vencidos", cor: "text-destructive", fundo: "bg-destructive/10", ponto: "bg-destructive" },
-            { lista: avisos.filter(a => !a.vencido), titulo: "Carteira CAC — vencem em breve", cor: "text-amber-500", fundo: "bg-amber-500/10", ponto: "bg-amber-500" },
+            { lista: avisos.filter(a => a.vencido), titulo: "CAC em Dia — documentos vencidos", cor: "text-destructive", fundo: "bg-destructive/10", ponto: "bg-destructive" },
+            { lista: avisos.filter(a => !a.vencido), titulo: "CAC em Dia — vencem em breve", cor: "text-amber-500", fundo: "bg-amber-500/10", ponto: "bg-amber-500" },
           ].filter(sec => sec.lista.length > 0).map(sec => (
             <div key={sec.titulo} className="border-b">
               <p className={`px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider ${sec.cor}`}>{sec.titulo}</p>

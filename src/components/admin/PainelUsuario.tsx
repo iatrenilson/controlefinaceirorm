@@ -132,7 +132,7 @@ export function PainelUsuario({ usuario, onClose }: { usuario: { user_id: string
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               <Numero titulo="Clientes Armas" valor={d.armas.length} />
-              <Numero titulo="Carteira Digital" valor={d.carteira.length} />
+              <Numero titulo="CAC em Dia" valor={d.carteira.length} />
               <Numero titulo="Empréstimos" valor={d.emprestimos.length} sub={`${brl(totalEmprestado)} · carteira ${brl(d.carteiraSaldo)}`} />
               <Numero titulo="Contas em aberto" valor={emAberto.length} sub={brl(emAberto.reduce((s, f) => s + Number(f.valor || 0), 0))} />
               <Numero titulo="Delay: contas" valor={d.delayClientes.length} sub={`${d.delayTransacoes} lançamentos`} />
@@ -164,7 +164,7 @@ export function PainelUsuario({ usuario, onClose }: { usuario: { user_id: string
               </TabsContent>
 
               <TabsContent value="carteira">
-                <Lista vazio="Nenhum cliente na Carteira Digital." linhas={filtra(d.carteira).map(c => (
+                <Lista vazio="Nenhum cliente no CAC em Dia." linhas={filtra(d.carteira).map(c => (
                   <Linha key={c.id}><span className="flex-1 font-medium">{c.nome}</span><span className="text-xs text-foreground/75">{c.cpf || "Sem CPF"}</span>
                     <span className="text-xs text-foreground/75">{dataBr(c.created_at)}</span></Linha>
                 ))} />

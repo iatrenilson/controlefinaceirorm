@@ -40,7 +40,7 @@ serve(async (req) => {
       const { data: dono } = await sb.from("carteira_clientes").select("owner_id, nome").eq("id", cart.id).single();
       if (dono?.owner_id) await sb.from("notifications").insert({
         titulo: `🗑️ ${dono.nome} apagou ${TIPOS[doc.tipo] === "Certificado" ? "um certificado" : "o " + (TIPOS[doc.tipo] || doc.tipo)}`,
-        mensagem: `Pela Carteira CAC${doc.nome_arma ? ` (arma: ${doc.nome_arma})` : ""}.`, created_by: dono.owner_id, target_user_id: dono.owner_id,
+        mensagem: `Pelo CAC em Dia${doc.nome_arma ? ` (arma: ${doc.nome_arma})` : ""}.`, created_by: dono.owner_id, target_user_id: dono.owner_id,
       });
       return json({ ok: true });
     }
@@ -80,7 +80,7 @@ serve(async (req) => {
       const arma = curto(form.get("nome_arma"), 80);
       await sb.from("notifications").insert({
         titulo: `📤 ${dono.nome} enviou ${TIPOS[tipo] === "Certificado" ? "um certificado" : "o " + TIPOS[tipo]}`,
-        mensagem: `Pela Carteira CAC${arma ? ` (arma: ${arma})` : ""}. Confira em Carteira Digital.`,
+        mensagem: `Pelo CAC em Dia${arma ? ` (arma: ${arma})` : ""}. Confira em CAC em Dia.`,
         created_by: dono.owner_id, target_user_id: dono.owner_id,
       });
     }

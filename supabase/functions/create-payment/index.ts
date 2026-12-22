@@ -157,7 +157,7 @@ async function pixCarteira(corpo: any): Promise<Response> {
     headers: { Authorization: `Bearer ${mpToken}`, "Content-Type": "application/json", "X-Idempotency-Key": `cart-${cid}-${Date.now()}` },
     body: JSON.stringify({
       transaction_amount: conta.valor,
-      description: "Carteira Digital CAC — " + (conta.renovacao ? "mensal" : "até o dia 7"),
+      description: "CAC em Dia — " + (conta.renovacao ? "mensal" : "até o dia 7"),
       payment_method_id: "pix",
       payer: { email: "cliente.carteira@rwinvestimentos.com.br" },
       external_reference: `carteira:${cid}`,

@@ -50,11 +50,11 @@ function numeroWhats(tel) {
 const ASSINA = "_Passarinho Assessoria Bélica_";
 function textoRenovacao(etapa, nome, venc, valor, link) {
   const ola = `Olá${nome ? ", " + nome : ""}! 👋`;
-  const pagar = "Para pagar, copie o código Pix da próxima mensagem e cole no app do seu banco (Pix → *Pix copia e cola*). A carteira é liberada na hora.";
-  if (etapa === "antes") return [ola, "", `Sua *Carteira CAC* vence no dia *${br(venc)}*. Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
-  if (etapa === "dia") return [ola, "", `Sua *Carteira CAC* vence *hoje* (${br(venc)}). Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
-  return [ola, "", `Sua *Carteira CAC* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados nela (o acompanhamento do processo continua grátis).`,
-    `Para liberar de novo: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
+  const pagar = "Para pagar, copie o código Pix da próxima mensagem e cole no app do seu banco (Pix → *Pix copia e cola*). O acesso é liberado na hora.";
+  if (etapa === "antes") return [ola, "", `Sua assinatura do *CAC em Dia* vence no dia *${br(venc)}*. Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
+  if (etapa === "dia") return [ola, "", `Sua assinatura do *CAC em Dia* vence *hoje* (${br(venc)}). Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
+  return [ola, "", `Sua assinatura do *CAC em Dia* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados (o acompanhamento do processo continua grátis).`,
+    `Para liberar de novo: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
 }
 // 2026-12-22, o usuário: a carteira dá direito a 1 renovação de guia de tráfego a cada 6 meses de uso, "com a taxa e o serviço incluso"
 // (mesmo texto do site: src/lib/guiasCarteira.ts)
@@ -62,13 +62,13 @@ function textoOferta(nome, link) {
   return [
     `Olá${nome ? ", " + nome : ""}! 👋`, "",
     "Você sabia que a sua *guia de tráfego vence a cada 6 meses*? Se passar do prazo, você fica irregular para levar a arma ao clube.", "",
-    "Com a *Carteira CAC* você tem direito a *1 renovação de guia de tráfego a cada 6 meses de uso* (2 por ano), com *taxa e serviço inclusos*. ✅", "",
-    "Você não perde mais nenhum prazo:",
+    "Com o *CAC em Dia* você tem direito a *1 renovação de guia de tráfego a cada 6 meses de uso* (2 por ano), com *taxa e serviço inclusos*. ✅", "",
+    "A gente cuida dos seus prazos:",
     "🔔 Aviso no celular *antes* de cada documento vencer",
-    "📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet",
+    "📄 CR, CRAF e guia de tráfego à mão, até sem internet",
     "📤 Você mesmo adiciona seus documentos", "",
     "Tudo por *R$ 29,99 por mês* (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7).", "",
-    `👉 Ative pela sua carteira: ${link}`, "",
+    `👉 Ative pelo seu link: ${link}`, "",
     "O acompanhamento do processo continua grátis.", "", ASSINA,
   ].join("\n");
 }

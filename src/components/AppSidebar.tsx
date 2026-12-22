@@ -277,10 +277,10 @@ export function AppSidebar() {
                   </SidebarMenuItem>
 
                   <SidebarMenuItem>
-                    <SidebarMenuButton asChild tooltip="Carteira Digital">
+                    <SidebarMenuButton asChild tooltip="CAC em Dia">
                       <NavLink to="/carteira-digital" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <Wallet className="h-[18px] w-[18px]" />
-                        <span>Carteira Digital</span>
+                        <span>CAC em Dia</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
