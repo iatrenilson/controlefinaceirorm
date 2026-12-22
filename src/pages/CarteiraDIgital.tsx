@@ -775,7 +775,10 @@ export default function CarteiraDIgital() {
   const daConta = (c: CartCliente) => conta === "todas" || (conta === "minhas" ? c.owner_id === euId : c.owner_id === conta);
   const outrasContas = [...new Set(clientes.map(c => c.owner_id).filter(o => o && o !== euId))] as string[];
   const nomeConta = (o?: string) => (o && nomesContas.get(o)) || "Outra conta";
-  const filtrados = clientes.filter(c => daConta(c) && (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca));
+  // sempre os pagos primeiro; dentro de cada parte, ordem alfabética (2026-12-22, o usuário pediu)
+  const estaPaga = (c: CartCliente) => !!c.paga_ate && new Date(c.paga_ate) > new Date();
+  const filtrados = clientes.filter(c => daConta(c) && (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca))
+    .sort((a, b) => Number(estaPaga(b)) - Number(estaPaga(a)) || a.nome.trim().localeCompare(b.nome.trim(), "pt-BR", { sensitivity: "base" }));
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto">
@@ -869,7 +872,7 @@ export default function CarteiraDIgital() {
                         ? <p className="text-xs text-muted-foreground">{c.telArmas} <span className="text-[10px] opacity-70">(do cadastro Clientes Armas)</span></p>
                         : <p className="text-xs font-semibold text-amber-500">⚠️ Sem número de WhatsApp</p>}
                     {(() => {
-                      const paga = !!c.paga_ate && new Date(c.paga_ate) > new Date();
+                      const paga = estaPaga(c);
                       return (
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                           <span className={`rounded border px-1.5 py-0.5 font-semibold ${paga ? "border-green-500/40 bg-green-500/10 text-green-400" : "border-red-500/40 bg-red-500/10 text-red-400"}`}>
