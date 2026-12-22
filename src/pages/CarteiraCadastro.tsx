@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { usarIconeDaMarca } from "@/lib/marca";
+import { GUIAS_DIREITO, GUIAS_INCLUSO } from "@/lib/guiasCarteira";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -97,9 +98,10 @@ export default function CarteiraCadastro() {
           <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>✦ Carteira CAC</p>
           <h1 style={{ color: C.FG, fontSize: 22, fontWeight: 800, margin: "0 0 8px" }}>Seus documentos de CAC no celular</h1>
           <p style={{ color: C.MUTED, fontSize: 13, margin: 0, lineHeight: 1.7 }}>
-            A <b style={{ color: C.FG }}>GT vence a cada 6 meses</b>. Com a Carteira CAC você não perde nenhum prazo:<br />
+            A <b style={{ color: C.FG }}>guia de tráfego vence a cada 6 meses</b>. Com a Carteira CAC você não perde nenhum prazo:<br />
+            ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />
             🔔 Aviso no celular antes de cada documento vencer<br />
-            📄 CR, CRAF e GT sempre com você, até sem internet<br />
+            📄 CR, CRAF e guia de tráfego sempre com você, até sem internet<br />
             📤 Você mesmo adiciona seus documentos<br />
             💳 <b style={{ color: C.GOLD }}>R$ 29,99 por mês</b> (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7)
           </p>

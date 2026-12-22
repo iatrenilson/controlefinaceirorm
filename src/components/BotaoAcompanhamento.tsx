@@ -1,4 +1,5 @@
 import { ClipboardList, Copy, ExternalLink, MessageCircle, FileText } from "lucide-react";
+import { GUIAS_WHATS } from "@/lib/guiasCarteira";
 import { toast } from "sonner";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -61,7 +62,8 @@ async function montarMensagem(clienteId: string, nome: string, link: string, app
   const parceiro = !!user && user.id !== "20021508-9edb-4f51-868d-75ebb2ae0215";
   const comercial = parceiro ? [
     "",
-    "💳 *Carteira CAC:* seu CR, CRAF e GT sempre no celular (até sem internet) e aviso *antes* de cada documento vencer. A *GT vence a cada 6 meses*: com a carteira você não perde o prazo.",
+    "💳 *Carteira CAC:* seu CR, CRAF e guia de tráfego sempre no celular (até sem internet) e aviso *antes* de cada documento vencer. A *guia de tráfego vence a cada 6 meses*: com a carteira você não perde o prazo.",
+    GUIAS_WHATS,
     "Por *R$ 29,99 por mês*, é só ativar pelo mesmo link acima.",
   ] : [];
   // instalar para receber os avisos, em poucas linhas (caminho do iPhone passado pelo usuário)

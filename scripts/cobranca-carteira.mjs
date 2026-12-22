@@ -56,12 +56,13 @@ function textoRenovacao(etapa, nome, venc, valor, link) {
   return [ola, "", `Sua *Carteira CAC* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados nela (o acompanhamento do processo continua grátis).`,
     `Para liberar de novo: *${reais(valor)}*.`, "", pagar, "", `👉 Sua carteira: ${link}`, "", ASSINA].join("\n");
 }
-// 2026-12-22, o usuário: a carteira dá direito a 2 renovações de guia de tráfego por ano, "com a taxa e o serviço incluso"
+// 2026-12-22, o usuário: a carteira dá direito a 1 renovação de guia de tráfego a cada 6 meses de uso, "com a taxa e o serviço incluso"
+// (mesmo texto do site: src/lib/guiasCarteira.ts)
 function textoOferta(nome, link) {
   return [
     `Olá${nome ? ", " + nome : ""}! 👋`, "",
     "Você sabia que a sua *guia de tráfego vence a cada 6 meses*? Se passar do prazo, você fica irregular para levar a arma ao clube.", "",
-    "Com a *Carteira CAC* você tem direito a *2 renovações de guia de tráfego por ano*, com a *taxa e o serviço inclusos*. ✅", "",
+    "Com a *Carteira CAC* você tem direito a *1 renovação de guia de tráfego a cada 6 meses de uso* (2 por ano), com *taxa e serviço inclusos*. ✅", "",
     "E não perde mais nenhum prazo:",
     "🔔 Aviso no celular *antes* de cada documento vencer",
     "📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet",

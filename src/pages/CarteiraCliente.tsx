@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, Trash2 } from "lucide-react";
 import { manterAtualizado } from "@/lib/atualizarApp";
+import { GUIAS_DIREITO, GUIAS_INCLUSO } from "@/lib/guiasCarteira";
 import { docColorido, type DocColorido, type ModeloDoc } from "@/lib/crColorido";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
@@ -1014,9 +1015,10 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
       <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>Carteira CAC</h2>
       <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
         Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (vence todo dia 7) você tem:<br />
-        📄 CR, CRAF e GT sempre no celular, até sem internet<br />
+        ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />
+        📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet<br />
         🔔 Aviso antes de cada documento vencer<br />
-        ✅ A consulta do processo continua grátis
+        🔎 A consulta do processo continua grátis
       </p>
       <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
       <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para Passarinho Assessoria Bélica. Depois, {VALOR_CARTEIRA} todo dia 7.</p>
