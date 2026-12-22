@@ -826,8 +826,9 @@ const Index = () => {
                       const total = itens.reduce((s, i) => s + i.valor, 0);
                       const isMp = nome === "MERCADO PAGO";
                       const isNu = nome === "NUBANK";
+                      const isPic = nome === "PICPAY";
                       return (
-                        <span key={nome} className={`text-xs font-mono rounded px-1.5 py-0.5 border ${isMp ? "text-blue-300 bg-blue-600/15 border-blue-500/30" : isNu ? "text-purple-300 bg-purple-600/15 border-purple-500/30" : "text-blue-300 bg-blue-500/10 border-blue-500/20"}`}>
+                        <span key={nome} className={`text-xs font-mono rounded px-1.5 py-0.5 border ${isMp ? "text-blue-300 bg-blue-600/15 border-blue-500/30" : isNu ? "text-purple-300 bg-purple-600/15 border-purple-500/30" : isPic ? "text-green-300 bg-green-600/15 border-green-500/30" : "text-blue-300 bg-blue-500/10 border-blue-500/20"}`}>
                           {nome}: R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       );
@@ -921,6 +922,7 @@ const Index = () => {
                       const expandido = cartaoExpandidos.has(nomeCartao);
                       const isMp = nomeCartao === "MERCADO PAGO";
                       const isNu = nomeCartao === "NUBANK";
+                      const isPic = nomeCartao === "PICPAY";
                       return (
                         <div key={nomeCartao} className="rounded-lg border border-blue-500/15 overflow-hidden">
                           <button
@@ -929,12 +931,12 @@ const Index = () => {
                             className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-blue-500/5 transition-colors"
                           >
                             <div className="flex items-center gap-2">
-                              <CreditCard className={`h-3.5 w-3.5 ${isNu ? "text-purple-400" : "text-blue-400"}`} />
-                              <span className={`text-sm font-bold ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</span>
+                              <CreditCard className={`h-3.5 w-3.5 ${isNu ? "text-purple-400" : isPic ? "text-green-400" : "text-blue-400"}`} />
+                              <span className={`text-sm font-bold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>{nomeCartao}</span>
                               <span className="text-[10px] text-muted-foreground">{itens.length} item{itens.length !== 1 ? "s" : ""}</span>
                             </div>
                             <div className="flex items-center gap-3">
-                              <span className={`text-sm font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>
+                              <span className={`text-sm font-mono font-semibold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>
                                 -R$ {totalCartao.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                               {expandido ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
@@ -1039,18 +1041,19 @@ const Index = () => {
                   }).map(([nomeCartao, itens]) => {
                     const total = itens.reduce((s, i) => s + i.valor, 0);
                     const isNu = nomeCartao === "NUBANK";
+                    const isPic = nomeCartao === "PICPAY";
                     const vencMin = itens.filter(i => i.data_vencimento).sort((a, b) => (a.data_vencimento ?? "").localeCompare(b.data_vencimento ?? ""))[0]?.data_vencimento;
                     return (
-                      <div key={`cartao-m-${nomeCartao}`} className={`border rounded-lg p-3 space-y-1 ${isNu ? "border-purple-500/30 bg-purple-500/5" : "border-blue-500/30 bg-blue-500/5"}`}>
+                      <div key={`cartao-m-${nomeCartao}`} className={`border rounded-lg p-3 space-y-1 ${isNu ? "border-purple-500/30 bg-purple-500/5" : isPic ? "border-green-500/30 bg-green-500/5" : "border-blue-500/30 bg-blue-500/5"}`}>
                         <div className="flex items-center justify-between">
-                          <Badge variant="outline" className={isNu ? "border-purple-500/40 text-purple-400" : "border-blue-500/40 text-blue-400"}>
+                          <Badge variant="outline" className={isNu ? "border-purple-500/40 text-purple-400" : isPic ? "border-green-500/40 text-green-400" : "border-blue-500/40 text-blue-400"}>
                             <CreditCard className="h-3 w-3 mr-1" />Cartão
                           </Badge>
                           <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/30">Em Aberto</Badge>
                         </div>
-                        <p className={`text-sm font-bold ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</p>
+                        <p className={`text-sm font-bold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>{nomeCartao}</p>
                         <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-                          <span>Valor: <span className={`font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>-R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
+                          <span>Valor: <span className={`font-mono font-semibold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>-R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
                           <span>Itens: <span className="text-foreground">{itens.length}</span></span>
                           <span>Vencimento: <span className="text-foreground">{vencMin ? format(parseISO(vencMin), "dd/MM/yy") : "—"}</span></span>
                         </div>
@@ -1142,18 +1145,19 @@ const Index = () => {
                       }).map(([nomeCartao, itens]) => {
                         const total = itens.reduce((s, i) => s + i.valor, 0);
                         const isNu = nomeCartao === "NUBANK";
+                        const isPic = nomeCartao === "PICPAY";
                         const vencMin = itens.filter(i => i.data_vencimento).sort((a, b) => (a.data_vencimento ?? "").localeCompare(b.data_vencimento ?? ""))[0]?.data_vencimento;
                         const mes = filtroMes === "todos" ? format(new Date(), "yyyy-MM") : filtroMes;
                         const pago = cartaoPagos.has(`${nomeCartao}|${mes}`);
                         return (
-                          <TableRow key={`cartao-${nomeCartao}`} className={isNu ? "bg-purple-500/5 hover:bg-purple-500/10" : "bg-blue-500/5 hover:bg-blue-500/10"}>
+                          <TableRow key={`cartao-${nomeCartao}`} className={isNu ? "bg-purple-500/5 hover:bg-purple-500/10" : isPic ? "bg-green-500/5 hover:bg-green-500/10" : "bg-blue-500/5 hover:bg-blue-500/10"}>
                             <TableCell>
-                              <Badge variant="outline" className={isNu ? "border-purple-500/40 text-purple-400" : "border-blue-500/40 text-blue-400"}>
+                              <Badge variant="outline" className={isNu ? "border-purple-500/40 text-purple-400" : isPic ? "border-green-500/40 text-green-400" : "border-blue-500/40 text-blue-400"}>
                                 <CreditCard className="h-3 w-3 mr-1" />Cartão
                               </Badge>
                             </TableCell>
-                            <TableCell className={`font-bold ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</TableCell>
-                            <TableCell className={`font-mono font-semibold ${isNu ? "text-purple-300" : "text-blue-300"}`}>
+                            <TableCell className={`font-bold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>{nomeCartao}</TableCell>
+                            <TableCell className={`font-mono font-semibold ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>
                               -R$ {total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                             <TableCell className="text-center text-muted-foreground">—</TableCell>
@@ -1326,12 +1330,13 @@ const Index = () => {
                   {cartoesPagosEntries.map(([nomeCartao, cartItens]) => {
                     const total = cartItens.reduce((s, i) => s + i.valor, 0);
                     const isNu = nomeCartao === "NUBANK";
+                    const isPic = nomeCartao === "PICPAY";
                     return (
                       <div key={`cartao-pago-${nomeCartao}`} className="flex items-center justify-between rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2">
                         <div className="flex items-center gap-3 min-w-0">
                           <CheckCircle className="h-4 w-4 text-green-500 shrink-0" />
                           <div className="min-w-0">
-                            <p className={`font-semibold text-sm truncate ${isNu ? "text-purple-300" : "text-blue-300"}`}>{nomeCartao}</p>
+                            <p className={`font-semibold text-sm truncate ${isNu ? "text-purple-300" : isPic ? "text-green-300" : "text-blue-300"}`}>{nomeCartao}</p>
                             <p className="text-[11px] text-muted-foreground">Cartão pago</p>
                           </div>
                         </div>
