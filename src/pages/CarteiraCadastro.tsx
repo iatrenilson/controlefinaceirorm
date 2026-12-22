@@ -1,10 +1,10 @@
 // Cadastro aberto da Carteira CAC (2026-12-21, o usuário: link externo para quem não é cliente). A pessoa põe o nome
 // completo e o WhatsApp (DDD + 9 + 8 números, obrigatório) e cai direto na carteira nova para pagar o Pix.
 // A carteira é criada pela função do banco criar_carteira_publica (na conta da Passarinho, bloqueada até pagar).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { usarIconeDaMarca } from "@/lib/marca";
-import { GUIAS_DIREITO, GUIAS_INCLUSO } from "@/lib/guiasCarteira";
+import { ComoFunciona } from "@/components/ComoFunciona";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -13,7 +13,7 @@ const DDDS = new Set([11,12,13,14,15,16,17,18,19,21,22,24,27,28,31,32,33,34,35,3
   61,62,63,64,65,66,67,68,69,71,73,74,75,77,79,81,82,83,84,85,86,87,88,89,91,92,93,94,95,96,97,98,99]);
 const LS_MINHAS = "carteira_cadastros_aparelho";
 
-const C = { BG: "#0b0908", GOLD: "#d4a730", GOLD_DIM: "rgba(212,167,48,0.12)", BORDA: "rgba(212,167,48,0.22)", CARD: "#131110", FG: "#ede7d9", MUTED: "#807060", ERRO: "#ef4444", FONT: "'Space Grotesk', system-ui, sans-serif" };
+const C = { BG: "#0b0908", GOLD: "#d4a730", GOLD_DIM: "rgba(212,167,48,0.12)", BORDA: "rgba(212,167,48,0.22)", CARD: "#131110", FG: "#ede7d9", MUTED: "#a89a84", ERRO: "#ef4444", FONT: "'Space Grotesk', system-ui, sans-serif" };
 
 const soNumeros = (v: string) => v.replace(/\D/g, "").replace(/^55(?=\d{11}$)/, "").slice(0, 11);
 const mascara = (d: string) => d.length <= 2 ? (d ? `(${d}` : "") : d.length <= 7 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
@@ -57,6 +57,7 @@ export default function CarteiraCadastro() {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<"" | "existe" | "limite" | "geral">("");
   const jaFeitas = minhas();
+  const formulario = useRef<HTMLDivElement>(null);
   const eNome = erroNome(nome), eTel = erroTelefone(tel);
 
   const criar = async () => {
@@ -84,31 +85,44 @@ export default function CarteiraCadastro() {
     color: C.FG, fontSize: 16, padding: "0 14px", fontFamily: C.FONT, outline: "none" } as const);
   const zap = (texto: string) => `https://wa.me/${marca?.whatsapp || WHATS_PASSARINHO}?text=${encodeURIComponent(texto)}`;
   const nomeMarca = marca?.nome || "";
+  const PERGUNTAS = [
+    { p: "Preciso já ser cliente?", r: "Não. Qualquer CAC pode criar o seu, mesmo que os documentos tenham sido feitos em outro lugar." },
+    { p: "Como eu pago?", r: "Por Pix, dentro do próprio aplicativo. São R$ 29,99 por mês, com vencimento todo dia 7. No primeiro pagamento você paga só os dias que faltam até o dia 7, e libera na hora." },
+    { p: "O que está incluído?", r: "1 renovação de guia de tráfego a cada 6 meses de uso, com taxa e serviço. Outros serviços, como renovação de CR e CRAF, são combinados com você antes." },
+    { p: "Preciso baixar na loja?", r: "Não. Abre por um link e você coloca na tela do celular em poucos toques, no Android e no iPhone." },
+  ];
 
   return (
     <div style={{ minHeight: "100vh", fontFamily: C.FONT, background: `radial-gradient(ellipse at 10% 0%, rgba(212,167,48,0.08) 0%, transparent 50%), ${C.BG}`, padding: "0 0 40px" }}>
-      <div style={{ background: "linear-gradient(180deg, rgba(212,167,48,0.10) 0%, transparent 100%)", borderBottom: `1px solid ${C.BORDA}`, padding: "24px 16px 18px", textAlign: "center", marginBottom: 18 }}>
-        {marca?.logo ? <img src={marca.logo} alt={nomeMarca} style={{ height: 120, maxWidth: "80%", objectFit: "contain", display: "block", margin: "0 auto 8px", filter: "drop-shadow(0 4px 20px rgba(212,167,48,0.40))" }} />
-          : <div style={{ height: marca ? 0 : 120 }} />}
-        <p style={{ color: C.GOLD, fontSize: 10, margin: 0, letterSpacing: "0.20em", fontWeight: 700 }}>{nomeMarca.toUpperCase()}</p>
-      </div>
+      <style>{`
+        .venda{max-width:980px;margin:0 auto;padding:22px 16px 0}
+        .venda-topo{text-align:center;max-width:620px;margin:0 auto}
+        .venda h1{font-size:clamp(30px,7.4vw,46px);line-height:1.1;letter-spacing:-0.02em;font-weight:700;margin:14px 0 10px;text-wrap:balance}
+        .venda-baixo{display:grid;gap:28px;margin-top:36px}
+        .venda-perg summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;padding:14px 0;font-size:15px;font-weight:600}
+        .venda-perg summary::-webkit-details-marker{display:none}
+        .venda-perg summary::after{content:"+";color:#d4a730;font-size:20px;line-height:1}
+        .venda-perg details[open] summary::after{content:"–"}
+        .venda button:focus-visible,.venda a:focus-visible,.venda summary:focus-visible,.venda input:focus-visible{outline:2px solid #d4a730;outline-offset:2px}
+        @media(min-width:860px){.venda{padding-top:36px}.venda-baixo{grid-template-columns:1fr 1fr;gap:56px;margin-top:56px;align-items:start}}
+      `}</style>
+      <div className="venda">
+        <header className="venda-topo">
+          {marca?.logo ? <img src={marca.logo} alt={nomeMarca} style={{ height: 92, maxWidth: "70%", objectFit: "contain", display: "block", margin: "0 auto" }} />
+            : <div style={{ height: marca ? 0 : 92 }} />}
+          <h1 style={{ color: C.FG }}>Seu CAC em dia, sem você correr atrás</h1>
+          <p style={{ color: C.MUTED, fontSize: 16, lineHeight: 1.55, margin: "0 auto", maxWidth: 460 }}>A gente avisa antes de cada documento vencer e renova a sua guia de tráfego. <b style={{ color: C.FG, whiteSpace: "nowrap" }}>R$ 29,99 por mês.</b></p>
+          <button onClick={() => { formulario.current?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => formulario.current?.querySelector("input")?.focus({ preventScroll: true }), 600); }}
+            style={{ minHeight: 50, margin: "18px 0 30px", padding: "0 30px", borderRadius: 12, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Quero o meu</button>
+        </header>
 
-      <div style={{ maxWidth: 440, margin: "0 auto", padding: "0 14px" }}>
-        <div style={{ background: C.CARD, borderRadius: 16, padding: "20px 18px", border: `1px solid ${C.BORDA}`, marginBottom: 12 }}>
-          <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>✦ CAC em Dia</p>
-          <h1 style={{ color: C.FG, fontSize: 22, fontWeight: 800, margin: "0 0 8px" }}>Seu CAC em dia, sem você correr atrás</h1>
-          <p style={{ color: C.MUTED, fontSize: 13, margin: 0, lineHeight: 1.7 }}>
-            A <b style={{ color: C.FG }}>guia de tráfego vence a cada 6 meses</b>. A gente cuida dos seus prazos:<br />
-            ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />
-            🔔 Aviso no celular antes de cada documento vencer<br />
-            📄 CR, CRAF e guia de tráfego à mão, até sem internet<br />
-            📤 Você mesmo adiciona seus documentos<br />
-            💳 <b style={{ color: C.GOLD }}>R$ 29,99 por mês</b> (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7)
-          </p>
-        </div>
+        <ComoFunciona />
 
+        <div className="venda-baixo">
+        <div ref={formulario} style={{ scrollMarginTop: 16 }}>
         <div style={{ background: C.CARD, borderRadius: 16, padding: "20px 18px", border: `1px solid ${C.BORDA}` }}>
-          <h2 style={{ color: C.FG, fontSize: 17, fontWeight: 800, margin: "0 0 14px" }}>Comece agora</h2>
+          <h2 style={{ color: C.FG, fontSize: 17, fontWeight: 800, margin: "0 0 4px" }}>Crie o seu agora</h2>
+          <p style={{ color: C.MUTED, fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>R$ 29,99 por mês. No primeiro, você paga só os dias até o dia 7.</p>
 
           <label style={{ display: "block", color: C.FG, fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Nome completo *</label>
           <input value={nome} onChange={e => setNome(e.target.value)} onBlur={() => setTocou(t => ({ ...t, nome: true }))}
@@ -135,7 +149,7 @@ export default function CarteiraCadastro() {
             style={{ width: "100%", height: 50, marginTop: 18, borderRadius: 12, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 15, fontWeight: 800, cursor: enviando ? "wait" : "pointer", opacity: enviando ? 0.6 : 1, fontFamily: C.FONT }}>
             {enviando ? "Criando…" : "Criar meu CAC em Dia"}
           </button>
-          <p style={{ color: C.MUTED, fontSize: 11, textAlign: "center", margin: "10px 0 0" }}>Depois você paga por Pix e tudo libera na hora.</p>
+          <p style={{ color: C.MUTED, fontSize: 11, textAlign: "center", margin: "10px 0 0" }}>O próximo passo é o Pix. Libera na hora.</p>
         </div>
 
         {jaFeitas.length > 0 && (
@@ -143,12 +157,21 @@ export default function CarteiraCadastro() {
             Já tenho o meu: abrir ›
           </a>
         )}
-        <a href={zap("Olá! Tenho uma dúvida sobre o CAC em Dia.")} style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, padding: "14px 18px", background: "rgba(37,211,102,0.08)",
-          borderRadius: 16, textDecoration: "none", border: "1px solid rgba(37,211,102,0.25)" }}>
-          <span style={{ fontSize: 22 }}>📱</span>
-          <span><span style={{ display: "block", fontWeight: 700, fontSize: 14, color: "#5fda8a" }}>Dúvidas? WhatsApp</span>
-            <span style={{ display: "block", fontSize: 11, color: "#3a7a52" }}>{nomeMarca}</span></span>
-        </a>
+        </div>
+
+        <section className="venda-perg" aria-label="Perguntas">
+          <h2 style={{ color: C.FG, fontSize: 20, fontWeight: 700, margin: "0 0 6px" }}>Perguntas</h2>
+          {PERGUNTAS.map(q => (
+            <details key={q.p} style={{ borderBottom: `1px solid ${C.BORDA}`, color: C.FG }}>
+              <summary>{q.p}</summary>
+              <p style={{ color: C.MUTED, fontSize: 14, lineHeight: 1.6, margin: "0 0 14px" }}>{q.r}</p>
+            </details>
+          ))}
+          <a href={zap("Olá! Tenho uma dúvida sobre o CAC em Dia.")} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 10, color: "#5fda8a", fontSize: 14, fontWeight: 600, textDecoration: "none" }}>
+            Outra dúvida? Chame no WhatsApp ›
+          </a>
+        </section>
+        </div>
       </div>
     </div>
   );
