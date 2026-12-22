@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ShieldCheck, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-react";
 import { ultimaData } from "@/lib/avisosCarteira";
 import { paginasDoPdf } from "@/lib/carteiraOffline";
+import { docColorido } from "@/lib/crColorido";
 import { lerSerie, maisNovoPrimeiro, montarArmas, type Arma, type DocArma } from "@/lib/armasCarteira";
 
 // Modo abordagem (2026-12-22): a pessoa escolhe a arma e mostra CR, CRAF e guia dela juntos, em tela cheia. Funciona sem
-// internet com os documentos guardados no aparelho. Sempre o documento original (nunca o "Em cores").
+// internet com os documentos guardados no aparelho. CR e CRAF seguem a chave "Em cores" (2026-12-22, o usuário pediu).
 const OURO = "#d4a730", BORDA = "rgba(212,167,48,0.28)", CARTAO = "#131110", FUNDO = "#0b0908", TEXTO = "#ede7d9", APAGADO = "#a89a84";
 const VERDE = "#22c55e", VERMELHO = "#ef4444", FONTE = "'Space Grotesk', system-ui, sans-serif";
 
@@ -13,10 +14,10 @@ export function BotaoAbordagem({ onClick }: { onClick: () => void }) {
   return (
     <button onClick={onClick} style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, padding: "14px 18px", marginBottom: 12, background: CARTAO, borderRadius: 16,
       border: `1px solid ${OURO}`, cursor: "pointer", textAlign: "left", fontFamily: FONTE }}>
-      <ShieldCheck size={26} color={OURO} style={{ flexShrink: 0 }} aria-hidden />
+      <FolderOpen size={26} color={OURO} style={{ flexShrink: 0 }} aria-hidden />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", color: TEXTO, fontSize: 16, fontWeight: 700 }}>Documentos para a blitz</span>
-        <span style={{ display: "block", color: APAGADO, fontSize: 12, marginTop: 1 }}>Abre CR, CRAF e guia da arma juntos</span>
+        <span style={{ display: "block", color: TEXTO, fontSize: 16, fontWeight: 700 }}>Tudo em um só lugar</span>
+        <span style={{ display: "block", color: APAGADO, fontSize: 12, marginTop: 1 }}>CR, CRAF e guia da arma juntos</span>
       </span>
       <ChevronRight size={20} color={OURO} aria-hidden />
     </button>
@@ -34,17 +35,43 @@ function situacao(d?: DocArma): { cor: string; texto: string; ok: boolean; venci
 
 const ehImagem = (nome: string) => /\.(png|jpe?g|gif|webp)$/i.test(nome);
 const paginasProntas = new Map<string, Promise<string[]>>();
-function Folha({ doc, url, semInternet, onAbrir }: { doc: DocArma; url: string; semInternet: boolean; onAbrir: () => void }) {
+// tira a sobra de papel branco em volta, para o documento aparecer grande (tocando nele abre a folha inteira).
+// cartao (CR e CRAF): a linha tracejada de corte, que vai até a beira da folha, não conta como conteúdo.
+async function semSobra(src: string, cartao: boolean): Promise<string> {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const L = 600, A = Math.round(L * img.naturalHeight / img.naturalWidth), c = document.createElement("canvas");
+    c.width = L; c.height = A;
+    const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(img, 0, 0, L, A);
+    const px = x.getImageData(0, 0, L, A).data, cols = new Array(L).fill(0), lins = new Array(A).fill(0);
+    for (let y = 0; y < A; y++) for (let k = 0; k < L; k++) { const i = (y * L + k) * 4; if (Math.min(px[i], px[i + 1], px[i + 2]) < 240) { cols[k]++; lins[y]++; } }
+    const conta = (n: number) => n > (cartao ? 12 : 0), ult = (v: number[], ok: (n: number) => boolean) => { let i = v.length - 1; while (i >= 0 && !ok(v[i])) i--; return i; };
+    const x0 = cols.findIndex(conta), x1 = ult(cols, conta), y0 = lins.findIndex(n => n > 0), y1 = ult(lins, n => n > 0);
+    if (x0 < 0 || x1 - x0 < 60 || y1 - y0 < 30) return src;
+    const e = img.naturalWidth / L, m = 8, sx = Math.max(0, x0 - m) * e, sy = Math.max(0, y0 - m) * e;
+    const w = Math.min(img.naturalWidth, (x1 + m) * e) - sx, h = Math.min(img.naturalHeight, (y1 + m) * e) - sy;
+    c.width = w; c.height = h; c.getContext("2d")!.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.92);
+  } catch { return src; }
+}
+// em cores quando dá; PDF fora do modelo da PF sai no original
+async function abrirPaginas(url: string, cartao: boolean, modelo?: "cr" | "craf"): Promise<string[]> {
+  const r = modelo ? await docColorido(url, modelo).catch(() => null) : null;
+  return Promise.all((r ? [r.previa] : await paginasDoPdf(url)).map(p => semSobra(p, cartao)));
+}
+function Folha({ doc, url, semInternet, colorir, onAbrir }: { doc: DocArma; url: string; semInternet: boolean; colorir: boolean; onAbrir: () => void }) {
   const [paginas, setPaginas] = useState<string[] | "erro" | null>(null);
   const naoGuardado = semInternet && !url.startsWith("blob:");
   useEffect(() => {
     if (naoGuardado) return;
     let vivo = true; setPaginas(null);
     if (ehImagem(doc.arquivo_nome)) { setPaginas([url]); return; }
-    if (!paginasProntas.has(url)) paginasProntas.set(url, paginasDoPdf(url));
-    paginasProntas.get(url)!.then(p => { if (vivo) setPaginas(p); }, () => { paginasProntas.delete(url); if (vivo) setPaginas("erro"); });
+    const modelo = colorir && (doc.tipo === "cr" || doc.tipo === "craf") ? doc.tipo : undefined;
+    const chave = `${modelo ?? ""}|${url}`;
+    if (!paginasProntas.has(chave)) paginasProntas.set(chave, abrirPaginas(url, doc.tipo !== "gt", modelo));
+    paginasProntas.get(chave)!.then(p => { if (vivo) setPaginas(p); }, () => { paginasProntas.delete(chave); if (vivo) setPaginas("erro"); });
     return () => { vivo = false; };
-  }, [url, naoGuardado, doc.arquivo_nome]);
+  }, [url, naoGuardado, doc.arquivo_nome, doc.tipo, colorir]);
   const aviso = (t: string) => <p style={{ margin: 0, padding: "22px 12px", color: APAGADO, fontSize: 13, textAlign: "center" }}>{t}</p>;
   if (naoGuardado) return aviso("Este documento não foi salvo neste celular. Abra uma vez com internet para salvar.");
   if (!paginas) return aviso("Abrindo o documento…");
@@ -56,8 +83,8 @@ function Folha({ doc, url, semInternet, onAbrir }: { doc: DocArma; url: string; 
   );
 }
 
-export function ModoAbordagem({ docs, urlDoc, semInternet, onAbrir, onFechar }: {
-  docs: DocArma[]; urlDoc: (path: string) => string; semInternet: boolean; onAbrir: (doc: DocArma) => void; onFechar: () => void;
+export function ModoAbordagem({ docs, urlDoc, semInternet, colorir, onAbrir, onFechar }: {
+  docs: DocArma[]; urlDoc: (path: string) => string; semInternet: boolean; colorir: boolean; onAbrir: (doc: DocArma) => void; onFechar: () => void;
 }) {
   const [grupos, setGrupos] = useState<{ armas: Arma[]; soltos: DocArma[] } | null>(null);
   const [escolhida, setEscolhida] = useState<string | null>(null);
@@ -116,19 +143,19 @@ export function ModoAbordagem({ docs, urlDoc, semInternet, onAbrir, onFechar }: 
           <p style={{ margin: "1px 0 0", color: doc ? s.cor : VERMELHO, fontSize: 13, fontWeight: 600 }}>{doc ? s.texto : "Este documento não está no aplicativo"}</p>
           {extra}
         </div>
-        {doc && <Folha doc={doc} url={urlDoc(doc.arquivo_path)} semInternet={semInternet} onAbrir={() => onAbrir(doc)} />}
+        {doc && <Folha doc={doc} url={urlDoc(doc.arquivo_path)} semInternet={semInternet} colorir={colorir} onAbrir={() => onAbrir(doc)} />}
       </section>
     );
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Documentos para a blitz" data-ocupado style={{ position: "fixed", inset: 0, zIndex: 900, background: FUNDO, display: "flex", flexDirection: "column", fontFamily: FONTE }}>
+    <div role="dialog" aria-modal="true" aria-label="Tudo em um só lugar" data-ocupado style={{ position: "fixed", inset: 0, zIndex: 900, background: FUNDO, display: "flex", flexDirection: "column", fontFamily: FONTE }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(10px + env(safe-area-inset-top)) 12px 10px", borderBottom: `1px solid ${BORDA}`, flexShrink: 0 }}>
         {arma && (armas.length > 1 || soltos.length > 0) && (
           <button onClick={() => escolher(null)} aria-label="Trocar de arma" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: OURO, cursor: "pointer", flexShrink: 0 }}><ChevronLeft size={26} /></button>
         )}
         <div style={{ flex: 1, minWidth: 0, paddingLeft: 4 }}>
-          <p style={{ margin: 0, color: TEXTO, fontSize: 17, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{arma ? arma.nome : "Documentos para a blitz"}</p>
+          <p style={{ margin: 0, color: TEXTO, fontSize: 17, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{arma ? arma.nome : "Tudo em um só lugar"}</p>
           {arma?.serie && <p style={{ margin: 0, color: APAGADO, fontSize: 13 }}>Série {arma.serie}</p>}
         </div>
         <button onClick={() => window.history.back()} aria-label="Fechar" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 10, background: "none", border: `1px solid ${BORDA}`, color: OURO, cursor: "pointer", flexShrink: 0 }}><X size={22} /></button>

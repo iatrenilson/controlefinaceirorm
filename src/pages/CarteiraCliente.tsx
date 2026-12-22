@@ -215,7 +215,7 @@ export default function CarteiraCliente() {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc; docId?: string; original?: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; nome: string; modelo?: ModeloDoc; docId?: string } | null>(null);
   // Sem internet: data e hora da cópia mostrada, e os documentos guardados no aparelho (endereço original → blob:)
   const [salvoEm, setSalvoEm] = useState<number | null>(null);
   const [docsDaCopia, setDocsDaCopia] = useState<Record<string, string>>({});
@@ -574,9 +574,9 @@ export default function CarteiraCliente() {
           {atualizando ? "⟳ Atualizando…" : puxado >= 70 ? "↻ Solte para atualizar" : "↓ Puxe para atualizar"}
         </div>
       )}
-      {abordagem && <ModoAbordagem docs={data.docs ?? []} urlDoc={urlDoc} semInternet={!!salvoEm} onFechar={() => { setAbordagem(false); setPreview(null); }}
-        onAbrir={d => setPreview({ url: urlDoc(d.arquivo_path), nome: d.arquivo_nome, modelo: d.tipo === "cr" || d.tipo === "craf" ? d.tipo : undefined, original: true })} />}
-      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir && !preview.original} onColorir={v => { setColorir(v); setPreview(p => p && { ...p, original: false }); }} onClose={() => setPreview(null)} semInternet={!!salvoEm}
+      {abordagem && <ModoAbordagem docs={data.docs ?? []} urlDoc={urlDoc} semInternet={!!salvoEm} colorir={colorir} onFechar={() => { setAbordagem(false); setPreview(null); }}
+        onAbrir={d => setPreview({ url: urlDoc(d.arquivo_path), nome: d.arquivo_nome, modelo: d.tipo === "cr" || d.tipo === "craf" ? d.tipo : undefined })} />}
+      {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm}
         onExcluir={data?.pago && preview.docId ? async () => { await excluirDoc(preview.docId!); setPreview(null); } : undefined} />}
       {perguntarAvisos && pushEstado === "inativo" && (
         <div role="dialog" aria-modal="true" aria-labelledby="pergunta-avisos-titulo"
