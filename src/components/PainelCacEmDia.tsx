@@ -47,16 +47,20 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
   const prazos = prazosDosDocs(docs);
   const vencidos = prazos.filter(p => p.vencido), perto = prazos.filter(p => p.perto);
   const emDia = prazos.length - vencidos.length, semData = docs.length - prazos.length;
-  const cor = !prazos.length ? OURO : vencidos.length ? VERMELHO : perto.length ? AMARELO : VERDE;
+  // CR, CRAF e guia sempre têm validade: sem a data não dá para afirmar "Tudo em dia" (certificado pode não ter)
+  const faltaData = docs.filter(d => d.tipo !== "cert" && !ultimaData(d.data_validade || ""));
+  const cor = !prazos.length ? OURO : vencidos.length ? VERMELHO : perto.length ? AMARELO : faltaData.length ? OURO : VERDE;
   const pl = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
   const frase = !docs.length ? "Adicione seus documentos"
     : !prazos.length ? "Falta a validade dos documentos"
     : vencidos.length ? pl(vencidos.length, "documento vencido", "documentos vencidos")
     : perto.length ? pl(perto.length, "documento vence em breve", "documentos vencem em breve")
+    : faltaData.length ? pl(faltaData.length, "documento sem validade", "documentos sem validade")
     : "Tudo em dia";
   const apoio = !docs.length ? "Com eles aqui, a gente avisa antes de cada um vencer."
     : !prazos.length ? "Sem a data, não dá para avisar o vencimento. Fale com a assessoria."
     : vencidos.length || perto.length ? `${emDia} de ${prazos.length} no prazo`
+    : faltaData.length ? "Os outros estão no prazo. Peça para a assessoria incluir a data."
     : `Próximo prazo ${quando(prazos[0].dias)}`;
   const pedir = [...vencidos, ...perto];
   const texto = `Olá! Aqui é ${nome}. Quero renovar:\n` + pedir.map(p => `• ${p.nome}${p.arma ? ` (${p.arma})` : ""}: ${p.vencido ? "venceu" : "vence"} em ${p.data}`).join("\n");
@@ -74,7 +78,7 @@ export function PainelPrazos({ docs, whatsapp, nome }: { docs: DocPrazo[]; whats
             {prazos.map(p => <span key={p.chave} style={{ flex: 1, height: 6, borderRadius: 3, background: p.cor }} />)}
           </div>
         )}
-        {prazos.length > 0 && semData > 0 && (
+        {prazos.length > 0 && semData > 0 && (pedir.length > 0 || !faltaData.length) && (
           <p style={{ margin: "10px 0 0", color: APAGADO, fontSize: 12 }}>{pl(semData, "documento está", "documentos estão")} sem data de validade e não {semData === 1 ? "entra" : "entram"} nesta conta.</p>
         )}
         {pedir.length > 0 && (
