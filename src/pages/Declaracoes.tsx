@@ -2001,6 +2001,8 @@ export default function Declaracoes() {
   const [loadingClientes, setLoadingClientes] = useState(
     () => sessionStorage.getItem("decl_clientes_cache") === null
   );
+  // não conseguiu buscar no banco: a tela avisa, em vez de dizer que não há clientes (2026-12-22)
+  const [erroClientes, setErroClientes] = useState(false);
   const [dialogClienteOpen, setDialogClienteOpen] = useState(false);
   // valores do Financeiro cadastrados no formulário do cliente, gravados junto ao salvar (2026-12-12)
   const [finPendentes, setFinPendentes] = useState<LancPendente[]>([]);
@@ -2574,6 +2576,15 @@ export default function Declaracoes() {
         .eq("owner_id", myId)
         .order("nome", { ascending: true });
 
+      setErroClientes(!!error);
+      if (error) {
+        // mostra a última lista guardada neste navegador enquanto o banco não responde
+        setClientes(prev => {
+          if (prev.length) return prev;
+          try { return JSON.parse(localStorage.getItem(`sinarm_backup_${myId}`) ?? "[]"); } catch { return prev; }
+        });
+      }
+
       if (!error && rows && rows.length > 0) {
         const clientes: Cliente[] = rows.map((r: any) => ({
           id: r.id,
@@ -2656,6 +2667,7 @@ export default function Declaracoes() {
       }
       // Se error !== null, mantém dados existentes no state (não limpa UI por erro temporário do DB)
     } catch {
+      setErroClientes(true);
       // mantém dados cacheados em caso de erro de rede
     }
     setLoadingClientes(false);
@@ -3234,9 +3246,15 @@ export default function Declaracoes() {
                   </div>
                 </>
               )}
+              {erroClientes && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-3 text-sm">
+                  <span>⚠️ Não deu para buscar os clientes agora. <b>Nada foi apagado.</b> Tente de novo ou saia e entre no site.</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => fetchClientes()}>Tentar de novo</Button>
+                </div>
+              )}
               {loadingClientes && clientes.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">Carregando clientes...</p>
-              ) : clientes.length === 0 ? (
+              ) : clientes.length === 0 && erroClientes ? null : clientes.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">
                   Nenhum cliente cadastrado. Cadastre clientes para preencher declarações automaticamente.
                 </p>
