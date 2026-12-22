@@ -642,7 +642,7 @@ export default function CarteiraCliente() {
               {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
               {data.acompanhamento && data.pago === false && (
                 <p style={{ margin:"8px 0 0", color:"#5fda8a", fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
-                  ☝️ O acompanhamento do processo é <b>grátis</b>. Não precisa pagar o CAC em Dia para acompanhar.
+                  ☝️ Processo feito pela nossa assessoria: você acompanha <b>grátis</b> aqui pelo sistema, sem pagar o CAC em Dia.
                 </p>
               )}
             </div>
@@ -1023,7 +1023,7 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
         ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />
         📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet<br />
         🔔 Aviso antes de cada documento vencer<br />
-        🔎 A consulta do processo continua grátis
+        🔎 Processo feito pela nossa assessoria: a consulta aqui no sistema é grátis, mesmo sem assinar
       </p>
       <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
       <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para Passarinho Assessoria Bélica. Depois, {VALOR_CARTEIRA} todo dia 7.</p>

@@ -53,7 +53,7 @@ function textoRenovacao(etapa, nome, venc, valor, link) {
   const pagar = "Para pagar, copie o código Pix da próxima mensagem e cole no app do seu banco (Pix → *Pix copia e cola*). O acesso é liberado na hora.";
   if (etapa === "antes") return [ola, "", `Sua assinatura do *CAC em Dia* vence no dia *${br(venc)}*. Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
   if (etapa === "dia") return [ola, "", `Sua assinatura do *CAC em Dia* vence *hoje* (${br(venc)}). Renovação: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
-  return [ola, "", `Sua assinatura do *CAC em Dia* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados (o acompanhamento do processo continua grátis).`,
+  return [ola, "", `Sua assinatura do *CAC em Dia* venceu no dia *${br(venc)}* e os seus documentos ficaram bloqueados. Os processos feitos pela nossa assessoria você continua acompanhando grátis pelo mesmo link.`,
     `Para liberar de novo: *${reais(valor)}*.`, "", pagar, "", `👉 Seu link: ${link}`, "", ASSINA].join("\n");
 }
 // 2026-12-22, o usuário: a carteira dá direito a 1 renovação de guia de tráfego a cada 6 meses de uso, "com a taxa e o serviço incluso"
@@ -69,7 +69,7 @@ function textoOferta(nome, link) {
     "📤 Você mesmo adiciona seus documentos", "",
     "Tudo por *R$ 29,99 por mês* (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7).", "",
     `👉 Ative pelo seu link: ${link}`, "",
-    "O acompanhamento do processo continua grátis.", "", ASSINA,
+    "🔎 Processo feito pela nossa assessoria? A consulta pelo sistema é grátis, no mesmo link, mesmo sem assinar.", "", ASSINA,
   ].join("\n");
 }
 
