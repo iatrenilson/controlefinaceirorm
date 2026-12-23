@@ -1,0 +1,1 @@
+import{A as o}from"./index-CuTeni5L.js";function r(t){return+o(t)<Date.now()}export{r as i};
