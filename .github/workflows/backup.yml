@@ -35,7 +35,7 @@ jobs:
             cliente_lancamentos:id cliente_precos:owner_id,categoria
             carteira_clientes:id carteira_docs:id carteira_renovacoes:id carteira_cobrancas:id
             marca_conta:owner_id
-            cac_cadastros:id colaboradores:id clientes_historico:id wallets:user_id
+            cac_cadastros:id gru_pix:id colaboradores:id clientes_historico:id wallets:user_id
           )
 
           # O banco entrega no máximo 1000 linhas por pedido: busca em partes e confere com o total

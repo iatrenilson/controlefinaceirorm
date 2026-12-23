@@ -4,6 +4,8 @@
 // meios-pagamento/pix. Devolve o Pix copia e cola e o QR Code. Nada é pago aqui: só gera o código.
 // Aberta também para quem não está logado (2026-12-20, o usuário: "Quero aberta", página /gru): sem login, só aceita
 // pedidos vindos do nosso site e no máximo 8 Pix a cada 10 minutos por IP.
+// Também diz se um Pix já foi pago (2026-12-23, pedido do usuário): { consultar: [código da cobrança] }, só para quem está
+// logado. É o mesmo endereço que o app do banco abre ao ler o Pix; a resposta traz a situação (ATIVA, CONCLUIDA...).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -33,6 +35,17 @@ const passouDoLimite = (ip: string) => {
   if (pedidosPorIp.size > 5000) pedidosPorIp.clear();
   return false;
 };
+// Situação de uma cobrança no Tesouro. "?" = não deu para saber agora (nunca vira "não paga")
+const consultarCobranca = async (codigo: string) => {
+  try {
+    const r = await fetch(`https://apipix.tesouro.gov.br/v2/cobv/${codigo}`, { signal: AbortSignal.timeout(15000), redirect: "error" });
+    const partes = (await r.text()).trim().split(".");
+    if (!r.ok || partes.length !== 3) return "?";
+    const b64 = partes[1].replace(/-/g, "+").replace(/_/g, "/");
+    const status = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))))?.status;
+    return status === "CONCLUIDA" ? "paga" : status === "ATIVA" ? "aguardando" : /^REMOVIDA/.test(status || "") ? "cancelada" : "?";
+  } catch { return "?"; }
+};
 const cab = { "Content-Type": "application/json", Accept: "application/json" };
 
 serve(async (req) => {
@@ -52,7 +65,14 @@ serve(async (req) => {
       if (passouDoLimite(ip)) return json({ ok: false, erro: "Muitos pedidos seguidos. Espere alguns minutos e tente de novo." }, 429);
     }
 
-    const d = (await req.json())?.dados || {};
+    const corpo = await req.json();
+    if (Array.isArray(corpo?.consultar)) {
+      if (!logado) return json({ ok: false, erro: "Entre no sistema para consultar." }, 403);
+      const codigos = [...new Set(corpo.consultar.map(String))].filter((c) => /^[A-Za-z0-9_-]{20,80}$/.test(c as string)).slice(0, 20) as string[];
+      const situacoes = await Promise.all(codigos.map(async (c) => [c, await consultarCobranca(c)]));
+      return json({ ok: true, situacoes: Object.fromEntries(situacoes) });
+    }
+    const d = corpo?.dados || {};
     const servico = so(d.servico).padStart(6, "0");
     if (!SERVICOS.has(servico)) return json({ ok: false, erro: "Esta GRU ainda não é aceita para Pix." });
     if (!so(d.cpf) || !String(d.nome || "").trim() || !(Number(d.principal) > 0)) return json({ ok: false, erro: "faltam dados da GRU" });
