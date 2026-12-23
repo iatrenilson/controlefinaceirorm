@@ -48,3 +48,9 @@ export const supabase = createClient<Database>(
   const blob = await (await fetch(dataUrl)).blob();
   return lerDocumento(new File([blob], nome || "documento", { type: tipo || blob.type }));
 };
+// Guia de tráfego, CR e CRAF prontos no Portal PF (2026-12-23): a Passarinho entrega o arquivo e o site guarda na carteira
+(window as any).__passarinho_documentosPf = {
+  faltando: async (clienteId: string) => (await import("@/lib/documentosPf")).documentosFaltando(clienteId),
+  guardar: async (clienteId: string, protocolo: string, dataUrl: string) =>
+    (await import("@/lib/documentosPf")).guardarDocumento(clienteId, protocolo, dataUrl),
+};

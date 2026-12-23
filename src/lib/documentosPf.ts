@@ -1,0 +1,158 @@
+// Documento pronto do Portal PF direto na carteira do cliente (2026-12-23, o usuário pediu: "para guia, para CR, para
+// CRAF"). A Passarinho pega o arquivo da impressora de "Minhas solicitações" e entrega aqui; esta parte confere de quem
+// é, descobre o tipo, a validade e a arma, e guarda em carteira_docs. Vale para toda carteira: quem não paga só vê os
+// documentos depois de pagar (regra do get_carteira_v2).
+import { supabase } from "@/integrations/supabase/client";
+import { carregarPDFJS } from "@/lib/crColorido";
+import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
+
+const BUCKET = "carteira-docs";
+// os tipos gerados do Supabase estão atrasados (não têm estas tabelas): sem tipo aqui, com o formato declarado abaixo
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+interface DocGuardado { tipo: string; arquivo_path: string; nome_arma: string | null; data_validade: string | null }
+export type TipoDoc = "gt" | "craf" | "cr";
+export interface InfoDoc { tipo: TipoDoc | null; numero: string; serie: string; arma: string; cpfs: string[] }
+
+const so = (s: string) => (s || "").replace(/\D/g, "");
+const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toUpperCase();
+
+const ESPECIES = "PISTOLA|REVOLVER|ESPINGARDA|CARABINA(?:/FUZIL)?|FUZIL|RIFLE|GARRUCHA|MOSQUETAO|SUBMETRALHADORA";
+const MARCAS = /^(?:FORJAS TAURUS(?: S[./]?A\.?)?|TAURUS ARMAS(?: S[./]?A\.?)?|TAURUS|AMADEO ROSSI|ROSSI|IMBEL|CBC|GLOCK|CZ|BERETTA|SMITH ?& ?WESSON|SIG SAUER|BOITO|CANIK|TISAS|GIRSAN|ARMSCOR)\s+/;
+const CALIBRE = "(?:\\.\\d{2,3}|\\d{1,2}(?:[.,]\\d+)?\\s?X\\s?\\d+|\\d{1,3}\\s?(?:GA|MM|ACP|AUTO|MAG|TPC|WIN|LR)\\b)";
+
+// O que está escrito no documento. O número da guia é o próprio protocolo do pedido (2026-0000492606 → 20260000492606)
+export function lerInfoDoc(texto: string): InfoDoc {
+  const t = plano(texto);
+  const cpfs = [...new Set((t.match(/(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g) ?? []).map(so))];
+  const tipo: TipoDoc | null = /GUIA DE TRAFEGO|AUTORIZACAO PARA TRAFEGO/.test(t) ? "gt"
+    : /CERTIFICADO DE REGISTRO (?:FEDERAL )?DE ARMA DE FOGO/.test(t) ? "craf"
+    : /CERTIFICADO DE REGISTRO/.test(t) ? "cr" : null;
+  let numero = "", serie = "", arma = "";
+  if (tipo === "gt") {
+    numero = t.match(/GTE N\S*\s*(\d{8,})/)?.[1] ?? "";
+    const fim = t.slice(Math.max(0, t.search(/PRODUTOS CONTROLADOS A SEREM/)));
+    const armas: { serie: string; nome: string }[] = [];
+    const novas = new RegExp(`\\b((?=[A-Z0-9]*\\d)[A-Z0-9]{4,14}) \\d{6,12} (?:${ESPECIES}) (.+?) ${CALIBRE}`, "g");
+    for (const m of fim.matchAll(novas)) armas.push({ serie: m[1], nome: m[2].replace(MARCAS, "") });
+    if (!armas.length) {
+      const antigas = new RegExp(`\\b(?:${ESPECIES}) (.+?) ${CALIBRE}.{0,14}? ((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\\d)[A-Z0-9]{6,14}) \\d+\\b`, "g");
+      for (const m of fim.matchAll(antigas)) armas.push({ serie: m[2], nome: m[1].replace(MARCAS, "") });
+    }
+    if (armas.length === 1) serie = armas[0].serie;
+    arma = [...new Set(armas.map(a => a.nome.trim()))].join(" + ").slice(0, 80);
+  } else if (tipo === "craf") {
+    const m = t.match(new RegExp(`\\b(${ESPECIES}) (.+?) ${CALIBRE}.{0,14}? ([A-Z0-9]{5,14}) (\\d{6,12}) \\d{2}/\\d{2}/\\d{4}`));
+    if (m) { serie = m[3]; numero = m[4]; arma = `${m[1]} ${m[2]}`.replace(/FORJAS TAURUS|TAURUS ARMAS(?: S[./]?A\.?)?/, "TAURUS").trim().slice(0, 80); }
+  }
+  return { tipo, numero, serie, arma, cpfs };
+}
+
+// zip da PF (quando o pedido tem mais de um documento): só os PDFs de dentro
+export async function pdfsDoArquivo(bytes: Uint8Array): Promise<Uint8Array[]> {
+  const eh = (b: Uint8Array, s: string) => s.split("").every((c, i) => b[i] === c.charCodeAt(0));
+  if (eh(bytes, "%PDF")) return [bytes];
+  if (!eh(bytes, "PK")) return [];
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let f = bytes.length - 22;
+  while (f >= 0 && v.getUint32(f, true) !== 0x06054b50) f--;
+  if (f < 0) return [];
+  const total = Math.min(v.getUint16(f + 10, true), 30);
+  let p = v.getUint32(f + 16, true);
+  const saida: Uint8Array[] = [];
+  for (let i = 0; i < total && v.getUint32(p, true) === 0x02014b50; i++) {
+    const metodo = v.getUint16(p + 10, true), tam = v.getUint32(p + 20, true), local = v.getUint32(p + 42, true);
+    const inicio = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const parte = bytes.slice(inicio, inicio + tam);
+    if (metodo === 0 || metodo === 8) {
+      const aberto = metodo === 0 ? parte
+        : new Uint8Array(await new Response(new Blob([parte]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      if (eh(aberto, "%PDF")) saida.push(aberto);
+    }
+    p += 46 + v.getUint16(p + 28, true) + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return saida;
+}
+
+async function textoDoPdf(bytes: Uint8Array): Promise<string> {
+  const lib = await carregarPDFJS();
+  const pdf = await lib.getDocument({ data: bytes.slice() }).promise;
+  let t = "";
+  try {
+    for (let i = 1; i <= pdf.numPages; i++) t += (await (await pdf.getPage(i)).getTextContent()).items.map((x: { str: string }) => x.str).join(" ") + " ";
+  } finally { await pdf.destroy(); }
+  return t;
+}
+
+// protocolos prontos no Portal PF que ainda não passaram por aqui. Autorização de compra não vai para a carteira
+export async function documentosFaltando(clienteId: string): Promise<string[]> {
+  const { data, error } = await db.from("processos_pf")
+    .select("protocolo, servico, status").eq("cliente_id", clienteId).eq("origem", "portal").is("documento_guardado_em", null);
+  if (error) throw error;
+  return ((data ?? []) as { protocolo: string; servico: string; status: string }[])
+    .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || ""))
+    .map(p => p.protocolo);
+}
+
+export async function guardarDocumento(clienteId: string, protocolo: string, dataUrl: string): Promise<{ guardados: string[]; situacao: string }> {
+  const marcar = async (situacao: string, pronto: boolean) => {
+    const { error } = await db.from("processos_pf")
+      .update({ documento_situacao: situacao, ...(pronto ? { documento_guardado_em: new Date().toISOString() } : {}) })
+      .eq("cliente_id", clienteId).eq("protocolo", protocolo);
+    if (error) throw error;
+  };
+  const { data: cli, error: e1 } = await db.from("declaracao_clientes").select("cpf, owner_id").eq("id", clienteId).single();
+  if (e1) throw e1;
+  const { cpf, owner_id } = cli as { cpf: string | null; owner_id: string };
+  const meuCpf = so(cpf ?? "");
+  if (meuCpf.length !== 11) return { guardados: [], situacao: "cliente sem CPF no cadastro" };
+  const { data: carts, error: e2 } = await db.from("carteira_clientes").select("id, cpf").eq("owner_id", owner_id);
+  if (e2) throw e2;
+  const carteira = ((carts ?? []) as { id: string; cpf: string | null }[]).find(c => so(c.cpf ?? "") === meuCpf);
+  if (!carteira) return { guardados: [], situacao: "cliente sem carteira" };
+
+  const pdfs = await pdfsDoArquivo(new Uint8Array(await (await fetch(dataUrl)).arrayBuffer()));
+  if (!pdfs.length) return { guardados: [], situacao: "arquivo da PF não é PDF" };
+
+  const { data: ja, error: e3 } = await db.from("carteira_docs")
+    .select("tipo, arquivo_path, nome_arma, data_validade").eq("carteira_cliente_id", carteira.id);
+  if (e3) throw e3;
+  // os que já estão na carteira, lidos do próprio PDF: não repete documento e aproveita o nome que a arma já tem
+  const existentes = await Promise.all(((ja ?? []) as DocGuardado[]).map(async d => {
+    try {
+      const { data } = await supabase.storage.from(BUCKET).download(d.arquivo_path);
+      const t = data ? await textoDoPdf(new Uint8Array(await data.arrayBuffer())) : "";
+      return { ...d, info: lerInfoDoc(t), texto: plano(t) };
+    } catch { return { ...d, info: lerInfoDoc(""), texto: "" }; }
+  }));
+
+  const guardados: string[] = [], motivos: string[] = [];
+  for (const pdf of pdfs) {
+    const texto = await textoDoPdf(pdf);
+    const info = lerInfoDoc(texto);
+    if (!info.tipo) { motivos.push("documento de outro tipo"); continue; }
+    if (!info.cpfs.includes(meuCpf)) { motivos.push("CPF do documento diferente do cadastro"); continue; }
+    const arquivo = new File([pdf as BlobPart], `${protocolo}.pdf`, { type: "application/pdf" });
+    const datas = await extrairDatasDocPDF(arquivo);
+    const repetido = existentes.some(d => d.tipo === info.tipo && (
+      info.tipo === "gt" && info.numero && d.info.numero ? d.info.numero === info.numero
+      : info.tipo === "craf" && info.serie && d.info.serie ? d.info.serie === info.serie && d.data_validade === datas.val
+      // CR, ou documento antigo que não deu para ler (foto): vale a mesma validade
+      : !!datas.val && d.data_validade === datas.val));
+    if (repetido) { motivos.push("já estava na carteira"); continue; }
+    const conhecida = info.serie ? existentes.find(d => d.nome_arma?.trim() && d.texto.includes(info.serie)) : undefined;
+    const nomeArma = info.tipo === "cr" ? "" : conhecida?.nome_arma?.trim() || info.arma;
+    const nome = `${info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""} - ${protocolo}.pdf`;
+    const path = `${carteira.id}/${info.tipo}/${Date.now()}-${guardados.length}.pdf`;
+    const { error: e4 } = await supabase.storage.from(BUCKET).upload(path, arquivo, { contentType: "application/pdf" });
+    if (e4) throw e4;
+    const { error: e5 } = await db.from("carteira_docs").insert({ carteira_cliente_id: carteira.id, tipo: info.tipo, arquivo_path: path,
+      arquivo_nome: nome, data_expedicao: datas.exp, data_validade: datas.val, numero_serie: info.tipo === "cr" ? "" : info.serie, nome_arma: nomeArma });
+    if (e5) { await supabase.storage.from(BUCKET).remove([path]); throw e5; }
+    guardados.push(nome);
+  }
+  const situacao = [guardados.length ? `${guardados.length} na carteira` : "", ...new Set(motivos)].filter(Boolean).join("; ");
+  // CPF diferente não é marcado como pronto: corrigido o cadastro, a próxima consulta tenta de novo
+  await marcar(situacao, guardados.length > 0 || !motivos.some(m => m.startsWith("CPF")));
+  return { guardados, situacao };
+}
