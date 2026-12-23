@@ -197,6 +197,7 @@ export default function Atendimento() {
                 <div key={m.id} className={`flex ${m.de === "cliente" ? "justify-start" : "justify-end"}`}>
                   <div className={`max-w-[75%] rounded-lg px-2.5 py-1.5 text-[13px] whitespace-pre-wrap break-words text-white ${m.de === "cliente" ? "bg-[#202c33]" : m.de === "robo" ? "bg-[#1f3a33]" : "bg-[#005c4b]"}`}>
                     {m.de === "robo" && <p className="text-[10px] text-green-300 mb-0.5">🤖 Robô</p>}
+                    {m.tipo?.startsWith("video:") && <p className="text-[11px] text-white/70 mb-0.5">🎬 vídeo{m.erro ? " (não saiu, foi só o texto)" : ""}</p>}
                     <TextoWhats t={m.texto} />
                     <p className="text-[9px] text-white/50 text-right mt-0.5 flex items-center justify-end gap-1">
                       {hora(m.criada_em)}
