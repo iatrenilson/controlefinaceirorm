@@ -10,7 +10,7 @@ const BUCKET = "carteira-docs";
 // os tipos gerados do Supabase estão atrasados (não têm estas tabelas): sem tipo aqui, com o formato declarado abaixo
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
-interface DocGuardado { tipo: string; arquivo_path: string; nome_arma: string | null; data_validade: string | null }
+interface DocGuardado { id: string; tipo: string; arquivo_path: string; nome_arma: string | null; data_validade: string | null }
 export type TipoDoc = "gt" | "craf" | "cr";
 export interface InfoDoc { tipo: TipoDoc | null; numero: string; serie: string; arma: string; cpfs: string[] }
 
@@ -117,14 +117,41 @@ async function textoDoPdf(bytes: Uint8Array): Promise<string> {
   return t;
 }
 
-// protocolos prontos no Portal PF que ainda não passaram por aqui. Autorização de compra não vai para a carteira
+const vencido = (dma: string) => { const [d, m, a] = dma.split("/").map(Number); return new Date(a, m - 1, d + 1).getTime() <= Date.now(); };
+
+async function carteiraDoCliente(clienteId: string): Promise<{ cpf: string; carteiraId: string | null }> {
+  const { data: cli, error: e1 } = await db.from("declaracao_clientes").select("cpf, owner_id").eq("id", clienteId).single();
+  if (e1) throw e1;
+  const cpf = so(cli.cpf ?? "");
+  if (cpf.length !== 11) return { cpf, carteiraId: null };
+  const { data: carts, error: e2 } = await db.from("carteira_clientes").select("id, cpf").eq("owner_id", cli.owner_id);
+  if (e2) throw e2;
+  return { cpf, carteiraId: ((carts ?? []) as { id: string; cpf: string | null }[]).find(c => so(c.cpf ?? "") === cpf)?.id ?? null };
+}
+
+// Protocolos prontos no Portal PF que não estão na carteira. Quem manda é a carteira (2026-12-23, o usuário pediu): documento
+// excluído volta na próxima consulta. documento_situacao guarda entre colchetes quais documentos da carteira são deste
+// protocolo. Autorização de compra não vai para a carteira
 export async function documentosFaltando(clienteId: string): Promise<string[]> {
   const { data, error } = await db.from("processos_pf")
-    .select("protocolo, servico, status").eq("cliente_id", clienteId).eq("origem", "portal").is("documento_guardado_em", null);
+    .select("protocolo, servico, status, documento_guardado_em, documento_situacao").eq("cliente_id", clienteId).eq("origem", "portal");
   if (error) throw error;
-  return ((data ?? []) as { protocolo: string; servico: string; status: string }[])
-    .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || ""))
-    .map(p => p.protocolo);
+  const prontos = ((data ?? []) as { protocolo: string; servico: string; status: string; documento_guardado_em: string | null; documento_situacao: string | null }[])
+    .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || ""));
+  if (!prontos.some(p => p.documento_guardado_em)) return prontos.map(p => p.protocolo);
+  const { carteiraId } = await carteiraDoCliente(clienteId);
+  if (!carteiraId) return [];
+  const { data: docs, error: e2 } = await db.from("carteira_docs").select("id, arquivo_nome").eq("carteira_cliente_id", carteiraId);
+  if (e2) throw e2;
+  const naCarteira = (docs ?? []) as { id: string; arquivo_nome: string | null }[];
+  return prontos.filter(p => {
+    if (!p.documento_guardado_em) return true;
+    const situacao = p.documento_situacao ?? "";
+    if (!situacao.includes("na carteira")) return false; // vencido ou de outro tipo: não adianta buscar de novo
+    const ids = situacao.match(/\[(.+)\]/)?.[1].split(",");
+    return ids ? !ids.every(id => naCarteira.some(d => d.id === id))
+      : !naCarteira.some(d => d.arquivo_nome?.endsWith(` - ${p.protocolo}.pdf`));
+  }).map(p => p.protocolo);
 }
 
 export async function guardarDocumento(clienteId: string, protocolo: string, dataUrl: string, clubes: ClubeGt[] = []): Promise<{ guardados: string[]; situacao: string }> {
@@ -134,21 +161,18 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
       .eq("cliente_id", clienteId).eq("protocolo", protocolo);
     if (error) throw error;
   };
-  const { data: cli, error: e1 } = await db.from("declaracao_clientes").select("cpf, owner_id").eq("id", clienteId).single();
-  if (e1) throw e1;
-  const { cpf, owner_id } = cli as { cpf: string | null; owner_id: string };
-  const meuCpf = so(cpf ?? "");
+  const { cpf: meuCpf, carteiraId } = await carteiraDoCliente(clienteId);
   if (meuCpf.length !== 11) return { guardados: [], situacao: "cliente sem CPF no cadastro" };
-  const { data: carts, error: e2 } = await db.from("carteira_clientes").select("id, cpf").eq("owner_id", owner_id);
+  if (!carteiraId) return { guardados: [], situacao: "cliente sem carteira" };
+  const { data: antes, error: e2 } = await db.from("processos_pf").select("documento_guardado_em")
+    .eq("cliente_id", clienteId).eq("protocolo", protocolo).maybeSingle();
   if (e2) throw e2;
-  const carteira = ((carts ?? []) as { id: string; cpf: string | null }[]).find(c => so(c.cpf ?? "") === meuCpf);
-  if (!carteira) return { guardados: [], situacao: "cliente sem carteira" };
 
   const pdfs = await pdfsDoArquivo(new Uint8Array(await (await fetch(dataUrl)).arrayBuffer()));
   if (!pdfs.length) return { guardados: [], situacao: "arquivo da PF não é PDF" };
 
   const { data: ja, error: e3 } = await db.from("carteira_docs")
-    .select("tipo, arquivo_path, nome_arma, data_validade").eq("carteira_cliente_id", carteira.id);
+    .select("id, tipo, arquivo_path, nome_arma, data_validade").eq("carteira_cliente_id", carteiraId);
   if (e3) throw e3;
   // os que já estão na carteira, lidos do próprio PDF: não repete documento e aproveita o nome que a arma já tem
   const existentes = await Promise.all(((ja ?? []) as DocGuardado[]).map(async d => {
@@ -159,7 +183,7 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     } catch { return { ...d, info: lerInfoDoc(""), texto: "" }; }
   }));
 
-  const guardados: string[] = [], motivos: string[] = [];
+  const guardados: string[] = [], motivos: string[] = [], ids: string[] = [];
   for (const pdf of pdfs) {
     const texto = await textoDoPdf(pdf);
     const info = lerInfoDoc(texto);
@@ -167,27 +191,30 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     if (!info.cpfs.includes(meuCpf)) { motivos.push("CPF do documento diferente do cadastro"); continue; }
     const arquivo = new File([pdf as BlobPart], `${protocolo}.pdf`, { type: "application/pdf" });
     const datas = await extrairDatasDocPDF(arquivo);
-    const repetido = existentes.some(d => d.tipo === info.tipo && (
+    const repetido = existentes.find(d => d.tipo === info.tipo && (
       info.tipo === "gt" && info.numero && d.info.numero ? d.info.numero === info.numero
       : info.tipo === "craf" && info.serie && d.info.serie ? d.info.serie === info.serie && d.data_validade === datas.val
       // CR, ou documento antigo que não deu para ler (foto): vale a mesma validade
       : !!datas.val && d.data_validade === datas.val));
-    if (repetido) { motivos.push("já estava na carteira"); continue; }
+    if (repetido) { motivos.push("já estava na carteira"); ids.push(repetido.id); continue; }
+    // já tinha entrado, foi excluído e está vencido: não volta
+    if (antes?.documento_guardado_em && datas.val && datas.val !== datas.exp && vencido(datas.val)) { motivos.push("documento vencido"); continue; }
     const conhecida = info.serie ? existentes.find(d => d.nome_arma?.trim() && d.texto.includes(info.serie)) : undefined;
     const nomeArma = info.tipo === "cr" ? "" : conhecida?.nome_arma?.trim() || info.arma;
     // a tela do processo acha o documento pelo fim do nome (" - protocolo.pdf", get_acompanhamento_ref)
     const clube = info.tipo === "gt" ? clubeDaGuia(texto, clubes) : "";
     const nome = [`${info.tipo === "gt" ? "Guia" : info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""}`, clube, protocolo]
       .filter(Boolean).join(" - ").replace(/[\\/]/g, "-") + ".pdf";
-    const path = `${carteira.id}/${info.tipo}/${Date.now()}-${guardados.length}.pdf`;
+    const path = `${carteiraId}/${info.tipo}/${Date.now()}-${guardados.length}.pdf`;
     const { error: e4 } = await supabase.storage.from(BUCKET).upload(path, arquivo, { contentType: "application/pdf" });
     if (e4) throw e4;
-    const { error: e5 } = await db.from("carteira_docs").insert({ carteira_cliente_id: carteira.id, tipo: info.tipo, arquivo_path: path,
-      arquivo_nome: nome, data_expedicao: datas.exp, data_validade: datas.val, numero_serie: info.tipo === "cr" ? "" : info.serie, nome_arma: nomeArma });
+    const { data: novo, error: e5 } = await db.from("carteira_docs").insert({ carteira_cliente_id: carteiraId, tipo: info.tipo, arquivo_path: path,
+      arquivo_nome: nome, data_expedicao: datas.exp, data_validade: datas.val, numero_serie: info.tipo === "cr" ? "" : info.serie, nome_arma: nomeArma }).select("id").single();
     if (e5) { await supabase.storage.from(BUCKET).remove([path]); throw e5; }
     guardados.push(nome);
+    ids.push(novo.id);
   }
-  const situacao = [guardados.length ? `${guardados.length} na carteira` : "", ...new Set(motivos)].filter(Boolean).join("; ");
+  const situacao = [guardados.length ? `${guardados.length} na carteira` : "", ...new Set(motivos)].filter(Boolean).join("; ") + (ids.length ? ` [${ids.join(",")}]` : "");
   // CPF diferente não é marcado como pronto: corrigido o cadastro, a próxima consulta tenta de novo
   await marcar(situacao, guardados.length > 0 || !motivos.some(m => m.startsWith("CPF")));
   return { guardados, situacao };
