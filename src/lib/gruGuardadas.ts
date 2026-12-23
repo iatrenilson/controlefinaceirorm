@@ -6,11 +6,11 @@ export type SituacaoGru = "aguardando" | "paga" | "cancelada";
 export type GruGuardada = {
   id: string; cpf: string; nome: string; referencia: string; vencimento: string | null; valor: number;
   cobranca: string | null; conteudo: string | null; imagem: string | null; validade: string | null;
-  situacao: SituacaoGru; paga_em: string | null; marcada_a_mao: boolean; created_at: string;
+  situacao: SituacaoGru; paga_em: string | null; marcada_a_mao: boolean; oculta: boolean; created_at: string;
   semResposta?: boolean; // o Tesouro não respondeu agora: a situação mostrada é a última conhecida
 };
 const tabela = () => (supabase as any).from("gru_pix");
-const LISTA = "id,cpf,nome,referencia,vencimento,valor,cobranca,conteudo,validade,situacao,paga_em,marcada_a_mao,created_at";
+const LISTA = "id,cpf,nome,referencia,vencimento,valor,cobranca,conteudo,validade,situacao,paga_em,marcada_a_mao,oculta,created_at";
 
 // O Pix copia e cola é uma fila de campos (2 números do campo, 2 do tamanho, valor); o endereço da cobrança é o 26 › 25
 export function cobrancaDoPix(conteudo: string): string | null {
@@ -69,8 +69,11 @@ export async function marcarPaga(id: string) {
   const { error } = await tabela().update({ situacao: "paga", paga_em: new Date().toISOString(), marcada_a_mao: true }).eq("id", id);
   if (error) throw error;
 }
-export async function apagarGru(id: string) {
-  const { error } = await tabela().delete().eq("id", id);
+// Tira da lista, mas o registro fica: é ele que liga o PDF ao Pix pago. Marcada à mão por engano: a marca é desfeita (e,
+// se nem Pix tinha, some de vez).
+export async function tirarDaLista(g: GruGuardada) {
+  const { error } = await (g.marcada_a_mao && !g.cobranca ? tabela().delete().eq("id", g.id)
+    : tabela().update({ oculta: true, ...(g.marcada_a_mao ? { situacao: "aguardando", paga_em: null, marcada_a_mao: false } : {}) }).eq("id", g.id));
   if (error) throw error;
 }
 export async function listarGrus(): Promise<GruGuardada[]> {

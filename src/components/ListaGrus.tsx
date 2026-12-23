@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, Loader2, RefreshCw, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { norm } from "@/lib/utils";
-import { apagarGru, atualizarSituacao, listarGrus, marcarPaga, pixVencido, type GruGuardada } from "@/lib/gruGuardadas";
+import { atualizarSituacao, listarGrus, tirarDaLista, marcarPaga, pixVencido, type GruGuardada } from "@/lib/gruGuardadas";
 
 const reais = (n: number) => Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const dataHora = (iso: string | null) => iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -39,10 +39,14 @@ export function ListaGrus({ versao }: { versao: number }) {
     try { await marcarPaga(g.id); await carregar(); } catch { toast.error("Não consegui marcar. Tente de novo."); }
   };
   const apagar = async (g: GruGuardada) => {
-    if (!window.confirm(`Tirar a GRU de ${g.nome} da lista?\n\nO site deixa de avisar se ela já foi paga.`)) return;
-    try { await apagarGru(g.id); setLista(l => (l ?? []).filter(x => x.id !== g.id)); } catch { toast.error("Não consegui tirar. Tente de novo."); }
+    if (!window.confirm(`Tirar a GRU de ${g.nome} da lista?\n\n${g.marcada_a_mao ? "A marca de paga que você colocou também será desfeita." : "Ela só some da lista. Se o mesmo PDF voltar, o site continua avisando se já foi paga."}`)) return;
+    try { await tirarDaLista(g); setLista(l => (l ?? []).filter(x => x.id !== g.id)); } catch { toast.error("Não consegui tirar. Tente de novo."); }
   };
-  const filtrada = (lista ?? []).filter(g => norm(g.nome).includes(norm(busca)) || (!!busca.replace(/\D/g, "") && (g.cpf + " " + g.referencia).includes(busca.replace(/\D/g, ""))));
+  // Pix em aberto de uma GRU que já foi paga por outro Pix não aparece: ninguém deve pagar de novo
+  const gru = (g: GruGuardada) => `${g.cpf}|${g.referencia}`;
+  const pagas = new Set((lista ?? []).filter(g => g.situacao === "paga").map(gru));
+  const visiveis = (lista ?? []).filter(g => !g.oculta && (g.situacao === "paga" || !pagas.has(gru(g))));
+  const filtrada = visiveis.filter(g => norm(g.nome).includes(norm(busca)) || (!!busca.replace(/\D/g, "") && (g.cpf + " " + g.referencia).includes(busca.replace(/\D/g, ""))));
 
   return (
     <div className="space-y-2 rounded-xl border bg-card p-4 shadow-sm">
@@ -53,9 +57,9 @@ export function ListaGrus({ versao }: { versao: number }) {
         </button>
       </div>
       {erro && <p className="text-sm text-red-400">Não consegui atualizar agora. Clique em Atualizar para tentar de novo.</p>}
-      {!!lista?.length && <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou referência"
+      {!!visiveis.length && <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou referência"
         className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />}
-      {lista && !lista.length && <p className="text-sm text-muted-foreground">Nenhuma ainda. Cada Pix gerado aqui aparece nesta lista.</p>}
+      {lista && !visiveis.length && <p className="text-sm text-muted-foreground">Nenhuma ainda. Cada Pix gerado aqui aparece nesta lista.</p>}
       <div className="divide-y">
         {filtrada.map(g => (
           <div key={g.id} className="flex items-center gap-2 py-2">
