@@ -15,7 +15,7 @@ import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { IconeDocCR } from "@/components/IconeDocCR";
 import { JuntarPdfs } from "@/components/JuntarPdfs";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
-import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
+import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1854,11 +1854,11 @@ function DocPreviewModal({ url, nome, onClose }: { url: string; nome: string; on
   );
 }
 
-// Todos os documentos do cliente numa janela só, um embaixo do outro, cada um com o número e o nome (2026-11-25)
+// Todos os documentos do cliente numa janela só, cada um com o número e o nome (2026-11-25). Um por vez, passando para
+// o lado como a fila de números de cima (2026-12-23, o usuário pediu; antes ficavam um embaixo do outro)
 type DocParaVer = { num: string; titulo: string; storagePath: string; fileName: string };
 function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; docs: DocParaVer[]; onClose: () => void }) {
   const janela = useRef<HTMLDivElement>(null);
-  const corpo = useRef<HTMLDivElement>(null);
   useEscComPdf(janela);
   const [urls, setUrls] = useState<Record<string, string | "erro">>({});
   useEffect(() => {
@@ -1878,60 +1878,51 @@ function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; d
     });
     return () => { vivo = false; criadas.forEach(u => URL.revokeObjectURL(u)); };
   }, [docs]);
-  const irPara = (num: string) => corpo.current?.querySelector(`[data-doc="${num}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  // Qual documento está no topo da janela agora (o número dele fica aceso lá em cima)
   const [atual, setAtual] = useState(0);
-  const docNoTopo = () => {
-    const c = corpo.current;
-    if (!c) return 0;
-    const topo = c.getBoundingClientRect().top + 40;
-    const secoes = Array.from(c.querySelectorAll<HTMLElement>("[data-doc]"));
-    let i = 0;
-    secoes.forEach((sec, k) => { if (sec.getBoundingClientRect().top <= topo) i = k; });
-    return i;
-  };
+  const passar = useCallback((passo: number) => setAtual(i => Math.min(docs.length - 1, Math.max(0, i + passo))), [docs.length]);
   // Setas ← e → (e PageUp/PageDown) passam para o documento anterior/seguinte (2026-12-12)
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       if (alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName))) return;
       const passo = e.key === "ArrowRight" || e.key === "PageDown" ? 1 : e.key === "ArrowLeft" || e.key === "PageUp" ? -1 : 0;
-      if (!passo || !docs.length) return;
+      if (!passo) return;
       e.preventDefault();
-      const novo = Math.min(docs.length - 1, Math.max(0, docNoTopo() + passo));
-      setAtual(novo);
-      irPara(docs[novo].num);
+      passar(passo);
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docs]);
+  }, [passar]);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent ref={janela} aria-describedby={undefined} className="max-w-[96vw] w-[96vw] h-[94vh] p-0 gap-0 flex flex-col overflow-hidden">
         <div className="px-4 py-3 pr-12 border-b border-border/40 flex-shrink-0 space-y-2">
           <DialogTitle className="text-sm font-semibold truncate">Documentos de {nomeCliente} ({docs.length}) <span className="ml-2 text-[11px] font-normal text-muted-foreground">use as setas ← → para passar</span></DialogTitle>
-          <div className="flex flex-wrap gap-1">
-            {docs.map(d => (
-              <button key={d.num} type="button" title={d.titulo} onClick={() => { setAtual(docs.indexOf(d)); irPara(d.num); }}
+          <div className="flex flex-wrap items-center gap-1">
+            <Button type="button" variant="outline" size="icon" className="h-7 w-9" title="Documento anterior" disabled={atual === 0} onClick={() => passar(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+            {docs.map((d, i) => (
+              <button key={d.num} type="button" title={d.titulo} onClick={() => setAtual(i)}
                 className={`text-[11px] font-bold min-w-7 px-2 py-0.5 rounded-md border border-primary/40 ${docs[atual]?.num === d.num ? "bg-primary text-primary-foreground" : "text-primary hover:bg-primary/15"}`}>{d.num}</button>
             ))}
+            <Button type="button" variant="outline" size="icon" className="h-7 w-9" title="Próximo documento" disabled={atual >= docs.length - 1} onClick={() => passar(1)}><ChevronRight className="h-4 w-4" /></Button>
           </div>
         </div>
-        <div ref={corpo} onScroll={() => setAtual(docNoTopo())} className="flex-1 min-h-0 overflow-y-auto bg-black/40 p-3 space-y-4">
-          {docs.map(d => {
+        {/* onScroll: o navegador não pode deslocar a fila sozinho (foco num documento de fora) */}
+        <div className="flex-1 min-h-0 overflow-hidden bg-black/40" onScroll={e => { e.currentTarget.scrollLeft = 0; }}>
+          <div className="flex h-full transition-transform duration-300" style={{ transform: `translateX(-${atual * 100}%)` }}>
+          {docs.map((d, i) => {
             const u = urls[d.storagePath];
             const imagem = /\.(png|jpg|jpeg|gif|webp)$/i.test(d.fileName);
             return (
-              <section key={d.num} data-doc={d.num} className="rounded-lg border border-border/50 overflow-hidden scroll-mt-2">
-                <div className="flex items-center gap-3 px-3 py-2 bg-card border-b border-border/50">
+              <section key={d.num} data-doc={d.num} aria-hidden={i !== atual} className="w-full h-full flex-shrink-0 flex flex-col">
+                <div className="flex items-center gap-3 px-3 py-2 bg-card border-b border-border/50 flex-shrink-0">
                   <span className="text-lg font-black text-primary w-9 text-center flex-shrink-0">{d.num}</span>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-green-300 leading-tight">{d.titulo}</p>
                     <p className="text-[11px] text-muted-foreground truncate">{d.fileName}</p>
                   </div>
                 </div>
-                <div className="h-[80vh] flex items-center justify-center bg-black/30">
+                <div className="flex-1 min-h-0 flex items-center justify-center bg-black/30">
                   {!u ? <span className="text-sm text-muted-foreground">Carregando…</span>
                     : u === "erro" ? <span className="text-sm text-destructive">Não foi possível abrir este arquivo</span>
                     : imagem ? <img src={u} alt={d.titulo} className="max-w-full max-h-full object-contain" />
@@ -1940,6 +1931,7 @@ function DocsTodosModal({ nomeCliente, docs, onClose }: { nomeCliente: string; d
               </section>
             );
           })}
+          </div>
         </div>
       </DialogContent>
     </Dialog>
