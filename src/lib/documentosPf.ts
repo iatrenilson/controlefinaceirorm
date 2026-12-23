@@ -48,6 +48,39 @@ export function lerInfoDoc(texto: string): InfoDoc {
   return { tipo, numero, serie, arma, cpfs };
 }
 
+// Clube da guia (2026-12-23, o usuário pediu): a guia não traz o nome, só o endereço do destino. Valem primeiro os clubes
+// cadastrados na Passarinho (rua e número iguais) e depois os endereços das guias que o escritório já nomeou pelo clube.
+export interface ClubeGt { nome?: string; logradouro?: string; numero?: string; cidade?: string }
+const CLUBES: [RegExp, string][] = [
+  [/JULIET PAPA|MAXIMIANO,? ?8\b/, "Juliet Papa"],
+  [/RAMAL DO CATE|RODOVIA AM[ -]?010\b/, "CATE"],
+  [/CACAU PIRERA|MAN[UO]EL URBANO/, "CTA Iranduba"],
+  [/AV\S* COMPENSA,? ?(?:N\S* ?)?180/, "Texas"],
+  [/LIBERALIN[AO] LOUREIRO/, "Ponta Negra"],
+  [/VILA EUCLIDES|KVRA 41|KAVEIRA 41/, "Kaveira 41"],
+  [/FREDERICO FRANCISCO FONTELES/, "Clube Boa Vista"],
+  [/\b2389\b.{0,12}CHAPADA/, "Jorge Mussa"],
+];
+export function clubeDaGuia(texto: string, cadastrados: ClubeGt[] = []): string {
+  const destino = plano(texto).match(/LOCAL DE DESTINO(.*?)FINALIDADE/)?.[1] ?? "";
+  if (!destino) return "";
+  const palavras = (s: string) => plano(s).replace(/[^A-Z0-9]+/g, " ").trim();
+  const alvo = ` ${palavras(destino)} `;
+  const iguais = cadastrados.filter(c => {
+    const rua = palavras(c.logradouro ?? "").replace(/^(?:RUA|R|AVENIDA|AV|RODOVIA|ROD|ESTRADA|EST) /, "");
+    const numero = palavras(c.numero ?? ""), cidade = palavras(c.cidade ?? "");
+    return !!c.nome?.trim() && rua.length >= 5 && alvo.includes(` ${rua} `) && (!/\d/.test(numero) || alvo.includes(` ${numero} `))
+      && (!cidade || alvo.includes(` ${cidade} `));
+  });
+  const nomes = [...new Set(iguais.map(c => c.nome!.trim()))];
+  if (nomes.length === 1) return nomes[0].slice(0, 60);
+  const conhecido = CLUBES.find(([r]) => r.test(destino))?.[1];
+  if (conhecido) return conhecido;
+  // clube desconhecido: pelo menos a cidade do destino
+  const cidade = destino.match(/CIDADE: ([A-Z' ]+?) ?\/ ?UF/)?.[1]?.trim();
+  return cidade ? "destino " + cidade.toLowerCase().replace(/(^| )([a-z])(?=[a-z]{2})/g, (_, a, b) => a + b.toUpperCase()) : "";
+}
+
 // zip da PF (quando o pedido tem mais de um documento): só os PDFs de dentro
 export async function pdfsDoArquivo(bytes: Uint8Array): Promise<Uint8Array[]> {
   const eh = (b: Uint8Array, s: string) => s.split("").every((c, i) => b[i] === c.charCodeAt(0));
@@ -94,7 +127,7 @@ export async function documentosFaltando(clienteId: string): Promise<string[]> {
     .map(p => p.protocolo);
 }
 
-export async function guardarDocumento(clienteId: string, protocolo: string, dataUrl: string): Promise<{ guardados: string[]; situacao: string }> {
+export async function guardarDocumento(clienteId: string, protocolo: string, dataUrl: string, clubes: ClubeGt[] = []): Promise<{ guardados: string[]; situacao: string }> {
   const marcar = async (situacao: string, pronto: boolean) => {
     const { error } = await db.from("processos_pf")
       .update({ documento_situacao: situacao, ...(pronto ? { documento_guardado_em: new Date().toISOString() } : {}) })
@@ -142,7 +175,10 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     if (repetido) { motivos.push("já estava na carteira"); continue; }
     const conhecida = info.serie ? existentes.find(d => d.nome_arma?.trim() && d.texto.includes(info.serie)) : undefined;
     const nomeArma = info.tipo === "cr" ? "" : conhecida?.nome_arma?.trim() || info.arma;
-    const nome = `${info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""} - ${protocolo}.pdf`;
+    // a tela do processo acha o documento pelo fim do nome (" - protocolo.pdf", get_acompanhamento_ref)
+    const clube = info.tipo === "gt" ? clubeDaGuia(texto, clubes) : "";
+    const nome = [`${info.tipo === "gt" ? "Guia" : info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""}`, clube, protocolo]
+      .filter(Boolean).join(" - ").replace(/[\\/]/g, "-") + ".pdf";
     const path = `${carteira.id}/${info.tipo}/${Date.now()}-${guardados.length}.pdf`;
     const { error: e4 } = await supabase.storage.from(BUCKET).upload(path, arquivo, { contentType: "application/pdf" });
     if (e4) throw e4;

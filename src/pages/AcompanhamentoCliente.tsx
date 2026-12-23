@@ -25,7 +25,11 @@ interface Processo {
   // origem: "sinarm" (Sinarm CAC, servicos.pf.gov.br) ou "portal" (Portal PF); motivo, GRU e fila só vêm do Sinarm CAC
   origem?: string; motivo?: string; gru?: string; posicao_fila?: string;
 }
-interface Dados { id?: string; nome: string; etapa?: string; processos: Processo[]; carteira?: string | null; }
+interface Dados { id?: string; nome: string; etapa?: string; processos: Processo[]; carteira?: string | null;
+  // documentos prontos que a Passarinho pôs na carteira; sem a carteira paga, só abrem depois do pagamento
+  documentos?: { protocolo: string; tipo: string; em: string }[]; carteira_paga?: boolean;
+}
+const NOME_DOC: Record<string, string> = { gt: "Sua guia de tráfego", craf: "Seu CRAF", cr: "Seu CR" };
 
 // Etapa do cliente no escritório (o status do card em Clientes Armas), só enquanto não há nada lido da PF
 const ETAPAS: Record<string, string> = {
@@ -361,6 +365,17 @@ export default function AcompanhamentoCliente() {
   const iphoneSemApp = ehIOS() && !abertoComoApp();
   const androidSemApp = /android/i.test(navigator.userAgent) && !abertoComoApp() && !instalado;
 
+  // Documento pronto que entrou na carteira (2026-12-23, o usuário pediu): avisa no topo no primeiro dia e fica no processo
+  const documentos = dados.carteira ? dados.documentos ?? [] : [];
+  const novos = documentos.filter(d => Date.now() - new Date(d.em).getTime() < 24 * 60 * 60 * 1000);
+  const abrirCarteira = (
+    <a href={`${import.meta.env.BASE_URL}carteira/${dados.carteira}`}
+      style={{ display: "inline-block", background: VERDE_CLARO, color: PRETO, borderRadius: 999, padding: "8px 16px", fontSize: 13,
+        fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap" }}>
+      {dados.carteira_paga ? "Ver na carteira" : "Abrir a carteira"}
+    </a>
+  );
+
   const caixa: CSSProperties = { background: CARTAO, borderRadius: 6, border: `1px solid ${BORDA}`, overflow: "hidden" };
 
   return (
@@ -531,6 +546,22 @@ export default function AcompanhamentoCliente() {
           );
         })()}
 
+        {novos.length > 0 && (
+          <div role="status" style={{ ...caixa, padding: 14, borderColor: VERDE_CLARO }}>
+            {novos.map(d => (
+              <p key={d.protocolo + d.tipo + d.em} style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.35, color: VERDE_CLARO }}>
+                📄 {NOME_DOC[d.tipo] ?? "Seu documento"} já está na sua carteira!
+              </p>
+            ))}
+            <p style={{ fontSize: 13, lineHeight: 1.45, margin: "6px 0 12px" }}>
+              {dados.carteira_paga
+                ? "O processo foi concluído na Polícia Federal e o documento foi guardado na sua carteira automaticamente."
+                : "O processo foi concluído na Polícia Federal e o documento já foi guardado. Ele abre assim que o pagamento da carteira for feito."}
+            </p>
+            {abrirCarteira}
+          </div>
+        )}
+
         {etapa && (
           <div style={{ ...caixa, padding: 14 }}>
             <p style={{ fontSize: 11, color: APAGADO, textTransform: "uppercase", letterSpacing: "0.08em" }}>Etapa atual</p>
@@ -546,6 +577,7 @@ export default function AcompanhamentoCliente() {
           </div>
         ) : enviados.map(p => {
           const c = corDoStatus(p.status);
+          const doc = documentos.find(d => d.protocolo === p.protocolo);
           return (
             <div key={p.protocolo} style={caixa}>
               <div style={{ background: `linear-gradient(90deg, ${VERDE}, ${VERDE_CLARO})`, color: PRETO, padding: "10px 14px" }}>
@@ -570,6 +602,14 @@ export default function AcompanhamentoCliente() {
                 {/* Motivo e posição na fila ficam gravados, mas não aparecem para o cliente (pedido do escritório) */}
                 {p.origem === "sinarm" && <Linha rotulo="Situação da GRU" valor={p.gru} />}
               </div>
+              {doc && !novos.includes(doc) && (
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "10px 14px", borderTop: `1px solid ${BORDA}` }}>
+                  <span style={{ flex: "1 1 160px", fontSize: 13, lineHeight: 1.4 }}>
+                    📄 {NOME_DOC[doc.tipo] ?? "Seu documento"} está na sua carteira{dados.carteira_paga ? "." : " e abre depois do pagamento."}
+                  </span>
+                  {abrirCarteira}
+                </div>
+              )}
               {p.consultado_em && (
                 // última vez que o escritório abriu a lista na conta gov do cliente: muda a cada consulta,
                 // mesmo sem mudança de status (o cliente vê que o processo está sendo acompanhado)
