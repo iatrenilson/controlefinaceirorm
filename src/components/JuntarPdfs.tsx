@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowLeft, ArrowUp, Download, FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Download, FileText, GripVertical, Paperclip, Trash2, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,42 @@ export function JuntarPdfs({ iniciais, onPronto, onFechar }: {
     [n[i], n[i + d]] = [n[i + d], n[i]];
     return n;
   });
+
+  // Arrastar a linha com o mouse (ou pelo pegador, no celular) muda a ordem na hora, conforme passa pelas outras
+  const lista = useRef<HTMLDivElement>(null);
+  const [arrastando, setArrastando] = useState<number | null>(null);
+  const comecarArraste = (e: React.PointerEvent, id: number) => {
+    const alvo = e.target as HTMLElement;
+    if (juntando || e.button !== 0 || alvo.closest("button")) return;
+    if (e.pointerType !== "mouse" && !alvo.closest("[data-pegador]")) return; // no toque, a linha continua rolando a tela
+    e.preventDefault();
+    setArrastando(id);
+    const aoMover = (ev: PointerEvent) => {
+      const linhas = Array.from(lista.current?.children ?? []) as HTMLElement[];
+      const i = linhas.findIndex(l => l.dataset.id === String(id));
+      if (i < 0) return;
+      const meio = (l: HTMLElement) => { const r = l.getBoundingClientRect(); return r.top + r.height / 2; };
+      let para = i;
+      while (para > 0 && ev.clientY < meio(linhas[para - 1])) para--;
+      while (para < linhas.length - 1 && ev.clientY > meio(linhas[para + 1])) para++;
+      if (para === i) return;
+      setItens(v => {
+        const n = v.filter(x => x.id !== id), item = v.find(x => x.id === id);
+        if (!item) return v;
+        n.splice(para, 0, item);
+        return n;
+      });
+    };
+    const soltar = () => {
+      setArrastando(null);
+      window.removeEventListener("pointermove", aoMover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", soltar);
+    };
+    window.addEventListener("pointermove", aoMover);
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", soltar);
+  };
   const juntar = async () => {
     setJuntando(true);
     try {
@@ -67,9 +103,9 @@ export function JuntarPdfs({ iniciais, onPronto, onFechar }: {
   };
 
   // páginas na ordem final, numeradas de ponta a ponta
-  const paginas = itens.flatMap((it, i) => (it.paginas ?? []).map(url => ({ url, arquivo: i, nome: it.file.name })));
+  const paginas = itens.flatMap(it => (it.paginas ?? []).map(url => ({ url, arquivo: it.id, nome: it.file.name })));
   const abrindo = itens.some(i => !i.paginas);
-  const cor = (i: number) => CORES[i % CORES.length];
+  const cor = (id: number) => CORES[id % CORES.length]; // a cor é do arquivo: vai junto quando ele muda de lugar
 
   return (
     <Dialog open onOpenChange={v => { if (v || juntando) return; if (ampliada) setAmpliada(null); else onFechar(); }}>
@@ -92,8 +128,12 @@ export function JuntarPdfs({ iniciais, onPronto, onFechar }: {
             </ArrastarArquivo>
             <input ref={ref} type="file" accept={ACEITA} multiple className="hidden"
               onChange={e => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void incluir(fs); }} />
+            {itens.length > 0 && <div ref={lista} className="space-y-2">
             {itens.map((it, i) => (
-              <div key={it.id} className={cn("flex items-center gap-2 rounded-lg border-l-4 bg-muted/20 px-2 py-1.5", cor(i))}>
+              <div key={it.id} data-id={it.id} onPointerDown={e => comecarArraste(e, it.id)} title="Arraste para mudar a ordem"
+                className={cn("flex select-none items-center gap-2 rounded-lg border-l-4 bg-muted/20 px-2 py-1.5", cor(it.id),
+                  arrastando === it.id ? "cursor-grabbing bg-primary/20 ring-2 ring-primary" : "cursor-grab")}>
+                <span data-pegador className="touch-none py-1 text-muted-foreground"><GripVertical className="h-4 w-4" /></span>
                 <span className="w-4 text-right text-xs font-semibold">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs text-foreground" title={it.file.name}>{it.file.name}</p>
@@ -106,6 +146,8 @@ export function JuntarPdfs({ iniciais, onPronto, onFechar }: {
                 <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Tirar" disabled={juntando} onClick={() => setItens(v => v.filter(x => x.id !== it.id))}><Trash2 className="h-4 w-4" /></Button>
               </div>
             ))}
+            </div>}
+            {itens.length > 1 && <p className="text-[11px] text-muted-foreground">Arraste para cima ou para baixo para mudar a ordem.</p>}
             {paginas.length > 0 && (
               <div>
                 <p className="mb-2 text-xs text-muted-foreground">Vai ficar assim. Clique em uma página para ver grande.</p>
