@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/carteira-icon5.png" />
+    <link rel="apple-touch-icon" href="/carteira-icon5.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CAC em Dia" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Aviso antes de cada documento vencer e 1 renovação de guia de tráfego a cada 6 meses de uso. R$ 29,99 por mês." />
+    <meta name="theme-color" content="#0f172a" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>CAC em Dia | Passarinho Assessoria Bélica</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Passarinho Assessoria Bélica" />
+    <meta property="og:title" content="CAC em Dia | Passarinho Assessoria Bélica" />
+    <meta property="og:description" content="Aviso antes de cada documento vencer e 1 renovação de guia de tráfego a cada 6 meses de uso. R$ 29,99 por mês." />
+    <meta property="og:url" content="https://rwinvestimentos.com.br/carteira-cac" />
+    <meta property="og:image" content="https://rwinvestimentos.com.br/carteira-icon5.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <script type="text/javascript">
+      (function(l) {
+        if (l.search[1] === '/') {
+          var decoded = l.search.slice(1).split('&').map(function(s) {
+            return s.replace(/~and~/g, '&');
+          }).join('?');
+          window.history.replaceState(null, null,
+            l.pathname.slice(0, -1) + decoded + l.hash
+          );
+        }
+      }(window.location));
+    </script>
+    <script type="text/javascript">
+      // Site como aplicativo (o admin instala no celular para receber os avisos de vencimento). A Carteira do cliente
+      // (/carteira/...) e o Acompanhamento do processo (/acompanhamento/...) são links públicos do cliente: usam o
+      // manifesto deles, que abre direto no link. Com o do site, o iPhone salvava a tela inicial e abria pedindo login.
+      var caminho = window.location.pathname;
+      if (caminho.indexOf('/acompanhamento/') === 0) {
+        var ta = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (ta) ta.content = 'Meu processo';
+      } else if (!/^\/(carteira|carteira-cac|gru|cadastro|area)(\/|$)/.test(caminho)) { // links públicos: sem o aplicativo do site
+        var m = document.createElement('link'); m.rel = 'manifest'; m.href = '/manifest.json'; document.head.appendChild(m);
+        var t = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (t) t.content = 'Passarinho';
+      }
+    </script>
+    <script type="module" crossorigin src="/assets/index-BWmMvnc6.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-D_qJs7id.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
