@@ -73,6 +73,19 @@ function textoOferta(nome, link) {
   ].join("\n");
 }
 
+// 2026-12-22, o usuário: "Mandar aos 37" → quem recebeu a oferta só em texto (até 22/12) recebe uma vez o vídeo, com um
+// texto curto. Conta no limite do dia, no mesmo ritmo, depois das ofertas novas. O envio fica marcado como outra linha
+// "oferta" com a data do dia: quem tem linha depois de 22/12 já recebeu o vídeo.
+const ULTIMO_DIA_SO_TEXTO = "2026-12-22";
+function textoVideo(nome, link) {
+  return [
+    `Olá${nome ? ", " + nome : ""}! 👋`, "",
+    "Fizemos um vídeo rápido mostrando como o *CAC em Dia* funciona no celular: seus documentos à mão, aviso antes de vencer e o acompanhamento do seu processo. 🎬", "",
+    `👉 Seu link: ${link}`, "",
+    "Ficou com dúvida? É só responder aqui.", "", ASSINA,
+  ].join("\n");
+}
+
 // Pix da renovação (mesma função da carteira; vale alguns dias)
 async function gerarPix(ref) {
   const r = await fetch(`${SUPABASE_URL}/functions/v1/create-payment`, {
@@ -113,7 +126,10 @@ if (!admins.length) { console.log("Nenhuma conta admin."); process.exit(0); }
 const PASSARINHO = admins.includes("20021508-9edb-4f51-868d-75ebb2ae0215") ? "20021508-9edb-4f51-868d-75ebb2ae0215" : admins[0];
 const carteiras = await sb(`carteira_clientes?select=id,codigo,nome,telefone,cpf,owner_id,paga_ate,pagamentos`);
 const feitas = new Set((await sb(`carteira_cobrancas?select=carteira_id,etapa,referencia`)).map(c => `${c.carteira_id}|${c.etapa}|${c.referencia}`));
-const ofertadas = new Set((await sb(`carteira_cobrancas?select=carteira_id&etapa=eq.oferta`)).map(c => c.carteira_id));
+const linhasOferta = await sb(`carteira_cobrancas?select=carteira_id,referencia&etapa=eq.oferta`);
+const ofertadas = new Set(linhasOferta.map(c => c.carteira_id));
+const jaComVideo = new Set(linhasOferta.filter(c => String(c.referencia) > ULTIMO_DIA_SO_TEXTO).map(c => c.carteira_id));
+const semWhats = new Set((await sb(`whatsapp_mensagens?select=whatsapp_conversas!inner(chat_id)&status=eq.erro&erro=like.*WhatsApp*`)).map(m => m.whatsapp_conversas.chat_id));
 // telefone pelo cadastro em Clientes Armas (mesmo CPF), quando a carteira não tem
 const clientesArmas = await sb(`declaracao_clientes?select=owner_id,cpf,telefone&telefone=not.is.null`);
 const telPorCpf = new Map(clientesArmas.filter(c => so(c.cpf)).map(c => [c.owner_id + "|" + so(c.cpf), c.telefone]));
@@ -122,7 +138,8 @@ let quando = new Date(Date.now() + 20000);
 const ofertasHoje = (await sb(`carteira_cobrancas?select=id&etapa=eq.oferta&referencia=eq.${HOJE}`)).length;
 const proximo = min => { const q = quando; quando = new Date(quando.getTime() + min * 60000); return q; };
 const ofertas = []; // as ofertas vão para o fim da fila da rodada
-const cont = { renovacao: 0, oferta: 0, semTelefone: 0, erro: 0 };
+const videos = []; // quem só recebeu o texto e ainda falta receber o vídeo
+const cont = { renovacao: 0, oferta: 0, video: 0, semTelefone: 0, erro: 0 };
 
 for (const c of carteiras) {
   if (/\(TESTE/i.test(c.nome || "")) continue;
@@ -146,7 +163,11 @@ for (const c of carteiras) {
       cont.renovacao++;
     } catch (e) { cont.erro++; console.error("Erro numa renovação:", String(e.message).slice(0, 120)); }
   } else if (!jaPagou && admins.includes(c.owner_id)) {
-    if (cont.renovacao > 0 || cont.oferta >= OFERTAS_POR_RODADA || ofertasHoje >= OFERTAS_POR_DIA || ofertadas.has(c.id)) continue;
+    if (ofertadas.has(c.id)) {
+      if (!jaComVideo.has(c.id) && numero && !semWhats.has(`${numero}@c.us`)) videos.push({ c, numero, nome, link });
+      continue;
+    }
+    if (cont.renovacao > 0 || cont.oferta >= OFERTAS_POR_RODADA || ofertasHoje >= OFERTAS_POR_DIA) continue;
     if (!numero) { cont.semTelefone++; continue; }
     ofertas.push({ c, numero, nome, link }); cont.oferta++;
   }
@@ -161,4 +182,16 @@ for (const o of ofertas) {
     await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: o.c.id, etapa: "oferta", referencia: HOJE }) });
   } catch (e) { cont.oferta--; cont.erro++; console.error("Erro numa oferta:", String(e.message).slice(0, 120)); }
 }
-console.log(`${SIMULAR ? "[simulação] " : ""}Hoje ${HOJE}: ${cont.renovacao} renovação(ões) e ${cont.oferta} oferta(s) na fila; ${cont.semTelefone} sem telefone; ${cont.erro} erro(s).`);
+const faltamVideo = videos.length;
+if (HOJE > ULTIMO_DIA_SO_TEXTO && !cont.renovacao && !cont.oferta && !cont.erro && ofertasHoje < OFERTAS_POR_DIA && videos.length) {
+  const v = videos[0];
+  try {
+    if (!SIMULAR) {
+      // marca antes de enviar: se algo falhar no meio, melhor um cliente sem o vídeo do que receber duas vezes
+      await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: v.c.id, etapa: "oferta", referencia: HOJE }) });
+      await enfileirar(PASSARINHO, v.numero, v.c.nome, [textoVideo(v.nome, v.link)], proximo(OFERTA_DEPOIS_MIN), VIDEO_OFERTA);
+    }
+    cont.video++;
+  } catch (e) { cont.erro++; console.error("Erro num vídeo:", String(e.message).slice(0, 120)); }
+}
+console.log(`${SIMULAR ? "[simulação] " : ""}Hoje ${HOJE}: ${cont.renovacao} renovação(ões) e ${cont.oferta} oferta(s) na fila; ${cont.video} vídeo(s) na fila, ${faltamVideo} esperavam o vídeo; ${cont.semTelefone} sem telefone; ${cont.erro} erro(s).`);
