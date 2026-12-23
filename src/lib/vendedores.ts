@@ -31,6 +31,6 @@ export const ofertaComLink = (nomeMarca: string, link: string) => [
   "📄 CR, CRAF e guia de tráfego à mão, até sem internet",
   "🔎 Acompanhe o seu processo pelo celular",
   GUIAS_WHATS, "",
-  "Tudo por *R$ 29,99 por mês* (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7).", "",
+  "Tudo por *R$ 29,99 por mês* (cada pagamento vale 30 dias).", "",
   "👉 Crie o seu aqui:", link,
 ].join("\n");

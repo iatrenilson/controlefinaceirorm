@@ -24,7 +24,7 @@ export const mensagemCarteira = (link: string, nomeMarca = MARCA_PADRAO.nome) =>
   "📋 Acompanhamento do processo: dentro da carteira, toque em *Acompanhar processo* para ver o andamento do seu processo na Polícia Federal.",
   "",
   // valor passado pelo usuário (2026-11-22)
-  "💳 Caso tenha interesse em usar o CAC em Dia, o valor é de *R$ 29,99 por mês*, com vencimento todo dia 7 (o primeiro pagamento é só dos dias até o dia 7, por Pix na própria carteira), para cobrir o custo do servidor de hospedagem.",
+  "💳 Caso tenha interesse em usar o CAC em Dia, o valor é de *R$ 29,99 por mês*, por Pix na própria carteira (cada pagamento vale 30 dias), para cobrir o custo do servidor de hospedagem.",
   GUIAS_WHATS,
   "",
   // passo a passo separado no fim, para a mensagem não ficar tumultuada (pedido do usuário)

@@ -989,15 +989,11 @@ function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () 
   if (estado === "pago") return <p style={{ margin: "12px 0 0", color: "#22c55e", fontSize: 14, fontWeight: 700, textAlign: "center", fontFamily: C.FONT }}>✅ Pagamento recebido! Liberando sua carteira…</p>;
   if (estado !== "pronto" || !pix) return (
     <div style={{ marginTop: 12 }}>
-      {/* valor do servidor: vence todo dia 7; o primeiro pagamento é proporcional aos dias até o dia 7 */}
+      {/* valor do servidor: cada pagamento vale 30 dias (pagando antes de vencer, soma ao que ainda tem) */}
       {cota && (
         <p style={{ margin: "0 0 8px", color: C.FG, fontSize: 12, textAlign: "center", lineHeight: 1.6, fontFamily: C.FONT }}>
-          {cota.renovacao || cota.dias === null
-            ? <>Mensalidade: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>
-            : cota.dias >= 5
-              ? <>Agora você paga só os <b>{cota.dias} dias</b> até o dia 7: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>
-              : <>Faltam {cota.dias} {cota.dias === 1 ? "dia" : "dias"} para o dia 7, então já entra o mês seguinte: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b></>}
-          <br /><span style={{ color: C.MUTED }}>Sua carteira vale até {new Date(cota.ate).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}.</span>
+          Mensalidade: <b style={{ color: C.GOLD }}>{reaisBR(cota.valor)}</b>
+          <br /><span style={{ color: C.MUTED }}>Pagando hoje, vale até {new Date(cota.ate).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}.</span>
         </p>
       )}
       <button onClick={gerar} disabled={estado === "gerando"} style={{ ...botao, opacity: estado === "gerando" ? 0.6 : 1 }}>
@@ -1025,14 +1021,14 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 8px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>🔒 CAC em Dia</p>
       <h2 style={{ color: C.FG, fontSize: 18, fontWeight: 800, margin: "0 0 6px" }}>A gente cuida dos seus prazos</h2>
       <p style={{ color: C.MUTED, fontSize: 12, margin: 0, lineHeight: 1.7 }}>
-        Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (vence todo dia 7) você tem:<br />
+        Por <b style={{ color: C.GOLD }}>{VALOR_CARTEIRA} por mês</b> (30 dias a partir do pagamento) você tem:<br />
         ✅ <b style={{ color: C.FG }}>{GUIAS_DIREITO}</b> (2 por ano), com {GUIAS_INCLUSO}<br />
         📄 CR, CRAF e guia de tráfego sempre no celular, até sem internet<br />
         🔔 Aviso antes de cada documento vencer<br />
         🔎 Processo feito pela nossa assessoria: a consulta aqui no sistema é grátis, mesmo sem assinar
       </p>
       <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />
-      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para Passarinho Assessoria Bélica. Depois, {VALOR_CARTEIRA} todo dia 7.</p>
+      <p style={{ margin: "10px 0 0", color: C.MUTED, fontSize: 10, textAlign: "center" }}>Pagamento para Passarinho Assessoria Bélica. Cada pagamento vale 30 dias.</p>
     </div>
   );
 }
@@ -1050,7 +1046,7 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
       {!aberto
         ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
         : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
-      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para Passarinho Assessoria Bélica. O próximo mês vai até o outro dia 7.</p>
+      <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para Passarinho Assessoria Bélica. São mais 30 dias a partir do vencimento atual.</p>
     </div>
   );
 }

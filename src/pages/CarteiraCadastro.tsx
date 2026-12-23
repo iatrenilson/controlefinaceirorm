@@ -93,7 +93,7 @@ export default function CarteiraCadastro() {
   const nomeMarca = marca?.nome || "";
   const PERGUNTAS = [
     { p: "Preciso já ser cliente?", r: "Não. Qualquer CAC pode criar o seu, mesmo que os documentos tenham sido feitos em outro lugar." },
-    { p: "Como eu pago?", r: "Por Pix, dentro do próprio aplicativo. São R$ 29,99 por mês, com vencimento todo dia 7. No primeiro pagamento você paga só os dias que faltam até o dia 7, e libera na hora." },
+    { p: "Como eu pago?", r: "Por Pix, dentro do próprio aplicativo. São R$ 29,99 por mês. Libera na hora e vale 30 dias a partir do pagamento." },
     { p: "O que está incluído?", r: "1 renovação de guia de tráfego a cada 6 meses de uso, com taxa e serviço. Outros serviços, como renovação de CR e CRAF, são combinados com você antes." },
     { p: "Preciso baixar na loja?", r: "Não. Abre por um link e você coloca na tela do celular em poucos toques, no Android e no iPhone." },
   ];
@@ -137,7 +137,7 @@ export default function CarteiraCadastro() {
         <div ref={formulario} style={{ scrollMarginTop: 16 }}>
         <div style={{ background: C.CARD, borderRadius: 16, padding: "20px 18px", border: `1px solid ${C.BORDA}` }}>
           <h2 style={{ color: C.FG, fontSize: 17, fontWeight: 800, margin: "0 0 4px" }}>Crie o seu agora</h2>
-          <p style={{ color: C.MUTED, fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>R$ 29,99 por mês. No primeiro, você paga só os dias até o dia 7.</p>
+          <p style={{ color: C.MUTED, fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>R$ 29,99 por mês. Cada pagamento vale 30 dias.</p>
 
           <label style={{ display: "block", color: C.FG, fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Nome completo *</label>
           <input value={nome} onChange={e => setNome(e.target.value)} onBlur={() => setTocou(t => ({ ...t, nome: true }))}

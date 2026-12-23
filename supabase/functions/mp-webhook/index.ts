@@ -84,10 +84,16 @@ serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, status: payment.status }), { headers: corsHeaders });
   }
 
-  // Carteira CAC mensal (2026-12-20): external_reference "carteira:<id>" libera até o dia 7 calculado (o mesmo pagamento nunca conta 2 vezes)
+  // Carteira CAC mensal (2026-12-20): external_reference "carteira:<id>" libera 30 dias a partir do pagamento (o mesmo pagamento nunca conta 2 vezes)
   if (String(payment.external_reference || "").startsWith("carteira:")) {
     const cid = String(payment.external_reference).slice(9);
-    // a data até quando vale foi calculada ao gerar o Pix (dia 7, proporcional) e veio na metadata do pagamento
+    if (Number(payment.metadata?.dias_carteira) > 0) {
+      const { data: ate30, error: e30 } = await supabase.rpc("liberar_carteira_dias", { p_id: cid, p_pagamento: String(payment.id), p_pago_em: payment.date_approved, p_dias: Number(payment.metadata.dias_carteira) });
+      if (e30) { console.error("liberar_carteira_dias:", e30.message); return new Response(JSON.stringify({ error: e30.message }), { status: 500, headers: corsHeaders }); }
+      console.log("Carteira liberada:", cid, ate30);
+      return new Response(JSON.stringify({ ok: true, carteira: cid, paga_ate: ate30 }), { headers: corsHeaders });
+    }
+    // Pix gerado antes de 2026-12-23: a data até quando vale veio pronta na metadata do pagamento
     const ateMeta = payment.metadata?.ate_carteira ? new Date(payment.metadata.ate_carteira) : null;
     if (!ateMeta || isNaN(ateMeta.getTime())) return new Response(JSON.stringify({ ok: true, note: "sem data da carteira" }), { headers: corsHeaders });
     const { data: ate, error: e } = await supabase.rpc("liberar_carteira_ate", { p_id: cid, p_pagamento: String(payment.id), p_ate: ateMeta.toISOString() });

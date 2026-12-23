@@ -677,12 +677,9 @@ export default function CarteiraDIgital() {
   // Carteira paga por mês (2026-12-20, R$ 29,99): o Pix do cliente libera sozinho; aqui dá para liberar ou bloquear à mão
   const liberar30 = async (c: CartCliente) => {
     const base = c.paga_ate && new Date(c.paga_ate) > new Date() ? new Date(c.paga_ate) : new Date();
-    // vencimento todo dia 7 (fim do dia em Manaus, UTC-4): vai para o próximo dia 7; com menos de 5 dias, o seguinte
-    const dia7 = (a: number, m: number) => new Date(Date.UTC(a, m, 7, 27, 59, 59));
+    // 30 dias, até o fim do dia em Manaus (UTC-4), igual ao Pix (2026-12-23; antes era todo dia 7)
     const loc = new Date(base.getTime() - 4 * 3600000);
-    let novo = dia7(loc.getUTCFullYear(), loc.getUTCMonth());
-    if (novo <= base) novo = dia7(loc.getUTCFullYear(), loc.getUTCMonth() + 1);
-    if ((novo.getTime() - base.getTime()) / 86400000 < 5) { const l2 = new Date(novo.getTime() - 4 * 3600000); novo = dia7(l2.getUTCFullYear(), l2.getUTCMonth() + 1); }
+    const novo = new Date(Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() + 30, 27, 59, 59));
     if (!confirm(`Liberar a carteira de ${c.nome} até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}?`)) return;
     const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
     if (error) toast.error("Não consegui liberar: " + error.message); else { toast.success("Carteira liberada até " + novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })); load(); }
@@ -890,7 +887,7 @@ export default function CarteiraDIgital() {
                           <span className={`rounded border px-1.5 py-0.5 font-semibold ${paga ? "border-green-500/40 bg-green-500/10 text-green-400" : "border-red-500/40 bg-red-500/10 text-red-400"}`}>
                             {paga ? `Paga até ${new Date(c.paga_ate!).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}` : "Não paga (só processo)"}
                           </span>
-                          <button onClick={() => liberar30(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+1 mês (dia 7)</button>
+                          <button onClick={() => liberar30(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+30 dias</button>
                           <button onClick={() => darDias(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+ dias…</button>
                           {paga && <button onClick={() => bloquear(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-red-500/40 hover:text-red-400">Bloquear</button>}
                         </div>

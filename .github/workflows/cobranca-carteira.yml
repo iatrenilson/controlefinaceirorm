@@ -1,7 +1,7 @@
 name: Cobrança do CAC em Dia (WhatsApp)
 
 # De hora em hora, das 9h às 21h de Manaus (13h–01h UTC), segunda a sábado (o usuário: "das 9 às 21, eu acordo tarde"): coloca na fila do WhatsApp as renovações
-# (3 dias antes, no dia 7 e 3 dias depois, com o Pix) e uma oferta por hora para quem nunca pagou. Quem envia é a
+# (3 dias antes, no dia do vencimento e 3 dias depois, com o Pix) e uma oferta por hora para quem nunca pagou. Quem envia é a
 # Passarinho no WhatsApp Web, espaçado. Rodar à mão com "simular" só conta, sem colocar nada na fila.
 on:
   # sem "schedule": o relógio do GitHub atrasava horas; quem chama é o banco (pg_cron cobranca-carteira, de hora em hora)

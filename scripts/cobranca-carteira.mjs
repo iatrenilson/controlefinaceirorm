@@ -67,7 +67,7 @@ function textoOferta(nome, link) {
     "🔔 Aviso no celular *antes* de cada documento vencer",
     "📄 CR, CRAF e guia de tráfego à mão, até sem internet",
     "📤 Você mesmo adiciona seus documentos", "",
-    "Tudo por *R$ 29,99 por mês* (vence todo dia 7; o primeiro pagamento é só dos dias até o dia 7).", "",
+    "Tudo por *R$ 29,99 por mês* (cada pagamento vale 30 dias).", "",
     `👉 Ative pelo seu link: ${link}`, "",
     "🔎 Processo feito pela nossa assessoria? A consulta pelo sistema é grátis, no mesmo link, mesmo sem assinar.", "", ASSINA,
   ].join("\n");
