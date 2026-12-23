@@ -13,6 +13,8 @@ import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { IconeDocCR } from "@/components/IconeDocCR";
+import { JuntarPdfs } from "@/components/JuntarPdfs";
+import { juntarArquivos } from "@/lib/juntarPdfs";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
 import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2292,6 +2294,22 @@ export default function Declaracoes() {
     if (editandoId) return uploadDocCR(editandoId, tipo, file, subTipo);
     setDocsPendentes(prev => new Map(prev).set(tipo, { file, subTipo }));
   };
+  // Vários arquivos no mesmo documento (ex.: habitualidade de dois clubes): o Portal PF aceita um PDF por item, então
+  // viram um só, com os originais assinados guardados dentro (2026-12-23)
+  const enviarJuntosDocCR = async (tipo: string, files: File[], subTipo?: string) => {
+    if (files.length < 2) { if (files[0]) await enviarDocCR(tipo, files[0], subTipo); return; }
+    setUploadingDocTipo(tipo);
+    let unico: File;
+    try {
+      const r = await juntarArquivos(files, `${files.length} arquivos juntos.pdf`);
+      unico = r.file;
+      sonnerToast.info(`${files.length} arquivos juntados em um PDF só.`, { description: r.assinados ? "Os originais assinados estão guardados dentro dele." : undefined });
+    } catch (e) {
+      sonnerToast.error(e instanceof Error ? e.message : "Não consegui juntar os arquivos.");
+      return;
+    } finally { setUploadingDocTipo(null); }
+    await enviarDocCR(tipo, unico, subTipo);
+  };
   const enviarPendentes = async (clienteId: string) => {
     for (const [tipo, { file, subTipo }] of docsPendentes) await uploadDocCR(clienteId, tipo, file, subTipo);
     setDocsPendentes(new Map());
@@ -2337,11 +2355,10 @@ export default function Declaracoes() {
     if (validos.length < arquivos.length) sonnerToast.warning("Só PDF ou foto (JPG, PNG): os outros arquivos ficaram de fora.");
     if (!validos.length) return;
     if (alvo === "lote") { await uploadEmLote(validos); return; }
-    if (validos.length > 1) sonnerToast.info("Um documento por vez: usei o primeiro arquivo. Para vários, solte na caixa de cima.");
     const precisaSubTipo = !!opcoesSubTipo(alvo);
     const subTipo = precisaSubTipo ? (tiroOuCacaPeloNome(alvo, validos[0].name) ?? await pedirSubTipoLote(validos[0].name, alvo)) : undefined;
     if (precisaSubTipo && !subTipo) return; // fechou a escolha do tipo: não envia (igual ao botão)
-    await enviarDocCR(alvo, validos[0], subTipo);
+    await enviarJuntosDocCR(alvo, validos, subTipo);
   };
 
   // Salva clientes na tabela compartilhada declaracao_clientes (acessível por admin e moderador)
@@ -3036,6 +3053,7 @@ export default function Declaracoes() {
 
   // Diálogo 5 — Docs Emissão de CRAF
   const [dialogCrafOpen, setDialogCrafOpen] = useState(false);
+  const [juntarAberto, setJuntarAberto] = useState(false);
   const [crafNome, setCrafNome] = useState("");
   const [notaFiscalUrl, setNotaFiscalUrl] = useState<string | null>(null);
   const [notaFiscalNome, setNotaFiscalNome] = useState("");
@@ -3121,6 +3139,7 @@ export default function Declaracoes() {
               { label: "Docs Emissão de CRAF",          action: () => { setCrafNome(""); clearNotaFiscal(); clearAutorizacaoCompra(); clearCnhCraf(); setDialogCrafOpen(true); } },
               { label: "Contrato de Assessoria",        action: () => { abrirContrato(); } },
               { label: "Procuração",                    action: () => { abrirProcuracao(); } },
+              { label: "Juntar PDFs assinados",         action: () => setJuntarAberto(true) },
             { label: "Imagem para PDF",               action: () => navigate("/imagem-para-pdf") },
             ].map(({ label, action }) => (
               <button
@@ -3699,10 +3718,10 @@ export default function Declaracoes() {
           {/* ── Documentos CR (no cadastro novo, ficam pendentes e vão junto ao salvar) ── */}
           {(
             <div className="mt-1">
-              <input ref={docUploadRef} type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden"
+              <input ref={docUploadRef} type="file" accept=".pdf,.jpg,.jpeg,.png" multiple className="hidden"
                 onChange={e => {
-                  const f = e.target.files?.[0];
-                  if (f && docUploadTipo) enviarDocCR(docUploadTipo, f, subTipoPendente || undefined);
+                  const fs = Array.from(e.target.files ?? []);
+                  if (fs.length && docUploadTipo) enviarJuntosDocCR(docUploadTipo, fs, subTipoPendente || undefined);
                   e.target.value = "";
                   setSubTipoPendente("");
                 }} />
@@ -3753,6 +3772,7 @@ export default function Declaracoes() {
                       <Eye className="h-3.5 w-3.5" /> Ver todos os documentos de uma vez
                     </button>
                   )}
+                  <p className="px-1 pb-1 text-[10px] text-muted-foreground">Dois ou mais PDFs para o mesmo documento (ex.: habitualidade de clubes diferentes)? Escolha ou arraste todos juntos nele: viram um PDF só, com os originais assinados guardados dentro.</p>
                   {DOCS_FICHA.map(doc => {
                     const item = editandoId ? (docsCliente.get(editandoId) ?? []).find(d => d.tipo === doc.id) : undefined;
                     const pendente = editandoId ? undefined : docsPendentes.get(doc.id);
@@ -5227,6 +5247,8 @@ export default function Declaracoes() {
       </Dialog>
 
       {/* ── Dialog 5: Docs Emissão de CRAF ── */}
+      <JuntarPdfs aberto={juntarAberto} onFechar={() => setJuntarAberto(false)} />
+
       <Dialog open={dialogCrafOpen} onOpenChange={setDialogCrafOpen}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" onInteractOutside={e => e.preventDefault()}>
           <DialogHeader>
