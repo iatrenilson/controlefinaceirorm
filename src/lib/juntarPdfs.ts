@@ -1,7 +1,8 @@
 // Junta vários PDFs (e fotos) em um arquivo só. O Portal da PF aceita um arquivo por item, e o cliente às vezes tem a
 // declaração de mais de um clube, cada uma assinada no Gov.br (2026-12-23, pedido do usuário).
 // Juntar as páginas sempre faz a assinatura digital perder a validade no arquivo novo. Por isso os originais assinados
-// vão ANEXADOS dentro do PDF, byte por byte, e uma folha no começo explica como conferir cada um.
+// vão ANEXADOS dentro do PDF, byte por byte. Só as páginas dos arquivos aparecem: nada de folha explicativa no começo
+// (o usuário não quis, 2026-12-23).
 
 const PDF_LIB = "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js";
 
@@ -69,105 +70,83 @@ function fixarCampos(L: any, pagina: any) {
   pagina.node.set(N("Annots"), ctx.obj(ficam));
 }
 
-// A fonte padrão do PDF não tem todos os sinais: o que ela não desenha vira "?"
-const textoSeguro = (s: string) => s.normalize("NFC").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
-
 export async function montarPdfUnico(L: any, arquivos: ArquivoParaJuntar[]): Promise<PdfJuntado> {
-  const { PDFDocument, PDFName, StandardFonts, rgb } = L;
+  const { PDFDocument, PDFName } = L;
   const A4 = [595.28, 841.89] as [number, number];
   const unico = await PDFDocument.create();
-  const partes: { nome: string; de: number; ate: number; anexo?: number; assinado: boolean }[] = [];
   const originais: ArquivoParaJuntar[] = [];
-  let total = 0;
+  let assinados = 0;
 
   for (const a of arquivos) {
-    const de = total + 1;
-    let assinado = false, guardar = false;
+    let guardar = false;
     if (ehPdf(a.bytes)) {
       let doc: any;
       try { doc = await PDFDocument.load(a.bytes, { updateMetadata: false }); }
       catch (e) {
         throw new Error(/encrypt/i.test(String(e)) ? `"${a.nome}" está protegido e não dá para juntar.` : `Não consegui abrir "${a.nome}".`);
       }
-      assinado = pdfAssinado(a.bytes);
+      const assinado = pdfAssinado(a.bytes);
+      if (assinado) assinados++;
       // PDF que já traz originais dentro (feito por esta mesma ferramenta) também vai inteiro, senão eles se perderiam
       const nomes = doc.catalog.lookup(PDFName.of("Names"));
       guardar = assinado || !!nomes?.get?.(PDFName.of("EmbeddedFiles"));
       for (const p of await unico.copyPages(doc, doc.getPageIndices())) {
         unico.addPage(p);
         fixarCampos(L, p);
-        total++;
       }
     } else if (ehJpg(a.bytes) || ehPng(a.bytes)) {
       const img = ehJpg(a.bytes) ? await unico.embedJpg(a.bytes) : await unico.embedPng(a.bytes);
       const d = img.scaleToFit(A4[0] - 40, A4[1] - 40);
       unico.addPage(A4).drawImage(img, { x: (A4[0] - d.width) / 2, y: (A4[1] - d.height) / 2, width: d.width, height: d.height });
-      total++;
     } else throw new Error(`"${a.nome}" não é PDF nem foto JPG ou PNG.`);
     if (guardar) originais.push(a);
-    partes.push({ nome: a.nome, de, ate: total, anexo: guardar ? originais.length : undefined, assinado });
   }
 
-  if (originais.length) {
-    const normal = await unico.embedFont(StandardFonts.Helvetica), forte = await unico.embedFont(StandardFonts.HelveticaBold);
-    const larg = A4[0] - 120;
-    let pg = unico.insertPage(0, A4), folhas = 1, y = 770;
-    const escrever = (texto: string, fonte: any, size: number, depois: number) => {
-      const linhas: string[] = [];
-      let atual = "";
-      for (const palavra of textoSeguro(texto).split(" ")) {
-        let p = palavra;
-        if (atual && fonte.widthOfTextAtSize(`${atual} ${p}`, size) > larg) { linhas.push(atual); atual = ""; }
-        while (!atual && fonte.widthOfTextAtSize(p, size) > larg) { // nome de arquivo comprido, sem espaços
-          let n = p.length;
-          while (fonte.widthOfTextAtSize(p.slice(0, n), size) > larg) n--;
-          linhas.push(p.slice(0, n)); p = p.slice(n);
-        }
-        atual = atual ? `${atual} ${p}` : p;
-      }
-      if (atual) linhas.push(atual);
-      for (const l of linhas) {
-        if (y < 60) { pg = unico.insertPage(folhas++, A4); y = 780; }
-        pg.drawText(l, { x: 60, y, size, font: fonte, color: rgb(0, 0, 0) });
-        y -= size * 1.45;
-      }
-      y -= depois;
-    };
-    escrever("DOCUMENTOS REUNIDOS EM UM ÚNICO PDF", forte, 15, 14);
-    escrever("Este arquivo reúne os documentos listados abaixo. Os originais assinados digitalmente estão anexados dentro deste PDF, sem nenhuma alteração, para que cada assinatura possa ser conferida.", normal, 11, 16);
-    partes.forEach((p, i) => {
-      escrever(`${i + 1}. ${p.nome.replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ")}`, forte, 11, 0);
-      // a conta supõe uma folha de lista; com muitos arquivos (lista de duas folhas) não escreve a página para não errar
-      const pags = partes.length > 8 ? "" : p.de === p.ate ? `Página ${p.de + 1}` : `Páginas ${p.de + 1} a ${p.ate + 1}`;
-      escrever([pags, p.assinado && "assinado digitalmente", p.anexo && `original no anexo ${p.anexo}`].filter(Boolean).join(" - "), normal, 10, 8);
-    });
-    y -= 8;
-    escrever("Como conferir as assinaturas", forte, 12, 4);
-    escrever("1. Abra este arquivo no Adobe Acrobat Reader e clique no clipe (Anexos).", normal, 11, 2);
-    escrever("2. Salve o documento original no computador.", normal, 11, 2);
-    escrever("3. Envie o original em https://validar.iti.gov.br", normal, 11, 0);
-
-    for (const [i, o] of originais.entries()) {
-      await unico.attach(o.bytes, `${String(i + 1).padStart(2, "0")} - ${o.nome}`, { mimeType: "application/pdf", description: "Original assinado digitalmente" });
-    }
-    unico.catalog.set(PDFName.of("PageMode"), PDFName.of("UseAttachments")); // já abre mostrando os anexos
+  for (const [i, o] of originais.entries()) {
+    await unico.attach(o.bytes, `${String(i + 1).padStart(2, "0")} - ${o.nome}`, { mimeType: "application/pdf", description: "Original assinado digitalmente" });
   }
-  return { bytes: await unico.save(), assinados: partes.filter(p => p.assinado).length };
+  return { bytes: await unico.save(), assinados };
 }
 
-let carregando: Promise<void> | null = null;
-function carregarPdfLib(): Promise<void> {
-  if ((window as any).PDFLib) return Promise.resolve();
-  return carregando ??= new Promise<void>((ok, erro) => {
+const carregando = new Map<string, Promise<void>>();
+function carregarScript(src: string): Promise<void> {
+  const ja = carregando.get(src);
+  if (ja) return ja;
+  const p = new Promise<void>((ok, erro) => {
     const s = document.createElement("script");
-    s.src = PDF_LIB; s.onload = () => ok();
-    s.onerror = () => { carregando = null; s.remove(); erro(new Error("Sem internet para juntar os PDFs. Tente de novo.")); };
+    s.src = src; s.onload = () => ok();
+    s.onerror = () => { carregando.delete(src); s.remove(); erro(new Error("Sem internet para abrir os PDFs. Tente de novo.")); };
     document.head.appendChild(s);
   });
+  carregando.set(src, p);
+  return p;
+}
+
+const PDF_JS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+
+// Imagem de cada página do arquivo, para conferir a ordem antes de juntar
+export async function paginasDoArquivo(file: File): Promise<string[]> {
+  if (!ehPdf(new Uint8Array(await file.slice(0, 1024).arrayBuffer()))) return [URL.createObjectURL(file)];
+  await carregarScript(`${PDF_JS}pdf.min.js`);
+  const lib = (window as any).pdfjsLib;
+  lib.GlobalWorkerOptions.workerSrc = `${PDF_JS}pdf.worker.min.js`;
+  const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  try {
+    const paginas: string[] = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i);
+      const viewport = pg.getViewport({ scale: 1000 / pg.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      await pg.render({ canvasContext: canvas.getContext("2d")!, viewport }).promise;
+      paginas.push(canvas.toDataURL("image/jpeg", 0.85));
+    }
+    return paginas;
+  } finally { pdf.destroy(); }
 }
 
 export async function juntarArquivos(arquivos: File[], nome: string): Promise<{ file: File; assinados: number }> {
-  await carregarPdfLib();
+  await carregarScript(PDF_LIB);
   const lidos = await Promise.all(arquivos.map(async f => ({ nome: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
   const r = await montarPdfUnico((window as any).PDFLib, lidos);
   return { file: new File([r.bytes as BlobPart], nome, { type: "application/pdf" }), assinados: r.assinados };

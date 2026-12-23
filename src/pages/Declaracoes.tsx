@@ -14,7 +14,6 @@ import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { IconeDocCR } from "@/components/IconeDocCR";
 import { JuntarPdfs } from "@/components/JuntarPdfs";
-import { juntarArquivos } from "@/lib/juntarPdfs";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
 import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2295,20 +2294,11 @@ export default function Declaracoes() {
     setDocsPendentes(prev => new Map(prev).set(tipo, { file, subTipo }));
   };
   // Vários arquivos no mesmo documento (ex.: habitualidade de dois clubes): o Portal PF aceita um PDF por item, então
-  // viram um só, com os originais assinados guardados dentro (2026-12-23)
+  // abre a janela de juntar, que mostra as páginas na ordem final antes de anexar (2026-12-23)
+  const [juntar, setJuntar] = useState<{ arquivos: File[]; anexar?: (f: File) => Promise<void> } | null>(null);
   const enviarJuntosDocCR = async (tipo: string, files: File[], subTipo?: string) => {
-    if (files.length < 2) { if (files[0]) await enviarDocCR(tipo, files[0], subTipo); return; }
-    setUploadingDocTipo(tipo);
-    let unico: File;
-    try {
-      const r = await juntarArquivos(files, `${files.length} arquivos juntos.pdf`);
-      unico = r.file;
-      sonnerToast.info(`${files.length} arquivos juntados em um PDF só.`, { description: r.assinados ? "Os originais assinados estão guardados dentro dele." : undefined });
-    } catch (e) {
-      sonnerToast.error(e instanceof Error ? e.message : "Não consegui juntar os arquivos.");
-      return;
-    } finally { setUploadingDocTipo(null); }
-    await enviarDocCR(tipo, unico, subTipo);
+    if (files.length > 1) setJuntar({ arquivos: files, anexar: f => enviarDocCR(tipo, f, subTipo) });
+    else if (files[0]) await enviarDocCR(tipo, files[0], subTipo);
   };
   const enviarPendentes = async (clienteId: string) => {
     for (const [tipo, { file, subTipo }] of docsPendentes) await uploadDocCR(clienteId, tipo, file, subTipo);
@@ -3053,7 +3043,6 @@ export default function Declaracoes() {
 
   // Diálogo 5 — Docs Emissão de CRAF
   const [dialogCrafOpen, setDialogCrafOpen] = useState(false);
-  const [juntarAberto, setJuntarAberto] = useState(false);
   const [crafNome, setCrafNome] = useState("");
   const [notaFiscalUrl, setNotaFiscalUrl] = useState<string | null>(null);
   const [notaFiscalNome, setNotaFiscalNome] = useState("");
@@ -3139,7 +3128,7 @@ export default function Declaracoes() {
               { label: "Docs Emissão de CRAF",          action: () => { setCrafNome(""); clearNotaFiscal(); clearAutorizacaoCompra(); clearCnhCraf(); setDialogCrafOpen(true); } },
               { label: "Contrato de Assessoria",        action: () => { abrirContrato(); } },
               { label: "Procuração",                    action: () => { abrirProcuracao(); } },
-              { label: "Juntar PDFs assinados",         action: () => setJuntarAberto(true) },
+              { label: "Juntar PDFs assinados",         action: () => setJuntar({ arquivos: [] }) },
             { label: "Imagem para PDF",               action: () => navigate("/imagem-para-pdf") },
             ].map(({ label, action }) => (
               <button
@@ -3772,7 +3761,7 @@ export default function Declaracoes() {
                       <Eye className="h-3.5 w-3.5" /> Ver todos os documentos de uma vez
                     </button>
                   )}
-                  <p className="px-1 pb-1 text-[10px] text-muted-foreground">Dois ou mais PDFs para o mesmo documento (ex.: habitualidade de clubes diferentes)? Escolha ou arraste todos juntos nele: viram um PDF só, com os originais assinados guardados dentro.</p>
+                  <p className="px-1 pb-1 text-[10px] text-muted-foreground">Dois ou mais PDFs para o mesmo documento (ex.: habitualidade de clubes diferentes)? Escolha ou arraste todos juntos nele: o site mostra as páginas para você conferir a ordem e junta em um PDF só.</p>
                   {DOCS_FICHA.map(doc => {
                     const item = editandoId ? (docsCliente.get(editandoId) ?? []).find(d => d.tipo === doc.id) : undefined;
                     const pendente = editandoId ? undefined : docsPendentes.get(doc.id);
@@ -5247,7 +5236,7 @@ export default function Declaracoes() {
       </Dialog>
 
       {/* ── Dialog 5: Docs Emissão de CRAF ── */}
-      <JuntarPdfs aberto={juntarAberto} onFechar={() => setJuntarAberto(false)} />
+      {juntar && <JuntarPdfs iniciais={juntar.arquivos} onPronto={juntar.anexar} onFechar={() => setJuntar(null)} />}
 
       <Dialog open={dialogCrafOpen} onOpenChange={setDialogCrafOpen}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" onInteractOutside={e => e.preventDefault()}>
