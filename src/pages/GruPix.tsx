@@ -44,6 +44,12 @@ function Valor({ rotulo, n, mudar, copiavel }: { rotulo: string; n: number; muda
   );
 }
 
+// Falha de conexão chega em inglês técnico: o usuário pediu em português claro (2026-12-23)
+const erroClaro = (m: string) =>
+  /^Sem resposta do Tesouro/i.test(m) ? "O site do Tesouro não está respondendo no momento. Nada foi cobrado. Tente de novo daqui a pouco."
+  : /failed to fetch|networkerror|load failed/i.test(m) ? "Sem conexão com a internet. Confira e tente de novo."
+  : m;
+
 export default function GruPix({ aberta = false }: { aberta?: boolean }) {
   const [etapa, setEtapa] = useState<1 | 2 | 3>(1);
   const [lendo, setLendo] = useState(false);
@@ -168,9 +174,9 @@ export default function GruPix({ aberta = false }: { aberta?: boolean }) {
           } catch { toast.warning("O Pix saiu, mas não consegui guardar na lista. O site não vai avisar quando ele for pago."); }
         }
       }
-      else setErroPix(j?.erro || `Não consegui gerar o Pix agora (${r.status}).`);
+      else setErroPix(erroClaro(j?.erro || `Não consegui gerar o Pix agora (${r.status}).`));
     } catch (e) {
-      setErroPix((e as Error)?.name === "AbortError" ? "O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro." : String((e as Error)?.message || e));
+      setErroPix((e as Error)?.name === "AbortError" ? "O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro." : erroClaro(String((e as Error)?.message || e)));
     } finally { setGerando(false); }
   };
   const marcarJaPaga = async () => {
