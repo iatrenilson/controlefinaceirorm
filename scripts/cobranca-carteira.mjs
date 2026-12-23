@@ -83,13 +83,18 @@ async function gerarPix(ref) {
   return j;
 }
 
+// 2026-12-22, o usuário: a oferta vai junto com o vídeo do CAC em Dia (public/passarinho/cac-em-dia.mp4 do site). A
+// Passarinho 9.9+ manda o vídeo com o texto na legenda; versão antiga, ou vídeo que não saiu, manda só o texto.
+// A legenda do WhatsApp aceita 1024 letras: texto maior que isso vai sem o vídeo.
+const VIDEO_OFERTA = "video:cac-em-dia.mp4";
+
 // conversa do número (cria se não existir) e as mensagens na fila
-async function enfileirar(owner, numero, nome, textos, quando) {
+async function enfileirar(owner, numero, nome, textos, quando, tipo = "chat") {
   const chat = `${numero}@c.us`;
   let conv = (await sb(`whatsapp_conversas?select=id&owner_id=eq.${owner}&chat_id=eq.${encodeURIComponent(chat)}&limit=1`))[0];
   if (!conv) conv = (await sb("whatsapp_conversas", { method: "POST", headers: { Prefer: "return=representation" },
     body: JSON.stringify({ owner_id: owner, chat_id: chat, telefone: numero, nome }) }))[0];
-  const linhas = textos.map((texto, i) => ({ owner_id: owner, conversa_id: conv.id, de: "robo", texto, status: "pendente",
+  const linhas = textos.map((texto, i) => ({ owner_id: owner, conversa_id: conv.id, de: "robo", texto, tipo: texto.length > 1024 ? "chat" : tipo, status: "pendente",
     criada_em: new Date(quando.getTime() + i * 2000).toISOString() }));
   await sb("whatsapp_mensagens", { method: "POST", body: JSON.stringify(linhas) });
 }
@@ -152,7 +157,7 @@ if (cont.renovacao) { ofertas.length = 0; cont.oferta = 0; }
 for (const o of ofertas) {
   if (SIMULAR) continue;
   try {
-    await enfileirar(PASSARINHO, o.numero, o.c.nome, [textoOferta(o.nome, o.link)], proximo(OFERTA_DEPOIS_MIN));
+    await enfileirar(PASSARINHO, o.numero, o.c.nome, [textoOferta(o.nome, o.link)], proximo(OFERTA_DEPOIS_MIN), VIDEO_OFERTA);
     await sb("carteira_cobrancas", { method: "POST", body: JSON.stringify({ carteira_id: o.c.id, etapa: "oferta", referencia: HOJE }) });
   } catch (e) { cont.oferta--; cont.erro++; console.error("Erro numa oferta:", String(e.message).slice(0, 120)); }
 }
