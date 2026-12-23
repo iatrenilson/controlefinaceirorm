@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { usarIconeDaMarca } from "@/lib/marca";
+import { contaDoLink, nomeNoLink } from "@/lib/vendedores";
 import { ComoFunciona } from "@/components/ComoFunciona";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
@@ -35,18 +36,23 @@ const minhas = (): string[] => { try { return JSON.parse(localStorage.getItem(LS
 
 export default function CarteiraCadastro() {
   const navegar = useNavigate();
-  // link de um vendedor (/carteira-cac/<conta>, 2026-12-21): página com a logo e o nome dele; a carteira nasce na conta dele
+  // link de um vendedor (/carteira-cac/<nome>, ou o código da conta nos antigos): página com a logo e o nome dele; a carteira nasce na conta dele
   const { conta } = useParams();
-  const contaOk = conta && /^[0-9a-f-]{36}$/i.test(conta) ? conta : "";
+  const contaOk = contaDoLink(conta);
+  const linkErrado = !!conta && !contaOk; // nunca cai na página da Passarinho: o cliente é de um parceiro
+  // link antigo, com o código: a barra de endereço passa a mostrar o nome curto
+  useEffect(() => {
+    if (contaOk && conta !== nomeNoLink(contaOk)) navegar(`/carteira-cac/${nomeNoLink(contaOk)}`, { replace: true });
+  }, [conta, contaOk]); // eslint-disable-line react-hooks/exhaustive-deps
   const [marca, setMarca] = useState<{ nome: string; logo: string; whatsapp: string } | null>(contaOk ? null : { nome: "Passarinho Assessoria Bélica", logo: "/logo-passarinho.png", whatsapp: WHATS_PASSARINHO });
   useEffect(() => {
     if (!contaOk) return;
     fetch(`${SUPABASE_URL}/rest/v1/rpc/marca_da_conta`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` }, body: JSON.stringify({ p_conta: contaOk }) })
       .then(r => r.json()).then(j => {
         const w = String(j?.whatsapp || "").replace(/\D/g, "");
-        setMarca({ nome: j?.nome || "CAC em Dia", logo: j?.logo_url || "", whatsapp: w ? (w.startsWith("55") ? w : "55" + w) : WHATS_PASSARINHO });
+        setMarca({ nome: j?.nome || "CAC em Dia", logo: j?.logo_url || "", whatsapp: w ? (w.length > 11 && w.startsWith("55") ? w : "55" + w) : "" });
       })
-      .catch(() => setMarca({ nome: "CAC em Dia", logo: "", whatsapp: WHATS_PASSARINHO }));
+      .catch(() => setMarca({ nome: "CAC em Dia", logo: "", whatsapp: "" }));
   }, [contaOk]);
   // aba do navegador: título e ícone da conta, não os do site
   useEffect(() => { document.title = "CAC em Dia"; }, []);
@@ -83,7 +89,7 @@ export default function CarteiraCadastro() {
 
   const campo = (comErro: boolean) => ({ width: "100%", height: 48, borderRadius: 12, border: `1px solid ${comErro ? C.ERRO : C.BORDA}`, background: "rgba(255,255,255,0.03)",
     color: C.FG, fontSize: 16, padding: "0 14px", fontFamily: C.FONT, outline: "none" } as const);
-  const zap = (texto: string) => `https://wa.me/${marca?.whatsapp || WHATS_PASSARINHO}?text=${encodeURIComponent(texto)}`;
+  const zap = (texto: string) => `https://wa.me/${marca?.whatsapp}?text=${encodeURIComponent(texto)}`;
   const nomeMarca = marca?.nome || "";
   const PERGUNTAS = [
     { p: "Preciso já ser cliente?", r: "Não. Qualquer CAC pode criar o seu, mesmo que os documentos tenham sido feitos em outro lugar." },
@@ -91,6 +97,15 @@ export default function CarteiraCadastro() {
     { p: "O que está incluído?", r: "1 renovação de guia de tráfego a cada 6 meses de uso, com taxa e serviço. Outros serviços, como renovação de CR e CRAF, são combinados com você antes." },
     { p: "Preciso baixar na loja?", r: "Não. Abre por um link e você coloca na tela do celular em poucos toques, no Android e no iPhone." },
   ];
+
+  if (linkErrado) return (
+    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: C.BG, fontFamily: C.FONT, textAlign: "center" }}>
+      <div style={{ maxWidth: 360 }}>
+        <h1 style={{ color: C.FG, fontSize: 22, fontWeight: 700, margin: "0 0 8px" }}>Link não encontrado</h1>
+        <p style={{ color: C.MUTED, fontSize: 15, lineHeight: 1.55, margin: 0 }}>Confira se o endereço está completo ou peça o link de novo para quem enviou.</p>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ minHeight: "100vh", fontFamily: C.FONT, background: `radial-gradient(ellipse at 10% 0%, rgba(212,167,48,0.08) 0%, transparent 50%), ${C.BG}`, padding: "0 0 40px" }}>
@@ -139,7 +154,7 @@ export default function CarteiraCadastro() {
           {erro === "existe" && (
             <div style={{ marginTop: 14, padding: "12px 14px", borderRadius: 12, background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.4)", color: C.FG, fontSize: 13, lineHeight: 1.6 }}>
               Este número já tem o CAC em Dia. Fale com {nomeMarca || "a assessoria"} no WhatsApp para receber o seu link.
-              <a href={zap("Olá! Já tenho o CAC em Dia e preciso do meu link.")} style={{ display: "block", marginTop: 8, color: "#5fda8a", fontWeight: 700, textDecoration: "none" }}>📱 Falar no WhatsApp</a>
+              {marca?.whatsapp && <a href={zap("Olá! Já tenho o CAC em Dia e preciso do meu link.")} style={{ display: "block", marginTop: 8, color: "#5fda8a", fontWeight: 700, textDecoration: "none" }}>📱 Falar no WhatsApp</a>}
             </div>
           )}
           {erro === "limite" && <p style={{ color: C.ERRO, fontSize: 13, margin: "14px 0 0" }}>Muitos cadastros agora. Tente de novo mais tarde ou fale com {nomeMarca || "a assessoria"} no WhatsApp.</p>}
@@ -167,9 +182,9 @@ export default function CarteiraCadastro() {
               <p style={{ color: C.MUTED, fontSize: 14, lineHeight: 1.6, margin: "0 0 14px" }}>{q.r}</p>
             </details>
           ))}
-          <a href={zap("Olá! Tenho uma dúvida sobre o CAC em Dia.")} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 10, color: "#5fda8a", fontSize: 14, fontWeight: 600, textDecoration: "none" }}>
+          {marca?.whatsapp && <a href={zap("Olá! Tenho uma dúvida sobre o CAC em Dia.")} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 10, color: "#5fda8a", fontSize: 14, fontWeight: 600, textDecoration: "none" }}>
             Outra dúvida? Chame no WhatsApp ›
-          </a>
+          </a>}
         </section>
         </div>
       </div>

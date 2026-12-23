@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PedidosRenovacao } from "@/components/PedidosRenovacao";
 import { useSearchParams } from "react-router-dom";
 import { norm } from "@/lib/utils";
+import { nomeNoLink, ofertaComLink } from "@/lib/vendedores";
 import { buscarClientes, casaComBusca } from "@/lib/buscaCliente";
 import { supabase } from "@/integrations/supabase/client";
 import { Copy, Check, ExternalLink, Wallet, Plus, Trash2, FileText, Pencil, X } from "lucide-react";
@@ -663,6 +664,7 @@ export default function CarteiraDIgital() {
   const [conta, setConta] = useState<string>("todas");
   const [nomesContas, setNomesContas] = useState<Map<string, string>>(new Map());
   const [euId, setEuId] = useState("");
+  const marcaMinha = useMarca();
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setEuId(data.user?.id || ""));
     supabase.rpc("nomes_contas" as never).then(({ data }) => {
@@ -772,7 +774,13 @@ export default function CarteiraDIgital() {
     { key: "semtel", label: "⚠️ Falta número", teste: c => !temTel(c) },
   ];
   // cada conta tem o seu link de cadastro (com a logo dela); o da Passarinho é o curto
-  const linkCadastro = !euId || euId === "20021508-9edb-4f51-868d-75ebb2ae0215" ? "https://rwinvestimentos.com.br/carteira-cac" : `https://rwinvestimentos.com.br/carteira-cac/${euId}`;
+  const ehPassarinho = euId === "20021508-9edb-4f51-868d-75ebb2ae0215";
+  // parceiro nunca copia a oferta com o nome da Passarinho (marca ainda carregando ou não cadastrada)
+  const copiarOferta = () => {
+    if (!ehPassarinho && !marcaMinha.propria) { toast.error("Não achei o nome da sua assessoria. Tente de novo ou cadastre em Configurações → Minha marca."); return; }
+    navigator.clipboard.writeText(ofertaComLink(marcaMinha.nome, linkCadastro)).then(() => toast.success("Oferta copiada com o seu link. É só colar no WhatsApp.")).catch(() => toast.error("Não consegui copiar. Tente de novo."));
+  };
+  const linkCadastro = ehPassarinho ? "https://rwinvestimentos.com.br/carteira-cac" : `https://rwinvestimentos.com.br/carteira-cac/${nomeNoLink(euId)}`;
   const daConta = (c: CartCliente) => conta === "todas" || (conta === "minhas" ? c.owner_id === euId : c.owner_id === conta);
   const outrasContas = [...new Set(clientes.map(c => c.owner_id).filter(o => o && o !== euId))] as string[];
   const nomeConta = (o?: string) => (o && nomesContas.get(o)) || "Outra conta";
@@ -783,7 +791,7 @@ export default function CarteiraDIgital() {
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-5 gap-3">
+      <div className="flex flex-wrap items-center justify-between mb-5 gap-3">
         <div className="flex items-center gap-3">
           <Wallet className="h-5 w-5 text-primary flex-shrink-0" />
           <div>
@@ -793,16 +801,18 @@ export default function CarteiraDIgital() {
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* link aberto de cadastro da Carteira CAC (2026-12-21): para quem ainda não é cliente */}
-          <button onClick={() => navigator.clipboard.writeText(linkCadastro).then(() => toast.success("Link de cadastro copiado: " + linkCadastro.replace("https://", ""))).catch(() => {})}
-            title="Copia o link aberto para a pessoa criar o próprio CAC em Dia"
+          {euId && <>
+          <button onClick={copiarOferta}
+            title="Copia a mensagem de oferta com o seu nome e o seu link, pronta para colar no WhatsApp"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
-            <Copy className="h-3.5 w-3.5" />Link de cadastro
+            <Copy className="h-3.5 w-3.5" />Copiar oferta
           </button>
           {/* abrir o link de cadastro direto (2026-12-21, o usuário pediu copiar E abrir) */}
           <a href={linkCadastro} target="_blank" rel="noopener noreferrer" title="Abrir a página de cadastro do CAC em Dia"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
             <ExternalLink className="h-3.5 w-3.5" />Abrir
           </a>
+          </>}
           <button onClick={() => setDialog("novo")}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors">
             <Plus className="h-3.5 w-3.5" />Novo Cliente
