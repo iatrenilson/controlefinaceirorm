@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { corDaSituacao, lerResumoConsulta, ResultadoConsultaDialog } from "@/components/ResultadoConsulta";
 import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,22 +37,8 @@ const lerVistos = (): string[] => {
 };
 
 // perguntarAvisos: o layout tem dois sinos (celular e computador); só um deles faz a pergunta ao abrir o aplicativo
-// Resumo da consulta geral (feito pela Passarinho): "Consultados (n): NOME — Serviço: status; Serviço: status | NOME — …
-// ‖ Não consultados (m): NOME (motivo) | …". Separa um cliente por item, para mostrar como notificações normais.
+// Resumo da consulta geral (feito pela Passarinho): o clique abre a consulta completa (ResultadoConsulta)
 const ehConsultaGeral = (titulo: string) => /^✅ Consulta geral concluída/.test(titulo || "");
-const partesConsultaGeral = (msg: string) => {
-  const [ok, nao] = String(msg || "").split(" ‖ ");
-  const itens = (s?: string) => (s ? s.replace(/^[^:]*\(\d+\):\s*/, "").split(" | ").map(t => t.trim()).filter(Boolean) : []);
-  return {
-    feitos: itens(ok).map(t => {
-      const i = t.indexOf(" — ");
-      const nome = i >= 0 ? t.slice(0, i) : t;
-      const resto = i >= 0 ? t.slice(i + 3) : "";
-      return { nome, linhas: /^nenhuma solicita/i.test(resto) ? [] : resto.split(/;\s*|\s·\s/).map(x => x.trim()).filter(Boolean) };
-    }),
-    erros: itens(nao).map(t => { const m = t.match(/^(.*?) \((.*)\)$/); return { nome: m?.[1] ?? t, motivo: m?.[2] ?? "" }; }),
-  };
-};
 
 // "Consulta feita" arrumado (2026-12-12, o usuário: "fica tudo embaralhado, não consigo ver o que está em análise"):
 // o texto vem do banco como "🔵 Portal PF: Serviço: status · … ‖ 🟢 Sinarm CAC: …". Aqui vira um processo por linha,
@@ -83,7 +70,7 @@ function ResumoConsulta({ mensagem }: { mensagem: string }) {
                     ? <><span className="text-muted-foreground">{p[1]}</span> <span className="text-[10px] text-muted-foreground/70">nº {p[2]}</span></>
                     : <span className="text-muted-foreground">{it.servico}</span>;
                 })()}
-                {it.status && <> — <b className={/^(indeferid|cancelad|arquivad|desistid|negad|exigencia|exigência)/i.test(it.status.trim()) ? "text-red-500" : it.andamento ? "text-amber-500" : "text-green-500"}>{it.status}</b></>}
+                {it.status && <> — <b className={corDaSituacao(it.status)}>{it.status}</b></>}
               </li>
             ))}
           </ul>
@@ -338,43 +325,11 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
 
   return (
     <>
-    {/* Resumo da consulta geral: um cliente por vez, como notificações normais (2026-11-27, o usuário pediu) */}
-    <Dialog open={!!consultaGeral} onOpenChange={o => { if (!o) setConsultaGeral(null); }}>
-      <DialogContent className="max-w-md p-0 gap-0 max-h-[85vh] flex flex-col">
-        <DialogHeader className="px-4 pt-4 pb-3 border-b">
-          <DialogTitle className="text-base">{consultaGeral?.titulo}</DialogTitle>
-          <DialogDescription className="text-xs">
-            {consultaGeral && format(parseISO(consultaGeral.created_at), "dd/MM/yyyy 'às' HH:mm")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="overflow-y-auto divide-y">
-          {consultaGeral && (() => {
-            const { feitos, erros } = partesConsultaGeral(consultaGeral.mensagem);
-            return (
-              <>
-                {feitos.map((f, i) => (
-                  <div key={"f" + i} className="px-4 py-3">
-                    <p className="text-sm font-semibold">🔎 {f.nome}</p>
-                    {f.linhas.length
-                      ? f.linhas.map((l, j) => <p key={j} className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{l}</p>)
-                      : <p className="text-xs text-muted-foreground mt-0.5">Nenhuma solicitação na Polícia Federal.</p>}
-                  </div>
-                ))}
-                {erros.length > 0 && (
-                  <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-amber-500">Não consultados</p>
-                )}
-                {erros.map((e, i) => (
-                  <div key={"e" + i} className="px-4 py-3 bg-amber-500/5">
-                    <p className="text-sm font-semibold">⚠️ {e.nome}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Motivo: {e.motivo || "erro"}</p>
-                  </div>
-                ))}
-              </>
-            );
-          })()}
-        </div>
-      </DialogContent>
-    </Dialog>
+    {/* Consulta geral completa: cliente por cliente, com as cores das situações */}
+    {consultaGeral && (
+      <ResultadoConsultaDialog titulo={consultaGeral.titulo.replace(/^✅ /, "")} quando={format(parseISO(consultaGeral.created_at), "dd/MM/yyyy 'às' HH:mm")}
+        clientes={lerResumoConsulta(consultaGeral.mensagem)} onFechar={() => setConsultaGeral(null)} />
+    )}
     <Dialog open={perguntaAvisos} onOpenChange={o => { if (!o) responderPerguntaAvisos(false); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
@@ -470,7 +425,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
                     <div className={!n.lida ? "" : "ml-[16px]"}>
                       <p className="text-sm font-semibold">{n.titulo}</p>
                       {ehConsultaGeral(n.titulo)
-                        ? <p className="text-xs text-primary mt-0.5 font-medium">Toque para ver cliente por cliente ›</p>
+                        ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
                         : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
                           ? <ResumoConsulta mensagem={n.mensagem} />
                           : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>}

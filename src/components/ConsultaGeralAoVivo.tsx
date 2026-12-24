@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { LinhasProcessos, ResultadoConsultaDialog, type ProcessoLido } from "@/components/ResultadoConsulta";
 
 // Consulta geral ao vivo (2026-11-27, o usuário pediu): enquanto a Passarinho consulta os clientes, um quadro na tela
 // mostra quem está sendo consultado e o resultado de cada um. No sino fica só o resumo do fim ("Consulta geral concluída").
@@ -11,7 +12,8 @@ const curto = (s: string) => String(s || "").replace(/\s*\([^)]*\)/g, "").replac
 export default function ConsultaGeralAoVivo() {
   const [lote, setLote] = useState<Pedido[]>([]);
   const [nomes, setNomes] = useState<Record<string, string>>({});
-  const [status, setStatus] = useState<Record<string, string[]>>({});
+  const [status, setStatus] = useState<Record<string, ProcessoLido[]>>({});
+  const [completa, setCompleta] = useState(false);
   const [aberto, setAberto] = useState(false);
   const [fechado, setFechado] = useState(false);
   const [minimizado, setMinimizado] = useState(false);
@@ -69,12 +71,10 @@ export default function ConsultaGeralAoVivo() {
           setStatus(ant => {
             const n = { ...ant };
             for (const id of ids) {
-              n[id] = [...new Set(((procs ?? []) as any[])
-                .filter(p => p.cliente_id === id && p.status && !/rascunho/i.test(p.descricao || ""))
-                // em andamento primeiro e com o sistema na frente (2026-12-01, o usuário pediu)
-                .sort((a, b) => Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(a.status)) - Number(/^(deferid|indeferid|cancelad|arquivad|conclu)/i.test(b.status)))
-                // com o protocolo: dois pedidos iguais viravam uma linha só (2026-12-16, CARLOS WILLIAMS)
-                .map(p => `${p.origem === "sinarm" ? "🟢 Sinarm CAC" : "🔵 Portal PF"} · ${curto(p.servico)}${p.protocolo ? ` nº ${p.protocolo}` : ""}: ${p.status}`))];
+              // com o protocolo: dois pedidos iguais viravam uma linha só (2026-12-16, CARLOS WILLIAMS)
+              const lidos = ((procs ?? []) as any[]).filter(p => p.cliente_id === id && p.status && !/rascunho/i.test(p.descricao || ""))
+                .map((p): ProcessoLido => ({ sistema: p.origem === "sinarm" ? "Sinarm CAC" : "Portal PF", servico: curto(p.servico), protocolo: p.protocolo || "", status: p.status }));
+              n[id] = [...new Map(lidos.map(p => [JSON.stringify(p), p])).values()];
             }
             return n;
           });
@@ -106,13 +106,17 @@ export default function ConsultaGeralAoVivo() {
     setLote(l => l.filter(p => p.status !== "pendente"));
   };
 
-  if (!aberto || fechado || !lote.length) return null;
+  if (!completa && (!aberto || fechado || !lote.length)) return null;
   const terminados = lote.filter(p => p.status === "feito" || p.status === "erro");
   const rodando = lote.find(p => p.status === "rodando");
   const acabou = terminados.length === lote.length;
   const recentes = [...terminados].sort((a, b) => +new Date(b.atualizado_em || 0) - +new Date(a.atualizado_em || 0));
   const pct = Math.round((terminados.length / lote.length) * 100);
 
+  if (completa) return (
+    <ResultadoConsultaDialog titulo={`Consulta geral: ${terminados.length} de ${lote.length} clientes`} onFechar={() => setCompleta(false)}
+      clientes={recentes.map(p => ({ nome: nomes[p.cliente_id] || "Cliente", processos: status[p.cliente_id] ?? [], erro: p.status === "erro" ? p.mensagem || "erro" : undefined }))} />
+  );
   return (
     <div className="fixed bottom-4 right-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-sky-400/40 bg-card/95 shadow-2xl backdrop-blur">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border/60">
@@ -148,14 +152,18 @@ export default function ConsultaGeralAoVivo() {
               <span className="animate-pulse">🔄</span> Consultando agora: <b>{nomes[rodando.cliente_id] || "…"}</b>
             </div>
           )}
-          {acabou && <div className="text-xs text-muted-foreground">O resumo completo ficou no sino 🔔.</div>}
+          {recentes.length > 0 && (
+            <button type="button" onClick={() => setCompleta(true)}
+              className="w-full rounded-md border border-sky-400/40 px-2 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/10">Abrir a consulta completa</button>
+          )}
+          {acabou && <div className="text-xs text-muted-foreground">Ela também fica guardada no sino 🔔.</div>}
           <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
             {recentes.map(p => (
-              <div key={p.id} className="text-xs animate-in fade-in slide-in-from-top-1 duration-500">
-                <div className="font-semibold">{p.status === "feito" ? "✅" : "⚠️"} {nomes[p.cliente_id] || "Cliente"}</div>
+              <div key={p.id} className="text-xs border-b border-border/40 pb-2 last:border-0 animate-in fade-in slide-in-from-top-1 duration-500">
+                <div className="font-semibold">{p.status === "feito" ? "" : "⚠️ "}{nomes[p.cliente_id] || "Cliente"}</div>
                 {p.status === "feito"
                   ? (status[p.cliente_id]?.length
-                      ? status[p.cliente_id].map((s, i) => <div key={i} className="text-muted-foreground">{s}</div>)
+                      ? <LinhasProcessos processos={status[p.cliente_id]} />
                       : <div className="text-muted-foreground">{status[p.cliente_id] ? "Nenhuma solicitação" : "…"}</div>)
                   : <div className="text-muted-foreground">Motivo: {p.mensagem || "erro"}</div>}
               </div>
