@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useEscComPdf } from "@/hooks/useEscComPdf";
-import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
+import { lerDocumento, lerComprovanteEndereco, lerProfissao } from "@/lib/lerDocumento";
 import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, type EstadoConferencia } from "@/components/ConferirDocumento";
 import { carregarMarca, ehAdminDeVerdade, logoDataUrl, useMarca } from "@/lib/marca";
 import { casaComBusca } from "@/lib/buscaCliente";
@@ -2283,9 +2283,11 @@ export default function Declaracoes() {
         return new Map(prev).set(clienteId, cur);
       });
       sonnerToast.success(aviso);
+      return true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? String(err);
       sonnerToast.error(`Erro ao enviar: ${msg}`);
+      return false;
     }
     finally { setUploadingDocTipo(null); }
   }, []);
@@ -2330,9 +2332,56 @@ export default function Declaracoes() {
 
   // Cliente novo ainda não tem id: os documentos escolhidos ficam pendentes e são enviados logo depois de salvar
   const [docsPendentes, setDocsPendentes] = useState<Map<string, { file: File; subTipo?: string }>>(new Map());
+  // Profissão lida do comprovante de ocupação (item 5), só quando o campo está em branco (2026-12-23, o usuário pediu:
+  // "caso eu esqueça de preencher"). Sem clienteId é o cadastro novo: vai só para a ficha aberta.
+  const fichaAgora = useRef({ aberta: false, id: null as string | null, vez: 0, form: formCliente });
+  fichaAgora.current = { ...fichaAgora.current, aberta: dialogClienteOpen, id: editandoId, form: formCliente };
+  const lidas = useRef(new WeakMap<File, Promise<string>>());
+  const preencherProfissao = async (clienteId: string | null, file: File, subTipo?: string) => {
+    const vez = fichaAgora.current.vez;
+    const naFicha = () => fichaAgora.current.aberta && fichaAgora.current.id === clienteId && (!!clienteId || fichaAgora.current.vez === vez);
+    try {
+      if (naFicha() && fichaAgora.current.form.profissao?.trim()) return;
+      let dados: { nome: string; genero: string } = fichaAgora.current.form;
+      if (clienteId) {
+        const { data, error } = await supabase.from("declaracao_clientes" as any).select("nome, genero, profissao").eq("id", clienteId).single();
+        const cli = data as unknown as { nome: string; genero: string | null; profissao: string | null } | null;
+        if (error || !cli || cli.profissao?.trim()) return;
+        dados = { nome: cli.nome, genero: cli.genero ?? "" };
+      }
+      let leitura = lidas.current.get(file);
+      if (!leitura) {
+        leitura = lerProfissao(file, { nome: dados.nome, subTipo, feminino: dados.genero === "feminino" });
+        lidas.current.set(file, leitura);
+      }
+      const profissao = await leitura;
+      const quem = clienteId ? ` de ${dados.nome.toUpperCase()}` : "";
+      if (naFicha() && fichaAgora.current.form.profissao?.trim()) return; // preencheram à mão enquanto lia
+      if (!profissao) {
+        if (clienteId || naFicha()) sonnerToast.warning(`Não achei a profissão${quem} no documento. Preencha à mão.`);
+        return;
+      }
+      if (clienteId) {
+        const { data, error } = await supabase.from("declaracao_clientes" as any).update({ profissao } as any).eq("id", clienteId)
+          .or("profissao.is.null,profissao.eq.").select("id");
+        if (error) throw error;
+        if (!data?.length) return;
+        setClientes(prev => prev.map(c => c.id === clienteId ? { ...c, profissao } : c));
+      } else if (!naFicha()) return; // salvou ou fechou antes de terminar: enviarPendentes cuida
+      if (naFicha()) setFormCliente(prev => prev.profissao?.trim() ? prev : { ...prev, profissao });
+      sonnerToast.success(`Profissão${quem} preenchida pelo documento: ${profissao}. Confira.`, { duration: 8000 });
+    } catch (e) {
+      console.error("[profissão]", e);
+      sonnerToast.warning("Não consegui ler a profissão no documento. Preencha à mão.");
+    }
+  };
   const enviarDocCR = async (tipo: string, file: File, subTipo?: string) => {
-    if (editandoId) return uploadDocCR(editandoId, tipo, file, subTipo);
+    if (editandoId) {
+      if (await uploadDocCR(editandoId, tipo, file, subTipo) && tipo === "comp_ocupacao") void preencherProfissao(editandoId, file, subTipo);
+      return;
+    }
     setDocsPendentes(prev => new Map(prev).set(tipo, { file, subTipo }));
+    if (tipo === "comp_ocupacao") void preencherProfissao(null, file, subTipo);
   };
   // Vários arquivos no mesmo documento (ex.: habitualidade de dois clubes): o Portal PF aceita um PDF por item, então
   // abre a janela de juntar, que mostra as páginas na ordem final antes de anexar (2026-12-23)
@@ -2342,7 +2391,10 @@ export default function Declaracoes() {
     else if (files[0]) await enviarDocCR(tipo, files[0], subTipo);
   };
   const enviarPendentes = async (clienteId: string) => {
-    for (const [tipo, { file, subTipo }] of docsPendentes) await uploadDocCR(clienteId, tipo, file, subTipo);
+    for (const [tipo, { file, subTipo }] of docsPendentes) {
+      // salvou antes de a leitura da profissão terminar: ela vai direto para o cadastro
+      if (await uploadDocCR(clienteId, tipo, file, subTipo) && tipo === "comp_ocupacao" && !formCliente.profissao?.trim()) void preencherProfissao(clienteId, file, subTipo);
+    }
     setDocsPendentes(new Map());
   };
 
@@ -2403,7 +2455,9 @@ export default function Declaracoes() {
         subTipo = tiroOuCacaPeloNome(tipo, files[0].name) ?? await pedirSubTipoLote(files[0].name, tipo);
         if (!subTipo) continue; // fechou a escolha: não envia
       }
-      const enviar = (f: File) => uploadDocCR(c.id, tipo, f, subTipo, `Guardado em ${c.nome.toUpperCase()}: ${titulo}`);
+      const enviar = async (f: File) => {
+        if (await uploadDocCR(c.id, tipo, f, subTipo, `Guardado em ${c.nome.toUpperCase()}: ${titulo}`) && tipo === "comp_ocupacao") void preencherProfissao(c.id, f, subTipo);
+      };
       if (files.length > 1) await new Promise<void>(fim => setJuntar({ arquivos: files, anexar: enviar, fim }));
       else await enviar(files[0]);
     }
@@ -2791,6 +2845,7 @@ export default function Declaracoes() {
     setFormCliente(prev => ({ ...prev, [field]: value }));
 
   const abrirNovoCliente = () => {
+    fichaAgora.current.vez++;
     setEditandoId(null);
     setConferencia(null);
     setDocsPendentes(new Map());
@@ -2800,6 +2855,7 @@ export default function Declaracoes() {
     setDialogClienteOpen(true);
   };
   const abrirEditarCliente = (c: Cliente) => {
+    fichaAgora.current.vez++;
     setEditandoId(c.id);
     setConferencia(null);
     setDocsPendentes(new Map());

@@ -1,5 +1,6 @@
 // Lê CNH ou RG (PDF ou foto) com OCR no próprio navegador e devolve os campos do cadastro.
 // O documento não sai do computador: só o motor de OCR e o idioma português são baixados da CDN.
+import { profissaoDoTexto } from "@/lib/profissao";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -1619,4 +1620,39 @@ export async function lerComprovanteEndereco(file: File, progresso?: (msg: strin
   } finally {
     if (url) URL.revokeObjectURL(url);
   }
+}
+
+// ─── Comprovante de ocupação: profissão ─────────────────────────────────────
+
+export async function lerProfissao(file: File, op: { nome?: string; subTipo?: string; feminino?: boolean }): Promise<string> {
+  const ehPDF = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const jaSabe = profissaoDoTexto("", op); // o tipo escolhido já diz (OAB, MEI, Junta Comercial)
+  if (jaSabe) return jaSabe;
+  let imagens: (HTMLImageElement | HTMLCanvasElement)[] = [];
+  let url = "";
+  try {
+    if (ehPDF) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const pdfjs = await carregarScript(PDFJS, "pdfjsLib").then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return lib; });
+      const { texto } = await textoEPaginasDoPDF(pdfjs, bytes.slice(), false);
+      const r = profissaoDoTexto(texto, op);
+      if (r || texto.replace(/\s/g, "").length > 400) return r; // documento digital: ler a imagem não acharia mais nada
+      imagens = (await textoEPaginasDoPDF(pdfjs, bytes.slice(), true)).paginas; // escaneado
+    } else {
+      url = URL.createObjectURL(file);
+      imagens = [await carregarImagem(url)];
+    }
+    const Tesseract = await carregarScript(TESSERACT, "Tesseract");
+    const worker = await Tesseract.createWorker("por");
+    try {
+      for (const psm of ["6", "11"]) {
+        await worker.setParameters({ tessedit_pageseg_mode: psm });
+        for (const img of imagens) {
+          const r = profissaoDoTexto((await worker.recognize(prepararParaOCR(img))).data.text, op);
+          if (r) return r;
+        }
+      }
+    } finally { await worker.terminate(); }
+    return "";
+  } finally { if (url) URL.revokeObjectURL(url); }
 }
