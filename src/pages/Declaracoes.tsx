@@ -105,7 +105,7 @@ const toDocCRItem = (r: DocCRRow): DocCRItem => ({
 // ─── Cliente ───────────────────────────────────────────────────────────────
 type ClienteStatus = "doc" | "docaut" | "deferido" | "analise" | "autor" | "craf" | "doccraf" | "docrencraf" | "rencraf" | "gt" | "gtanalise" | "completo";
 
-// Caixinhas do topo da lista: cinza = documentação, amarelo = em análise, verde = deferido/concluído
+// Cores das etapas: cinza = documentação, amarelo = em análise, verde = deferido/concluído
 const COR_ETAPA = { doc: "bg-stone-700/50 text-stone-200", analise: "bg-yellow-400/15 text-yellow-300", ok: "bg-green-500/15 text-green-300" };
 const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: string; cor: string }[] }[] = [
   { servico: "CR", etapas: [
@@ -125,6 +125,14 @@ const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: 
     { status: "gt", etapa: "Documentação", cor: COR_ETAPA.doc },
     { status: "gtanalise", etapa: "Em análise", cor: COR_ETAPA.analise }] },
   { servico: "Finalizados", etapas: [{ status: "completo", etapa: "Concluído", cor: COR_ETAPA.ok }] },
+];
+type EtapaTopo = keyof typeof COR_ETAPA | "negado";
+const ETAPAS_TOPO: { id: EtapaTopo | null; nome: string; cor: string; ponto?: string; dica: string }[] = [
+  { id: null, nome: "Todos", cor: "bg-muted text-foreground", dica: "Todos os clientes" },
+  { id: "doc", nome: "Documentação", cor: COR_ETAPA.doc, ponto: "bg-stone-400", dica: "Juntando os papéis, ainda sem entrada" },
+  { id: "analise", nome: "Em análise", cor: COR_ETAPA.analise, ponto: "bg-yellow-400", dica: "Já deu entrada na Polícia Federal" },
+  { id: "ok", nome: "Concluído", cor: COR_ETAPA.ok, ponto: "bg-green-500", dica: "Deferido ou concluído" },
+  { id: "negado", nome: "Indeferido", cor: "bg-red-500/15 text-red-300", ponto: "bg-red-500", dica: "Indeferido ou arquivado: escolha a nova situação" },
 ];
 // Situação do cliente (2026-12-24, o usuário: "tem muito tipo doc alguma coisa, tinha que simplificar"): o botão mostra só o
 // serviço, na cor da etapa; ao abrir, uma linha por serviço com as etapas, iguais às caixinhas do topo
@@ -2086,6 +2094,7 @@ export default function Declaracoes() {
   const carteiraDo = (cpf?: string) => carteiraPorCpf[(cpf || "").replace(/\D/g, "")];
   const [dadosVisiveis, setDadosVisiveis] = useState(true);
   const [buscaCliente, setBuscaCliente] = useState("");
+  const [filtroEtapa, setFiltroEtapa] = useState<EtapaTopo | null>(null);
   const [filtroStatusBadge, setFiltroStatusBadge] = useState<ClienteStatus | null>(null);
   // Responsável (outro despachante): faixa com o nome no topo do cartão e filtro. "" = só os clientes do escritório
   const [filtroResponsavel, setFiltroResponsavel] = useState<string | null>(null);
@@ -2902,8 +2911,11 @@ export default function Declaracoes() {
     document.addEventListener("visibilitychange", buscar);
     return () => { vivo = false; clearInterval(relogio); window.removeEventListener("focus", buscar); document.removeEventListener("visibilitychange", buscar); };
   }, []);
-  // o cliente com dois serviços andando aparece nas duas caixinhas
+  // o cliente com dois serviços andando aparece nos dois
   const estaNa = (c: Cliente, val: ClienteStatus) => (c.status ?? "doc") === val || !!lidasPf.get(c.id)?.andando.has(val as any);
+  const naEtapa = (c: Cliente, e: EtapaTopo) => e === "negado"
+    ? !!lidasPf.get(c.id)?.negados.has((c.status ?? "doc") as any)
+    : GRUPOS_STATUS.some(g => g.etapas.some(x => x.cor === COR_ETAPA[e] && estaNa(c, x.status)));
 
   const setC = (field: keyof ClienteForm, value: string) =>
     setFormCliente(prev => ({ ...prev, [field]: value }));
@@ -3450,36 +3462,46 @@ export default function Declaracoes() {
                       className="pl-8 h-9"
                     />
                   </div>
-                  {/* Situações separadas por serviço (2026-12-24, o usuário escolheu este desenho): o clique na etapa filtra a lista */}
-                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 mb-3">
-                    {GRUPOS_STATUS.map(g => {
-                      const total = clientes.filter(c => g.etapas.some(e => estaNa(c, e.status))).length;
-                      return (
-                        <div key={g.servico} className="rounded-xl border border-border bg-muted/20 p-1.5">
-                          <p className="flex items-baseline justify-between gap-1 px-1 text-xs font-semibold">
-                            <span className="truncate" title={g.servico}>{g.servico}</span><span className="font-normal text-muted-foreground">{total}</span>
-                          </p>
-                          {g.etapas.map(({ status: val, etapa, cor }) => {
-                            const grupo = clientes.filter(c => estaNa(c, val));
-                            const marcado = filtroStatusBadge === val;
-                            const hoje = new Date(); hoje.setHours(0,0,0,0);
-                            const nomes = grupo.map(c => {
-                              if (!c.dataEntradaProcesso) return c.nome;
-                              const ini = new Date(c.dataEntradaProcesso); ini.setHours(0,0,0,0);
-                              const dias = Math.round((hoje.getTime() - ini.getTime()) / 86400000);
-                              return `${c.nome} (${dias}d)`;
-                            }).join("\n");
-                            return (
-                              <button key={val} type="button" title={nomes || "Nenhum cliente"} aria-pressed={marcado} disabled={!grupo.length && !marcado}
-                                onClick={() => setFiltroStatusBadge(prev => prev === val ? null : val)}
-                                className={`mt-1 flex w-full items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-[11px] transition-all ${cor} ${marcado ? "ring-2 ring-white/70 brightness-125" : grupo.length ? "hover:brightness-125" : "opacity-40"}`}>
-                                <span className="truncate">{etapa}</span><b className="text-sm leading-none">{grupo.length}</b>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
+                  {/* Uma linha só com as etapas; os serviços só aparecem na etapa clicada (2026-12-24, o usuário: seis caixas eram "muita informação") */}
+                  <div className="mb-3 space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {ETAPAS_TOPO.map(e => {
+                        const n = e.id ? clientes.filter(c => naEtapa(c, e.id!)).length : clientes.length;
+                        const marcado = filtroEtapa === e.id;
+                        if (e.id === "negado" && !n && !marcado) return null;
+                        return (
+                          <button key={e.nome} type="button" aria-pressed={marcado} title={e.dica}
+                            onClick={() => { setFiltroEtapa(marcado ? null : e.id); setFiltroStatusBadge(null); }}
+                            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${marcado ? `${e.cor} ring-1 ring-current` : "bg-muted/40 text-foreground hover:bg-muted"}`}>
+                            {e.ponto && <span className={`h-2 w-2 rounded-full ${e.ponto}`} />}
+                            {e.nome} <span className={marcado ? "" : "text-muted-foreground"}>{n}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {(filtroEtapa === "doc" || filtroEtapa === "analise") && (
+                      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
+                        <span className="mr-1 text-muted-foreground">Serviço:</span>
+                        {GRUPOS_STATUS.flatMap(g => g.etapas.filter(e => e.cor === COR_ETAPA[filtroEtapa]).map(e => {
+                          const grupo = clientes.filter(c => estaNa(c, e.status));
+                          const marcado = filtroStatusBadge === e.status;
+                          if (!grupo.length && !marcado) return null;
+                          const hoje = new Date(); hoje.setHours(0,0,0,0);
+                          const nomes = grupo.map(c => {
+                            if (!c.dataEntradaProcesso) return c.nome;
+                            const ini = new Date(c.dataEntradaProcesso); ini.setHours(0,0,0,0);
+                            return `${c.nome} (${Math.round((hoje.getTime() - ini.getTime()) / 86400000)}d)`;
+                          }).join("\n");
+                          return (
+                            <button key={e.status} type="button" title={nomes} aria-pressed={marcado}
+                              onClick={() => setFiltroStatusBadge(prev => prev === e.status ? null : e.status)}
+                              className={`rounded-md px-2 py-0.5 ${marcado ? `${e.cor} font-semibold ring-1 ring-current` : "text-foreground hover:bg-muted"}`}>
+                              {g.servico} <span className={marcado ? "" : "text-muted-foreground"}>{grupo.length}</span>
+                            </button>
+                          );
+                        }))}
+                      </div>
+                    )}
                   </div>
                   {[...responsaveis.keys()].some(n => n !== respPadrao) && (
                     <div className="flex flex-wrap items-center gap-1.5 mb-3">
@@ -3556,7 +3578,7 @@ export default function Declaracoes() {
                 </div>
               ) : viewMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3782,7 +3804,7 @@ export default function Declaracoes() {
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-14 text-center">Ações</span>
                   </div>
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
