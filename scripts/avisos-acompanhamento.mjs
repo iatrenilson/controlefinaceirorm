@@ -29,7 +29,7 @@ async function sb(caminho, init = {}) {
   return texto ? JSON.parse(texto) : null;
 }
 
-const processos = await sb("processos_pf?select=id,cliente_id,servico,descricao,status,avisado_status,consultado_em,status_mudou_em,protocolo,documento_guardado_em,documento_situacao,whats_deferido_em");
+const processos = await sb("processos_pf?select=id,cliente_id,servico,descricao,status,avisado_status,consultado_em,status_mudou_em,protocolo,documento_guardado_em,documento_situacao,whats_deferido_em,aprovacao_vista_em,deferido_avisado_em");
 const inscricoes = await sb("push_acompanhamento?select=endpoint,p256dh,auth,cliente_id,avisado_consulta_em,avisado_consulta_ts,aviso_pendente,aviso_enviado_em,aviso_reenvios");
 const rascunho = p => /rascunho/i.test(p.descricao || "");
 const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status || ""));
@@ -121,7 +121,11 @@ function situacao(status) {
 // ---- Processo deferido (2026-12-24, o usuário pediu: avisar na hora, no aplicativo e no WhatsApp) ----
 // O Portal PF escreve "Concluído", que sozinho não prova aprovação: só vale com o documento pronto baixado pela Passarinho.
 const documentoNaCarteira = p => !!p.documento_guardado_em && /\[[0-9a-f-]{36}/i.test(p.documento_situacao || "");
-const aprovado = p => !rascunho(p) && (/^\s*deferid/i.test(p.status || "") || (/^\s*conclu/i.test(p.status || "") && documentoNaCarteira(p)));
+const aprovado = p => !rascunho(p) && (/^\s*deferid/i.test(p.status || "") || (/^\s*conclu/i.test(p.status || "") && (documentoNaCarteira(p) || /^documento conferido/.test(p.documento_situacao || ""))));
+// Aprovação confirmada depois do status (o documento chegou numa consulta seguinte): ainda não foi avisada como deferida.
+// aprovacao_vista_em é posto pelo banco na consulta; só vale mudança dos últimos 2 dias
+const recente = p => !!p.aprovacao_vista_em && !!p.status_mudou_em && Date.now() - new Date(p.status_mudou_em).getTime() <= 2 * 86400000;
+const confirmados = processos.filter(p => (p.status || "") === (p.avisado_status || "") && !p.deferido_avisado_em && recente(p) && aprovado(p));
 // [um só, vários, feminino]
 function servicoDeferido(servico) {
   const s = semAcento(servico);
@@ -224,7 +228,7 @@ const anotarApp = (cliente, ok, texto) => noApp.set(cliente, { ok: ok || !!noApp
 
 for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   const aparelhos = inscricoes.filter(i => i.cliente_id === cliente);
-  const mudaram = pendentes.filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
+  const mudaram = [...pendentes, ...confirmados].filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
   const url = `/acompanhamento/${cliente}`, tag = `acomp-${cliente}`;
 
   // Tudo o que mudou foi aprovado: aviso próprio, com o documento quando ele já está na carteira paga
@@ -286,7 +290,7 @@ let whatsDeferidos = 0, whatsSemTelefone = 0;
 const paraWhats = new Map(), noWhats = new Map(); // noWhats: cliente → { r, id da notificação do escritório, lista }
 for (const p of processos) {
   const f = fichas.get(p.cliente_id);
-  if (p.whats_deferido_em || !p.status_mudou_em || Date.now() - new Date(p.status_mudou_em).getTime() > 2 * 86400000) continue;
+  if (p.whats_deferido_em || !recente(p)) continue;
   if (!f || f.owner_id !== DONO_WHATS || !["", "PASSARINHO"].includes(String(f.responsavel || "").trim().toUpperCase()) || !aprovado(p)) continue;
   paraWhats.set(p.cliente_id, [...(paraWhats.get(p.cliente_id) ?? []), p]);
 }
@@ -310,7 +314,9 @@ function linhasAviso(cliente, deferido) {
     linhas.push("💬 WhatsApp: " + (w?.r === "ok" ? "na fila (sai com o computador dos Pedidos ligado)"
       : w?.r === "sem telefone" ? "não enviado ❌ (cliente sem telefone)"
       : outro && outro !== "PASSARINHO" ? `não enviado (cliente de ${outro})`
-      : w?.r === "repetido" ? "já tinha sido avisado" : "ainda não enviado (esperando o documento)"));
+      : w?.r === "repetido" ? "já tinha sido avisado"
+      : processos.some(p => p.cliente_id === cliente && deferidos.includes(p) && !aprovado(p) && /aquisi/i.test(p.servico || "")) ? "não enviado (confira o resultado no Portal PF)"
+      : "ainda não enviado (esperando o documento)"));
   }
   return "\n" + linhas.join("\n");
 }
@@ -320,7 +326,7 @@ const noSino = new Set(); // clientes que já aparecem no sininho nesta rodada
 // (push_inscricoes com user_id, o mesmo do aviso de vencidos do admin) — para o dono do cliente em Clientes Armas.
 // Só mudança de verdade: sem avisado_status anterior é a primeira leitura da lista (processo antigo), não avisa.
 let deferidosAvisados = 0;
-const deferidos = pendentes.filter(p => /^(deferid|conclu)/i.test(String(p.status || "").trim()) && (p.avisado_status || "") !== "" && !rascunho(p));
+const deferidos = [...pendentes.filter(p => /^(deferid|conclu)/i.test(String(p.status || "").trim()) && (p.avisado_status || "") !== "" && !rascunho(p)), ...confirmados];
 if (deferidos.length) {
   const ids = [...new Set(deferidos.map(p => p.cliente_id))];
   const clientes = await sb(`declaracao_clientes?select=id,nome,owner_id&id=in.(${ids.join(",")})`);
@@ -388,6 +394,9 @@ if (!SIMULAR) try {
 if (!SIMULAR) {
   for (const p of pendentes) {
     await sb(`processos_pf?id=eq.${p.id}`, { method: "PATCH", body: JSON.stringify({ avisado_status: p.status }), headers: { Prefer: "return=minimal" } });
+  }
+  for (const p of processos.filter(p => !p.deferido_avisado_em && aprovado(p) && (pendentes.includes(p) || confirmados.includes(p)))) {
+    await sb(`processos_pf?id=eq.${p.id}`, { method: "PATCH", body: JSON.stringify({ deferido_avisado_em: new Date().toISOString() }), headers: { Prefer: "return=minimal" } });
   }
   // pedidos feitos: avisados (também os que não esperaram e os de cliente sem aparelho inscrito)
   for (const p of pedidosFeitos) {

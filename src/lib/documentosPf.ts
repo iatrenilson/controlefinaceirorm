@@ -142,15 +142,18 @@ async function carteiraDoCliente(clienteId: string): Promise<{ cpf: string; cart
 // Protocolos prontos no Portal PF que não estão na carteira. Quem manda é a carteira (2026-12-23, o usuário pediu): documento
 // excluído volta na próxima consulta. documento_situacao guarda entre colchetes quais documentos da carteira são deste
 // protocolo. Autorização de compra não vai para a carteira
+const CONFERIDO = "documento conferido";
 export async function documentosFaltando(clienteId: string): Promise<string[]> {
   const { data, error } = await db.from("processos_pf")
     .select("protocolo, servico, status, documento_guardado_em, documento_situacao").eq("cliente_id", clienteId).eq("origem", "portal");
   if (error) throw error;
   const prontos = ((data ?? []) as { protocolo: string; servico: string; status: string; documento_guardado_em: string | null; documento_situacao: string | null }[])
     .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || ""));
-  if (!prontos.some(p => p.documento_guardado_em)) return prontos.map(p => p.protocolo);
+  if (!prontos.length) return [];
   const { carteiraId } = await carteiraDoCliente(clienteId);
-  if (!carteiraId) return [];
+  // sem carteira: o documento é só conferido uma vez (prova que foi deferido e dá a data); criou a carteira, ele é buscado
+  if (!carteiraId) return prontos.filter(p => !p.documento_guardado_em && !(p.documento_situacao ?? "").startsWith(CONFERIDO)).map(p => p.protocolo);
+  if (!prontos.some(p => p.documento_guardado_em)) return prontos.map(p => p.protocolo);
   const { data: docs, error: e2 } = await db.from("carteira_docs").select("id, arquivo_nome").eq("carteira_cliente_id", carteiraId);
   if (e2) throw e2;
   const naCarteira = (docs ?? []) as { id: string; arquivo_nome: string | null }[];
@@ -174,7 +177,17 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
   };
   const { cpf: meuCpf, carteiraId } = await carteiraDoCliente(clienteId);
   if (meuCpf.length !== 11) return { guardados: [], situacao: "cliente sem CPF no cadastro" };
-  if (!carteiraId) return { guardados: [], situacao: "cliente sem carteira" };
+  if (!carteiraId) {
+    let situacao = "cliente sem carteira";
+    for (const pdf of await pdfsDoArquivo(new Uint8Array(await (await fetch(dataUrl)).arrayBuffer()))) {
+      const texto = await textoDoPdf(pdf), info = lerInfoDoc(texto);
+      if (!info.tipo || !info.cpfs.includes(meuCpf)) continue;
+      conclusao = dataDeConclusao(texto, (await extrairDatasDocPDF(new File([pdf as BlobPart], "d.pdf", { type: "application/pdf" }))).exp) ?? conclusao;
+      situacao = `${CONFERIDO}; cliente sem carteira`;
+    }
+    if (situacao.startsWith(CONFERIDO)) await marcar(situacao, false);
+    return { guardados: [], situacao };
+  }
   const { data: antes, error: e2 } = await db.from("processos_pf").select("documento_guardado_em")
     .eq("cliente_id", clienteId).eq("protocolo", protocolo).maybeSingle();
   if (e2) throw e2;
