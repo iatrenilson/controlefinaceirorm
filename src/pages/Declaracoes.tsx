@@ -10,6 +10,7 @@ import { lerDocumento, lerComprovanteEndereco } from "@/lib/lerDocumento";
 import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, type EstadoConferencia } from "@/components/ConferirDocumento";
 import { carregarMarca, ehAdminDeVerdade, logoDataUrl, useMarca } from "@/lib/marca";
 import { casaComBusca } from "@/lib/buscaCliente";
+import { idadeEmAnos } from "@/lib/idade";
 import { limparResponsavel, responsaveisDe } from "@/lib/responsavel";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
@@ -1858,6 +1859,39 @@ function DocPreviewModal({ url, nome, onClose }: { url: string; nome: string; on
   );
 }
 
+// Texto do botão "Compartilhar dados" (cartão e lista). A idade vai junto: o psicólogo pede (2026-12-23, o usuário)
+function textoCompartilhar(c: Cliente): string {
+  const endParts = [c.endereco ? c.endereco.toUpperCase() : "", c.numero ? `Nº ${c.numero}` : "", c.complemento ? c.complemento.toUpperCase() : ""].filter(Boolean).join(", ");
+  const fmtEnd = c.bairro ? `${endParts} - ${c.bairro.toUpperCase()}` : endParts;
+  return [
+    `Nome: ${c.nome}`,
+    c.cpf              ? `CPF: ${c.cpf}` : null,
+    c.rg               ? `RG: ${c.rg}` : null,
+    c.dataNascimento   ? `Nascimento: ${formatDate(c.dataNascimento)}` : null,
+    idadeEmAnos(c.dataNascimento) ? `Idade: ${idadeEmAnos(c.dataNascimento)}` : null,
+    c.telefone         ? `Tel: ${c.telefone}` : null,
+    c.email            ? `E-mail: ${c.email}` : null,
+    c.cep              ? `CEP: ${c.cep}` : null,
+    fmtEnd             ? `Endereço: ${fmtEnd}` : null,
+    c.estadoCivil      ? `Estado Civil: ${c.estadoCivil}` : null,
+    c.profissao        ? `Profissão: ${c.profissao.toUpperCase()}` : null,
+    c.nomePai          ? `Pai: ${c.nomePai}` : null,
+    c.nomeMae          ? `Mãe: ${c.nomeMae}` : null,
+    c.tipoSanguineo    ? `Tipo Sanguíneo: ${c.tipoSanguineo}` : null,
+    c.alergia === "sim" ? `Alergia: Sim${c.alergias ? ` - ${c.alergias}` : ""}` : c.alergia === "nao" ? "Alergia: Não" : null,
+  ].filter(Boolean).join("\n\n");
+}
+
+// Título de cada parte da ficha do cliente
+function ParteDaFicha({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <h3 className="flex items-center gap-2 pt-2 text-xs font-bold uppercase tracking-wider text-primary after:h-px after:flex-1 after:bg-primary/30">{titulo}</h3>
+      {children}
+    </section>
+  );
+}
+
 // Todos os documentos do cliente numa janela só, cada um com o número e o nome (2026-11-25). Um por vez, passando para
 // o lado como a fila de números de cima (2026-12-23, o usuário pediu; antes ficavam um embaixo do outro)
 type DocParaVer = { num: string; titulo: string; storagePath: string; fileName: string };
@@ -3427,25 +3461,7 @@ export default function Declaracoes() {
                           </div>
                           <div className="flex items-center gap-0 flex-shrink-0">
                             <Button variant="ghost" size="icon" className="h-7 w-6 text-muted-foreground hover:text-primary" title="Compartilhar dados" onClick={() => {
-                              const endParts = [c.endereco ? c.endereco.toUpperCase() : "", c.numero ? `Nº ${c.numero}` : "", c.complemento ? c.complemento.toUpperCase() : ""].filter(Boolean).join(", ");
-                              const fmtEnd = c.bairro ? `${endParts} - ${c.bairro.toUpperCase()}` : endParts;
-                              const linhas = [
-                                `Nome: ${c.nome}`,
-                                c.cpf              ? `CPF: ${c.cpf}` : null,
-                                c.rg               ? `RG: ${c.rg}` : null,
-                                c.dataNascimento   ? `Nascimento: ${formatDate(c.dataNascimento)}` : null,
-                                c.telefone         ? `Tel: ${c.telefone}` : null,
-                                c.email            ? `E-mail: ${c.email}` : null,
-                                c.cep              ? `CEP: ${c.cep}` : null,
-                                fmtEnd             ? `Endereço: ${fmtEnd}` : null,
-                                c.estadoCivil      ? `Estado Civil: ${c.estadoCivil}` : null,
-                                c.profissao        ? `Profissão: ${c.profissao.toUpperCase()}` : null,
-                                c.nomePai          ? `Pai: ${c.nomePai}` : null,
-                                c.nomeMae          ? `Mãe: ${c.nomeMae}` : null,
-                                c.tipoSanguineo    ? `Tipo Sanguíneo: ${c.tipoSanguineo}` : null,
-                                c.alergia === "sim" ? `Alergia: Sim${c.alergias ? ` - ${c.alergias}` : ""}` : c.alergia === "nao" ? "Alergia: Não" : null,
-                              ].filter(Boolean).join("\n\n");
-                              navigator.clipboard.writeText(linhas);
+                              navigator.clipboard.writeText(textoCompartilhar(c));
                               sonnerToast.success("Dados copiados!");
                             }}>
                               <Share2 className="h-3.5 w-3.5" />
@@ -3744,25 +3760,7 @@ export default function Declaracoes() {
                       {/* Ações */}
                       <div className="w-20 flex items-center gap-0.5 justify-center">
                         <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary" title="Compartilhar dados" onClick={() => {
-                          const endParts = [c.endereco ? c.endereco.toUpperCase() : "", c.numero ? `Nº ${c.numero}` : "", c.complemento ? c.complemento.toUpperCase() : ""].filter(Boolean).join(", ");
-                          const fmtEnd = c.bairro ? `${endParts} - ${c.bairro.toUpperCase()}` : endParts;
-                          const linhas = [
-                            `Nome: ${c.nome}`,
-                            c.cpf              ? `CPF: ${c.cpf}` : null,
-                            c.rg               ? `RG: ${c.rg}` : null,
-                            c.dataNascimento   ? `Nascimento: ${formatDate(c.dataNascimento)}` : null,
-                            c.telefone         ? `Tel: ${c.telefone}` : null,
-                            c.email            ? `E-mail: ${c.email}` : null,
-                            c.cep              ? `CEP: ${c.cep}` : null,
-                            fmtEnd             ? `Endereço: ${fmtEnd}` : null,
-                            c.estadoCivil      ? `Estado Civil: ${c.estadoCivil}` : null,
-                            c.profissao        ? `Profissão: ${c.profissao.toUpperCase()}` : null,
-                            c.nomePai          ? `Pai: ${c.nomePai}` : null,
-                            c.nomeMae          ? `Mãe: ${c.nomeMae}` : null,
-                                c.tipoSanguineo    ? `Tipo Sanguíneo: ${c.tipoSanguineo}` : null,
-                                c.alergia === "sim" ? `Alergia: Sim${c.alergias ? ` - ${c.alergias}` : ""}` : c.alergia === "nao" ? "Alergia: Não" : null,
-                          ].filter(Boolean).join("\n\n");
-                          navigator.clipboard.writeText(linhas);
+                          navigator.clipboard.writeText(textoCompartilhar(c));
                           sonnerToast.success("Dados copiados!");
                         }}>
                           <Share2 className="h-3 w-3" />
@@ -3974,346 +3972,355 @@ export default function Declaracoes() {
                 : <button type="button" onClick={() => setConferenciaAberta(true)}
                     className="text-[11px] text-primary hover:underline">📷 Mostrar a conferência com o documento</button>)}
             </div>
-            {/* Email + Telefone + Profissão */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Ficha em partes, na ordem de quem cadastra (2026-12-23, o usuário pediu para organizar) */}
+            <ParteDaFicha titulo="Dados pessoais">
               <div className="space-y-1">
-                <Label className="text-xs">E-mail</Label>
+                <Label className="text-xs">Nome Completo *</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="exemplo@email.com"
-                    value={formCliente.email} onChange={e => setC("email", e.target.value)} />
-                  <CopyButton value={formCliente.email} />
+                  <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nome", formCliente.nome) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome completo"
+                    value={formCliente.nome} onChange={e => setC("nome", e.target.value.toUpperCase())} />
+                  <CopyButton value={formCliente.nome} />
                 </div>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Telefone</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="(92) 9 0000-0000"
-                    value={formCliente.telefone} onChange={e => setC("telefone", maskTelefone(e.target.value))} />
-                  <CopyButton value={formCliente.telefone} />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">CPF</Label>
+                  <div className="flex gap-1.5">
+                    <Input className={`h-9 text-sm font-mono ${pendente(conferencia, "cpf", formCliente.cpf) ? "ring-2 ring-amber-400" : ""}`} placeholder="000.000.000-00"
+                      value={formCliente.cpf} onChange={e => setC("cpf", maskCpf(e.target.value))} />
+                    <CopyButton value={formCliente.cpf} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">RG</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm font-mono" placeholder="0000000-0"
+                      value={formCliente.rg} onChange={e => setC("rg", maskRg(e.target.value))} />
+                    <CopyButton value={formCliente.rg} />
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Profissão</Label>
-              <div className="flex gap-1.5">
-                <Input className="h-9 text-sm" placeholder="Ex: Servidor Público, Comerciante..."
-                  value={formCliente.profissao} onChange={e => setC("profissao", e.target.value)} />
-                <CopyButton value={formCliente.profissao} />
-              </div>
-            </div>
-            {/* "Tipo de Comprovante de Ocupação Lícita" saiu do cadastro (2026-12-02, o usuário: "não tem necessidade");
-                o valor já salvo nos clientes continua no banco */}
-            {/* Nome (logo acima de CPF e RG) */}
-            <div className="space-y-1">
-              <Label className="text-xs">Nome Completo *</Label>
-              <div className="flex gap-1.5">
-                <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nome", formCliente.nome) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome completo"
-                  value={formCliente.nome} onChange={e => setC("nome", e.target.value.toUpperCase())} />
-                <CopyButton value={formCliente.nome} />
-              </div>
-            </div>
-            {/* CPF + RG */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">CPF</Label>
-                <div className="flex gap-1.5">
-                  <Input className={`h-9 text-sm font-mono ${pendente(conferencia, "cpf", formCliente.cpf) ? "ring-2 ring-amber-400" : ""}`} placeholder="000.000.000-00"
-                    value={formCliente.cpf} onChange={e => setC("cpf", maskCpf(e.target.value))} />
-                  <CopyButton value={formCliente.cpf} />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Órgão Emissor RG</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm uppercase" placeholder="SSP-AM"
+                      value={formCliente.orgaoEmissor} onChange={e => setC("orgaoEmissor", e.target.value)} />
+                    <CopyButton value={formCliente.orgaoEmissor} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Data de Expedição RG</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" type="date"
+                      value={formCliente.dataExpedicao} onChange={e => setC("dataExpedicao", e.target.value)} />
+                    <CopyButton value={formCliente.dataExpedicao} />
+                  </div>
                 </div>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">RG</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm font-mono" placeholder="0000000-0"
-                    value={formCliente.rg} onChange={e => setC("rg", maskRg(e.target.value))} />
-                  <CopyButton value={formCliente.rg} />
+              <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-yellow-400 font-semibold">Data de Nascimento</Label>
+                  <div className="flex gap-1.5">
+                    <Input className={`h-9 text-sm text-yellow-400 font-semibold ${pendente(conferencia, "dataNascimento", formCliente.dataNascimento) ? "ring-2 ring-amber-400" : ""}`} type="date"
+                      value={formCliente.dataNascimento} onChange={e => setC("dataNascimento", e.target.value)}
+                      onPaste={e => onPasteDate(e, v => setC("dataNascimento", v))} />
+                    <CopyButton value={formCliente.dataNascimento} />
+                  </div>
                 </div>
-              </div>
-            </div>
-            {/* Órgão + Data Expedição */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Órgão Emissor RG</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase" placeholder="SSP-AM"
-                    value={formCliente.orgaoEmissor} onChange={e => setC("orgaoEmissor", e.target.value)} />
-                  <CopyButton value={formCliente.orgaoEmissor} />
+                <div className="space-y-1">
+                  <Label className="text-xs text-yellow-400 font-semibold">Idade</Label>
+                  <div className="flex gap-1.5">
+                    <Input readOnly tabIndex={-1} aria-label="Idade" className="h-9 text-sm bg-muted/30" placeholder="Pela data"
+                      value={idadeEmAnos(formCliente.dataNascimento)} />
+                    <CopyButton value={idadeEmAnos(formCliente.dataNascimento)} />
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Data de Expedição RG</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" type="date"
-                    value={formCliente.dataExpedicao} onChange={e => setC("dataExpedicao", e.target.value)} />
-                  <CopyButton value={formCliente.dataExpedicao} />
-                </div>
-              </div>
-            </div>
-            {/* Título de Eleitor (o cadastro inicial do SisGCorp pede; a extensão preenche de lá) */}
-            <div className="space-y-1">
-              <Label className="text-xs">Nº Título de Eleitor</Label>
-              <div className="flex gap-1.5">
-                <Input className="h-9 text-sm" placeholder="0000 0000 0000" inputMode="numeric"
-                  value={formCliente.tituloEleitor} onChange={e => setC("tituloEleitor", e.target.value.replace(/[^\d ]/g, ""))} />
-                <CopyButton value={formCliente.tituloEleitor} />
-              </div>
-            </div>
-            {/* Estado Civil + Gênero + Data Nascimento */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Estado Civil</Label>
-                <div className="flex gap-1.5">
-                  <Select value={formCliente.estadoCivil} onValueChange={v => setC("estadoCivil", v)}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                <div className="space-y-1">
+                  <Label className="text-xs">Gênero</Label>
+                  <Select value={formCliente.genero || ""} onValueChange={v => setC("genero", v)}>
+                    <SelectTrigger className={`h-9 text-sm ${formCliente.genero ? "" : "text-muted-foreground"}`}><SelectValue placeholder="Escolher" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Solteiro(a)">Solteiro(a)</SelectItem>
-                      <SelectItem value="Casado(a)">Casado(a)</SelectItem>
-                      <SelectItem value="Divorciado(a)">Divorciado(a)</SelectItem>
-                      <SelectItem value="Viúvo(a)">Viúvo(a)</SelectItem>
-                      <SelectItem value="União Estável">União Estável</SelectItem>
+                      <SelectItem value="masculino">Masculino</SelectItem>
+                      <SelectItem value="feminino">Feminino</SelectItem>
                     </SelectContent>
                   </Select>
-                  <CopyButton value={formCliente.estadoCivil} />
                 </div>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Gênero</Label>
-                <Select value={formCliente.genero || ""} onValueChange={v => setC("genero", v)}>
-                  <SelectTrigger className={`h-9 text-sm ${formCliente.genero ? "" : "text-muted-foreground"}`}><SelectValue placeholder="Escolher" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="masculino">Masculino</SelectItem>
-                    <SelectItem value="feminino">Feminino</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-yellow-400 font-semibold">Data de Nascimento</Label>
-                <div className="flex gap-1.5">
-                  <Input className={`h-9 text-sm text-yellow-400 font-semibold ${pendente(conferencia, "dataNascimento", formCliente.dataNascimento) ? "ring-2 ring-amber-400" : ""}`} type="date"
-                    value={formCliente.dataNascimento} onChange={e => setC("dataNascimento", e.target.value)}
-                    onPaste={e => onPasteDate(e, v => setC("dataNascimento", v))} />
-                  <CopyButton value={formCliente.dataNascimento} />
+              {/* Naturalidade */}
+              <div className="grid grid-cols-4 gap-3">
+                <div className="col-span-3 space-y-1">
+                  <Label className="text-xs">Local de Nascimento</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm uppercase" placeholder="Ex: Manaus"
+                      value={formCliente.localNascimento} onChange={e => setC("localNascimento", e.target.value.toUpperCase())} />
+                    <CopyButton value={formCliente.localNascimento} />
+                  </div>
                 </div>
-              </div>
-            </div>
-            {/* Tipo sanguíneo + Alergia (Sim/Não; no Sim aparece o campo de quais) */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Tipo Sanguíneo</Label>
-                <Select value={formCliente.tipoSanguineo || ""} onValueChange={v => setC("tipoSanguineo", v)}>
-                  <SelectTrigger className={`h-9 text-sm ${formCliente.tipoSanguineo ? "" : "text-muted-foreground"}`}><SelectValue placeholder="Escolher" /></SelectTrigger>
-                  <SelectContent>
-                    {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Tem alergia?</Label>
-                <div className="flex gap-1.5">
-                  {[["sim", "Sim"], ["nao", "Não"]].map(([v, rot]) => (
-                    <Button key={v} type="button" size="sm" variant={formCliente.alergia === v ? "default" : "outline"} className="h-9 flex-1 text-xs"
-                      onClick={() => setC("alergia", formCliente.alergia === v ? "" : v)}>{rot}</Button>
-                  ))}
-                </div>
-              </div>
-              {formCliente.alergia === "sim" && (
                 <div className="space-y-1">
-                  <Label className="text-xs">Quais alergias?</Label>
-                  <Input className="h-9 text-sm uppercase" placeholder="Ex.: dipirona, camarão"
-                    value={formCliente.alergias} onChange={e => setC("alergias", e.target.value.toUpperCase())} />
-                </div>
-              )}
-            </div>
-            {/* Naturalidade */}
-            <div className="grid grid-cols-4 gap-3">
-              <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Local de Nascimento</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase" placeholder="Ex: Manaus"
-                    value={formCliente.localNascimento} onChange={e => setC("localNascimento", e.target.value.toUpperCase())} />
-                  <CopyButton value={formCliente.localNascimento} />
+                  <Label className="text-xs">UF Nascimento</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm uppercase" placeholder="AM" maxLength={2}
+                      value={formCliente.ufNascimento} onChange={e => setC("ufNascimento", e.target.value.toUpperCase())} />
+                    <CopyButton value={formCliente.ufNascimento} />
+                  </div>
                 </div>
               </div>
+              {/* Pais */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Nome do Pai</Label>
+                  <div className="flex gap-1.5">
+                    <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomePai", formCliente.nomePai) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome do pai"
+                      value={formCliente.nomePai} onChange={e => setC("nomePai", e.target.value.toUpperCase())} />
+                    <CopyButton value={formCliente.nomePai} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Nome da Mãe</Label>
+                  <div className="flex gap-1.5">
+                    <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomeMae", formCliente.nomeMae) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome da mãe"
+                      value={formCliente.nomeMae} onChange={e => setC("nomeMae", e.target.value.toUpperCase())} />
+                    <CopyButton value={formCliente.nomeMae} />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Estado Civil</Label>
+                  <div className="flex gap-1.5">
+                    <Select value={formCliente.estadoCivil} onValueChange={v => setC("estadoCivil", v)}>
+                      <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Solteiro(a)">Solteiro(a)</SelectItem>
+                        <SelectItem value="Casado(a)">Casado(a)</SelectItem>
+                        <SelectItem value="Divorciado(a)">Divorciado(a)</SelectItem>
+                        <SelectItem value="Viúvo(a)">Viúvo(a)</SelectItem>
+                        <SelectItem value="União Estável">União Estável</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <CopyButton value={formCliente.estadoCivil} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Profissão</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="Ex: Servidor Público, Comerciante..."
+                      value={formCliente.profissao} onChange={e => setC("profissao", e.target.value)} />
+                    <CopyButton value={formCliente.profissao} />
+                  </div>
+                </div>
+              </div>
+              {/* "Tipo de Comprovante de Ocupação Lícita" saiu do cadastro (2026-12-02, o usuário: "não tem necessidade");
+                  o valor já salvo nos clientes continua no banco */}
+              {/* Título de Eleitor (o cadastro inicial do SisGCorp pede; a extensão preenche de lá) */}
               <div className="space-y-1">
-                <Label className="text-xs">UF Nascimento</Label>
+                <Label className="text-xs">Nº Título de Eleitor</Label>
                 <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase" placeholder="AM" maxLength={2}
-                    value={formCliente.ufNascimento} onChange={e => setC("ufNascimento", e.target.value.toUpperCase())} />
-                  <CopyButton value={formCliente.ufNascimento} />
+                  <Input className="h-9 text-sm" placeholder="0000 0000 0000" inputMode="numeric"
+                    value={formCliente.tituloEleitor} onChange={e => setC("tituloEleitor", e.target.value.replace(/[^\d ]/g, ""))} />
+                  <CopyButton value={formCliente.tituloEleitor} />
                 </div>
               </div>
-            </div>
-            {/* Pais */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Nome do Pai</Label>
-                <div className="flex gap-1.5">
-                  <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomePai", formCliente.nomePai) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome do pai"
-                    value={formCliente.nomePai} onChange={e => setC("nomePai", e.target.value.toUpperCase())} />
-                  <CopyButton value={formCliente.nomePai} />
+              {/* Tipo sanguíneo + Alergia (Sim/Não; no Sim aparece o campo de quais) */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Tipo Sanguíneo</Label>
+                  <Select value={formCliente.tipoSanguineo || ""} onValueChange={v => setC("tipoSanguineo", v)}>
+                    <SelectTrigger className={`h-9 text-sm ${formCliente.tipoSanguineo ? "" : "text-muted-foreground"}`}><SelectValue placeholder="Escolher" /></SelectTrigger>
+                    <SelectContent>
+                      {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Nome da Mãe</Label>
-                <div className="flex gap-1.5">
-                  <Input className={`h-9 text-sm uppercase ${pendente(conferencia, "nomeMae", formCliente.nomeMae) ? "ring-2 ring-amber-400" : ""}`} placeholder="Nome da mãe"
-                    value={formCliente.nomeMae} onChange={e => setC("nomeMae", e.target.value.toUpperCase())} />
-                  <CopyButton value={formCliente.nomeMae} />
+                <div className="space-y-1">
+                  <Label className="text-xs">Tem alergia?</Label>
+                  <div className="flex gap-1.5">
+                    {[["sim", "Sim"], ["nao", "Não"]].map(([v, rot]) => (
+                      <Button key={v} type="button" size="sm" variant={formCliente.alergia === v ? "default" : "outline"} className="h-9 flex-1 text-xs"
+                        onClick={() => setC("alergia", formCliente.alergia === v ? "" : v)}>{rot}</Button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </div>
-            {/* Endereço */}
-            <div className="space-y-1">
-              <Label className="text-xs">CEP</Label>
-              <div className="flex gap-1.5 max-w-[160px]">
-                <Input className="h-9 text-sm font-mono" placeholder="00.000-000"
-                  value={formCliente.cep} onChange={async e => {
-                    const masked = maskCep(e.target.value);
-                    setC("cep", masked);
-                    const addr = await buscarCep(masked);
-                    if (addr) {
-                      if (addr.logradouro) setC("endereco", titleCase(addr.logradouro));
-                      if (addr.bairro) setC("bairro", titleCase(addr.bairro));
-                      if (addr.localidade) setC("cidade", addr.localidade);
-                      if (addr.uf) setC("estado", addr.uf.toUpperCase());
-                    }
-                  }} />
-                <CopyButton value={formCliente.cep} />
-              </div>
-            </div>
-            <div className="grid grid-cols-4 gap-3">
-              <div className="col-span-3 space-y-1">
-                <Label className="text-xs">Endereço (Rua/Beco)</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="Ex: Beco São Francisco"
-                    value={formCliente.endereco} onChange={e => setC("endereco", titleCase(e.target.value))} />
-                  <CopyButton value={formCliente.endereco} />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Nº</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="58"
-                    value={formCliente.numero} onChange={e => setC("numero", e.target.value)} />
-                  <CopyButton value={formCliente.numero} />
-                </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Complemento</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="BL-10, Apt 201, s/c"
-                    value={formCliente.complemento} onChange={e => setC("complemento", e.target.value.toUpperCase())} />
-                  <CopyButton value={formCliente.complemento} />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Bairro</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm" placeholder="Bairro"
-                    value={formCliente.bairro} onChange={e => setC("bairro", titleCase(e.target.value))} />
-                  <CopyButton value={formCliente.bairro} />
-                </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Cidade</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm"
-                    value={formCliente.cidade} onChange={e => setC("cidade", e.target.value)} />
-                  <CopyButton value={formCliente.cidade} />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Estado (sigla)</Label>
-                <div className="flex gap-1.5">
-                  <Input className="h-9 text-sm uppercase w-24" placeholder="AM"
-                    value={formCliente.estado} onChange={e => setC("estado", e.target.value)} />
-                  <CopyButton value={formCliente.estado} />
-                </div>
-              </div>
-            </div>
-
-            {/* Senha GOV */}
-            <div className="space-y-1">
-              <Label className="text-xs flex items-center gap-1.5">
-                Senha GOV.br
-                <span className="text-[10px] font-normal text-muted-foreground">(salva localmente, não compartilhada)</span>
-              </Label>
-              <div className="flex gap-1.5">
-                <Input className="h-9 text-sm font-mono" placeholder="Senha de acesso gov.br"
-                  type="text"
-                  value={formCliente.senhaGov} onChange={e => setC("senhaGov", e.target.value)} />
-                <CopyButton value={formCliente.senhaGov} />
-              </div>
-            </div>
-
-            {/* Data de Entrada do Processo */}
-            <div className="space-y-1">
-              <Label className="text-xs">Data de Entrada do Processo</Label>
-              <div className="flex gap-1.5">
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className={cn("flex-1 justify-start text-left font-normal h-9 text-sm", !formCliente.dataEntradaProcesso && "text-muted-foreground")}>
-                      <CalendarDays className="mr-2 h-4 w-4" />
-                      {formCliente.dataEntradaProcesso
-                        ? format(parseISO(formCliente.dataEntradaProcesso), "dd/MM/yyyy", { locale: ptBR })
-                        : "Selecione a data"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 z-50" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={formCliente.dataEntradaProcesso ? parseISO(formCliente.dataEntradaProcesso) : undefined}
-                      onSelect={(d) => setC("dataEntradaProcesso", d ? format(d, "yyyy-MM-dd") : "")}
-                      initialFocus
-                      locale={ptBR}
-                    />
-                  </PopoverContent>
-                </Popover>
-                {formCliente.dataEntradaProcesso && (
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0"
-                    onClick={() => setC("dataEntradaProcesso", "")}>
-                    <X className="h-4 w-4" />
-                  </Button>
+                {formCliente.alergia === "sim" && (
+                  <div className="space-y-1">
+                    <Label className="text-xs">Quais alergias?</Label>
+                    <Input className="h-9 text-sm uppercase" placeholder="Ex.: dipirona, camarão"
+                      value={formCliente.alergias} onChange={e => setC("alergias", e.target.value.toUpperCase())} />
+                  </div>
                 )}
               </div>
-            </div>
-
-            {/* Data de Deferimento */}
-            <div className="space-y-1">
-              <Label className="text-xs">Data de Deferimento</Label>
-              <div className="flex gap-1.5">
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className={cn("flex-1 justify-start text-left font-normal h-9 text-sm", !formCliente.dataDeferimento && "text-muted-foreground")}>
-                      <CalendarDays className="mr-2 h-4 w-4" />
-                      {formCliente.dataDeferimento
-                        ? format(parseISO(formCliente.dataDeferimento), "dd/MM/yyyy", { locale: ptBR })
-                        : "Selecione a data"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 z-50" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={formCliente.dataDeferimento ? parseISO(formCliente.dataDeferimento) : undefined}
-                      onSelect={(d) => setC("dataDeferimento", d ? format(d, "yyyy-MM-dd") : "")}
-                      initialFocus
-                      locale={ptBR}
-                    />
-                  </PopoverContent>
-                </Popover>
-                {formCliente.dataDeferimento && (
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0"
-                    onClick={() => setC("dataDeferimento", "")}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                )}
+            </ParteDaFicha>
+            <ParteDaFicha titulo="Contato">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Telefone</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="(92) 9 0000-0000"
+                      value={formCliente.telefone} onChange={e => setC("telefone", maskTelefone(e.target.value))} />
+                    <CopyButton value={formCliente.telefone} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">E-mail</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="exemplo@email.com"
+                      value={formCliente.email} onChange={e => setC("email", e.target.value)} />
+                    <CopyButton value={formCliente.email} />
+                  </div>
+                </div>
               </div>
-            </div>
+            </ParteDaFicha>
+            <ParteDaFicha titulo="Endereço">
+              <div className="space-y-1">
+                <Label className="text-xs">CEP</Label>
+                <div className="flex gap-1.5 max-w-[160px]">
+                  <Input className="h-9 text-sm font-mono" placeholder="00.000-000"
+                    value={formCliente.cep} onChange={async e => {
+                      const masked = maskCep(e.target.value);
+                      setC("cep", masked);
+                      const addr = await buscarCep(masked);
+                      if (addr) {
+                        if (addr.logradouro) setC("endereco", titleCase(addr.logradouro));
+                        if (addr.bairro) setC("bairro", titleCase(addr.bairro));
+                        if (addr.localidade) setC("cidade", addr.localidade);
+                        if (addr.uf) setC("estado", addr.uf.toUpperCase());
+                      }
+                    }} />
+                  <CopyButton value={formCliente.cep} />
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-3">
+                <div className="col-span-3 space-y-1">
+                  <Label className="text-xs">Endereço (Rua/Beco)</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="Ex: Beco São Francisco"
+                      value={formCliente.endereco} onChange={e => setC("endereco", titleCase(e.target.value))} />
+                    <CopyButton value={formCliente.endereco} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Nº</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="58"
+                      value={formCliente.numero} onChange={e => setC("numero", e.target.value)} />
+                    <CopyButton value={formCliente.numero} />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Complemento</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="BL-10, Apt 201, s/c"
+                      value={formCliente.complemento} onChange={e => setC("complemento", e.target.value.toUpperCase())} />
+                    <CopyButton value={formCliente.complemento} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Bairro</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm" placeholder="Bairro"
+                      value={formCliente.bairro} onChange={e => setC("bairro", titleCase(e.target.value))} />
+                    <CopyButton value={formCliente.bairro} />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Cidade</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm"
+                      value={formCliente.cidade} onChange={e => setC("cidade", e.target.value)} />
+                    <CopyButton value={formCliente.cidade} />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Estado (sigla)</Label>
+                  <div className="flex gap-1.5">
+                    <Input className="h-9 text-sm uppercase w-24" placeholder="AM"
+                      value={formCliente.estado} onChange={e => setC("estado", e.target.value)} />
+                    <CopyButton value={formCliente.estado} />
+                  </div>
+                </div>
+              </div>
+            </ParteDaFicha>
+            <ParteDaFicha titulo="Gov.br e processo">
+              <div className="space-y-1">
+                <Label className="text-xs flex items-center gap-1.5">
+                  Senha GOV.br
+                  <span className="text-[10px] font-normal text-muted-foreground">(não vai nos dados compartilhados)</span>
+                </Label>
+                <div className="flex gap-1.5">
+                  <Input className="h-9 text-sm font-mono" placeholder="Senha de acesso gov.br"
+                    type="text"
+                    value={formCliente.senhaGov} onChange={e => setC("senhaGov", e.target.value)} />
+                  <CopyButton value={formCliente.senhaGov} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Data de Entrada do Processo</Label>
+                  <div className="flex gap-1.5">
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" className={cn("flex-1 justify-start text-left font-normal h-9 text-sm", !formCliente.dataEntradaProcesso && "text-muted-foreground")}>
+                          <CalendarDays className="mr-2 h-4 w-4" />
+                          {formCliente.dataEntradaProcesso
+                            ? format(parseISO(formCliente.dataEntradaProcesso), "dd/MM/yyyy", { locale: ptBR })
+                            : "Selecione a data"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 z-50" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={formCliente.dataEntradaProcesso ? parseISO(formCliente.dataEntradaProcesso) : undefined}
+                          onSelect={(d) => setC("dataEntradaProcesso", d ? format(d, "yyyy-MM-dd") : "")}
+                          initialFocus
+                          locale={ptBR}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    {formCliente.dataEntradaProcesso && (
+                      <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0"
+                        onClick={() => setC("dataEntradaProcesso", "")}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Data de Deferimento</Label>
+                  <div className="flex gap-1.5">
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" className={cn("flex-1 justify-start text-left font-normal h-9 text-sm", !formCliente.dataDeferimento && "text-muted-foreground")}>
+                          <CalendarDays className="mr-2 h-4 w-4" />
+                          {formCliente.dataDeferimento
+                            ? format(parseISO(formCliente.dataDeferimento), "dd/MM/yyyy", { locale: ptBR })
+                            : "Selecione a data"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 z-50" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={formCliente.dataDeferimento ? parseISO(formCliente.dataDeferimento) : undefined}
+                          onSelect={(d) => setC("dataDeferimento", d ? format(d, "yyyy-MM-dd") : "")}
+                          initialFocus
+                          locale={ptBR}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    {formCliente.dataDeferimento && (
+                      <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0"
+                        onClick={() => setC("dataDeferimento", "")}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </ParteDaFicha>
             {/* Clube */}
             <div>
               <button
