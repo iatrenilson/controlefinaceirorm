@@ -28,7 +28,7 @@ async function sb(caminho, init = {}) {
   return texto ? JSON.parse(texto) : null;
 }
 
-const processos = await sb("processos_pf?select=id,cliente_id,servico,descricao,status,avisado_status,consultado_em,status_mudou_em");
+const processos = await sb("processos_pf?select=id,cliente_id,servico,descricao,status,avisado_status,consultado_em,status_mudou_em,protocolo,documento_guardado_em,documento_situacao,whats_deferido_em");
 const inscricoes = await sb("push_acompanhamento?select=endpoint,p256dh,auth,cliente_id,avisado_consulta_em,avisado_consulta_ts,aviso_pendente,aviso_enviado_em,aviso_reenvios");
 const rascunho = p => /rascunho/i.test(p.descricao || "");
 const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status || ""));
@@ -36,10 +36,12 @@ const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status |
 // Nome do escritório de cada cliente nos avisos (2026-12-04, o sistema vai ser alugado): a marca da conta dona do
 // cliente (Configurações → Minha marca); sem marca, a Passarinho
 const PADRAO = "A Passarinho Assessoria Bélica";
-const marcaPorDono = new Map(), logoPorDono = new Map(), donoDoCliente = new Map();
+const marcaPorDono = new Map(), logoPorDono = new Map(), donoDoCliente = new Map(), fichas = new Map(), carteiras = new Map();
+const digitos = s => String(s || "").replace(/\D/g, "");
 try {
   for (const m of await sb("marca_conta?select=owner_id,nome,logo_url")) { if (m.nome) marcaPorDono.set(m.owner_id, m.nome); if (m.logo_url) logoPorDono.set(m.owner_id, m.logo_url); }
-  for (const c of await sb("declaracao_clientes?select=id,owner_id")) donoDoCliente.set(c.id, c.owner_id);
+  for (const c of await sb("declaracao_clientes?select=id,owner_id,nome,cpf,responsavel,codigo_acompanhamento")) { donoDoCliente.set(c.id, c.owner_id); fichas.set(c.id, c); }
+  for (const k of await sb("carteira_clientes?select=id,codigo,cpf,owner_id,paga_ate")) if (digitos(k.cpf)) carteiras.set(k.owner_id + "|" + digitos(k.cpf), k);
 } catch { /* sem a tabela de marcas: tudo com a padrão */ }
 const escritorio = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? PADRAO;
 const escritorioCurto = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? "Passarinho";
@@ -115,6 +117,58 @@ function situacao(status) {
   if (/restitu|devolv/.test(s)) return "devolvido para correção (já estamos cuidando)";
   return String(status || "").toLowerCase();
 }
+// ---- Processo deferido (2026-12-24, o usuário pediu: avisar na hora, no aplicativo e no WhatsApp) ----
+// O Portal PF escreve "Concluído", que sozinho não prova aprovação: só vale com o documento pronto baixado pela Passarinho.
+const documentoNaCarteira = p => !!p.documento_guardado_em && /\[[0-9a-f-]{36}/i.test(p.documento_situacao || "");
+const aprovado = p => !rascunho(p) && (/^\s*deferid/i.test(p.status || "") || (/^\s*conclu/i.test(p.status || "") && documentoNaCarteira(p)));
+// [um só, vários, feminino]
+function servicoDeferido(servico) {
+  const s = semAcento(servico);
+  if (/guia de trafego/.test(s)) return ["Sua guia de tráfego", "guias de tráfego", true];
+  if (/apostilamento/.test(s)) return ["O apostilamento do seu CR", "apostilamentos do CR", false];
+  if (/renovacao.*(craf|arma)/.test(s)) return ["A renovação do seu CRAF", "renovações de CRAF", true];
+  if (/registrar arma|craf/.test(s)) return ["O registro da sua arma (CRAF)", "registros de arma (CRAF)", false];
+  if (/aquisicao|autoriza/.test(s)) return ["Sua autorização de compra de arma", "autorizações de compra de arma", true];
+  if (/revalidacao/.test(s)) return ["A revalidação do seu CR", "revalidações do CR", true];
+  if (/concessao|certificado de registro|registro para pessoa fisica/.test(s)) return ["Seu CR", "CRs", false];
+  return ["Seu processo", "processos", false];
+}
+// ["Sua guia de tráfego foi", "DEFERIDA"] por serviço, contado
+function frasesDeferido(lista) {
+  const grupos = new Map();
+  for (const p of lista) { const s = servicoDeferido(p.servico); const g = grupos.get(s[0]) ?? { s, n: 0 }; g.n++; grupos.set(s[0], g); }
+  return [...grupos.values()].map(({ s: [um, varios, fem], n }) => n === 1
+    ? [`${um} foi`, fem ? "DEFERIDA" : "DEFERIDO"]
+    : [`${fem ? "Suas" : "Seus"} ${n} ${varios} foram`, fem ? "DEFERIDAS" : "DEFERIDOS"]);
+}
+// carteira paga com todos os documentos dentro → link da carteira; senão, link do processo (grátis)
+function destinoDeferido(clienteId, lista) {
+  const f = fichas.get(clienteId), k = f && carteiras.get(f.owner_id + "|" + digitos(f.cpf));
+  const naCarteira = !!k && !!k.paga_ate && new Date(k.paga_ate) > new Date() && lista.every(documentoNaCarteira);
+  return { naCarteira, url: naCarteira ? `/carteira/${k.codigo || k.id}` : `/acompanhamento/${f?.codigo_acompanhamento || clienteId}` };
+}
+function avisoDeferido(clienteId, lista, tag) {
+  const frases = frasesDeferido(lista), { naCarteira, url } = destinoDeferido(clienteId, lista), varios = lista.length > 1;
+  const texto = frases.map(([a, b]) => `${a} ${b.toLowerCase()}`);
+  return {
+    titulo: texto.length === 1 ? `${texto[0]} ✅` : "Seus processos foram deferidos ✅",
+    corpo: (texto.length > 1 ? texto.join(". ") + ". " : "") + (naCarteira
+      ? `${varios ? "Os documentos já estão" : "O documento já está"} na sua carteira CAC em Dia. Toque para abrir.`
+      : "A Polícia Federal aprovou. Toque para ver os detalhes."),
+    url, tag,
+  };
+}
+function whatsDeferido(clienteId, lista) {
+  const { naCarteira, url } = destinoDeferido(clienteId, lista), varios = lista.length > 1;
+  const p = String(fichas.get(clienteId)?.nome || "").replace(/\(.*?\)/g, "").trim().split(/\s+/)[0] || "";
+  const nome = p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : "";
+  return `Olá${nome ? ", " + nome : ""}! ✅\n\n` + frasesDeferido(lista).map(([a, b]) => `${a} *${b}* pela Polícia Federal.`).join("\n") + "\n\n"
+    + (naCarteira
+      ? `${varios ? "Os documentos já estão" : "O documento já está"} na sua carteira *CAC em Dia*, ${varios ? "prontos" : "pronto"} para abrir e apresentar:`
+      : "Acompanhe seu processo grátis aqui:")
+    + `\n👉 https://rwinvestimentos.com.br${url}\n\nPassarinho Assessoria Bélica`;
+}
+
 // Aviso de consulta (o usuário pediu, 2026-11-22: "toda vez que eu consultar um processo, notificar o cliente que seu
 // processo foi acompanhado pelo escritório", com mensagem elaborada e informativa). No máximo 1 a cada 6 horas por
 // aparelho: a extensão regrava a lista a cada 10 minutos enquanto ela fica aberta.
@@ -167,6 +221,13 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   const mudaram = pendentes.filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
   const url = `/acompanhamento/${cliente}`, tag = `acomp-${cliente}`;
 
+  // Tudo o que mudou foi aprovado: aviso próprio, com o documento quando ele já está na carteira paga
+  if (mudaram.length && mudaram.every(aprovado)) {
+    const aviso = avisoDeferido(cliente, mudaram, tag);
+    for (const a of aparelhos) if (await enviar(a, aviso)) { avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    continue;
+  }
+
   // 0) Pedido do cliente que esperou: um aviso só, com a mudança (se houve) ou o resumo de como está
   if (esperaram.has(cliente)) {
     const dele = processos.filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
@@ -206,11 +267,30 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   }
 }
 
+// WhatsApp de deferido: só mudança de verdade nos últimos 2 dias (o documento pode entrar um pouco depois do status). O
+// banco confere a conta, o responsável e o telefone, e marca whats_deferido_em para nunca repetir.
+const DONO_WHATS = "20021508-9edb-4f51-868d-75ebb2ae0215"; // conta da Passarinho
+let whatsDeferidos = 0, whatsSemTelefone = 0;
+const paraWhats = new Map();
+for (const p of processos) {
+  const f = fichas.get(p.cliente_id);
+  if (p.whats_deferido_em || !p.status_mudou_em || Date.now() - new Date(p.status_mudou_em).getTime() > 2 * 86400000) continue;
+  if (!f || f.owner_id !== DONO_WHATS || !["", "PASSARINHO"].includes(String(f.responsavel || "").trim().toUpperCase()) || !aprovado(p)) continue;
+  paraWhats.set(p.cliente_id, [...(paraWhats.get(p.cliente_id) ?? []), p]);
+}
+for (const [cliente, lista] of paraWhats) {
+  if (SIMULAR) { whatsDeferidos++; continue; }
+  try {
+    const r = await sb("rpc/whats_deferido_enviar", { method: "POST", body: JSON.stringify({ p_cliente: cliente, p_processos: lista.map(p => p.id), p_texto: whatsDeferido(cliente, lista) }) });
+    if (r === "ok") whatsDeferidos++; else if (r === "sem telefone") whatsSemTelefone++;
+  } catch (e) { console.error("WhatsApp de deferido:", e.message); } // nunca para os outros avisos
+}
+
 // Processo que MUDOU para Deferido (o usuário pediu): avisa o escritório — sino do site (tabela notifications) e celular
 // (push_inscricoes com user_id, o mesmo do aviso de vencidos do admin) — para o dono do cliente em Clientes Armas.
 // Só mudança de verdade: sem avisado_status anterior é a primeira leitura da lista (processo antigo), não avisa.
 let deferidosAvisados = 0;
-const deferidos = pendentes.filter(p => /^deferid/i.test(String(p.status || "").trim()) && (p.avisado_status || "") !== "" && !rascunho(p));
+const deferidos = pendentes.filter(p => /^(deferid|conclu)/i.test(String(p.status || "").trim()) && (p.avisado_status || "") !== "" && !rascunho(p));
 if (deferidos.length) {
   const ids = [...new Set(deferidos.map(p => p.cliente_id))];
   const clientes = await sb(`declaracao_clientes?select=id,nome,owner_id&id=in.(${ids.join(",")})`);
@@ -221,8 +301,9 @@ if (deferidos.length) {
     const contagem = new Map();
     for (const p of deferidos.filter(p => p.cliente_id === c.id)) { const n = nomeServico(p.servico); contagem.set(n, (contagem.get(n) || 0) + 1); }
     const lista = [...contagem.entries()].map(([n, q]) => q > 1 ? `${n} (${q})` : n).join(", ");
-    const titulo = `✅ Processo deferido: ${c.nome}`;
-    const mensagem = `${lista} de ${c.nome} foi DEFERIDO na Polícia Federal.`;
+    const soConcluido = deferidos.filter(p => p.cliente_id === c.id).every(p => !aprovado(p)); // sem documento: conferir
+    const titulo = `✅ Processo ${soConcluido ? "concluído" : "deferido"}: ${c.nome}`;
+    const mensagem = soConcluido ? `${lista} de ${c.nome}: aparece como CONCLUÍDO no Portal PF. Confira o resultado.` : `${lista} de ${c.nome} foi DEFERIDO na Polícia Federal.`;
     if (!SIMULAR) {
       await sb("notifications", { method: "POST", headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ titulo, mensagem, created_by: c.owner_id, target_user_id: c.owner_id }) });
@@ -257,5 +338,5 @@ if (!SIMULAR) {
 
 console.log(`${SIMULAR ? "[simulação] " : ""}status novos: ${pendentes.length} | aparelhos inscritos: ${inscricoes.length}` +
   ` | avisos de mudança: ${avisosMudanca} | avisos de consulta: ${avisosConsulta} | consultas pedidas: ${avisosPedido} | enviados: ${enviados}` +
-  ` | lembretes (não abertos): ${reenvios} | deferidos avisados ao escritório: ${deferidosAvisados} | inscrições removidas: ${removidas} | falhas: ${falhas}`);
+  ` | WhatsApp de deferido: ${whatsDeferidos} (sem telefone: ${whatsSemTelefone}) | lembretes (não abertos): ${reenvios} | deferidos avisados ao escritório: ${deferidosAvisados} | inscrições removidas: ${removidas} | falhas: ${falhas}`);
 if (falhas && !enviados) process.exit(1);
