@@ -2279,6 +2279,7 @@ export default function Declaracoes() {
       if (uf) novos.estado = uf.toUpperCase();
       setFormCliente(prev => ({ ...prev, ...novos }));
       sonnerToast.success(`✓ ${Object.keys(novos).length} campo(s) do endereço preenchido(s) pelo comprovante. Confira antes de salvar.`
+        + (d.cep ? "" : " O CEP não ficou legível: preencha à mão.")
         + (d.numero ? "" : " Número não encontrado no comprovante: preencha à mão."));
     } catch (err) {
       sonnerToast.error("Erro ao ler o comprovante: " + (err instanceof Error ? err.message : String(err)));

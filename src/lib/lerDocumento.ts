@@ -1317,8 +1317,8 @@ export interface DadosEndereco {
 const RE_LOGRADOURO = /(?:^|[^A-Za-zÀ-ÿ])((?:RUA|R\.|AVENIDA|AV\.?|ALAMEDA|AL\.?|TRAVESSA|TRAV\.?|TV\.?|BECO|BC\.?|ESTRADA|ESTR\.?|EST\.?|RODOVIA|ROD\.?|CONJUNTO|CONJ\.?|CJ\.?|CONDOM[IÍ]NIO|COND\.?|RESIDENCIAL|PRA[CÇ]A|P[CÇ]A\.?|LARGO|LG\.?|VILA|VL\.?|VIELA|PASSAGEM|LADEIRA|RAMAL)\s+[A-ZÀ-Ý0-9].*)$/i;
 // Cabeçalho da empresa: a busca da rua do cliente não sobe além dele
 const RE_CABECALHO_EMPRESA = /CNPJ|INSC\.?\s*ESTADUAL|INSCRI[ÇC][ÃA]O\s+ESTADUAL|\bS\/A\b/i;
-// O OCR às vezes troca o ponto do CEP por vírgula ("69,093-415")
-const RE_CEP_ROTULO = /\bCEP\s*[:.-]?\s*(\d{2}[.,]?\d{3}\s?-?\s?\d{3})(?!\d)/i;
+// O OCR às vezes troca o ponto do CEP por vírgula ("69,093-415") ou por espaço ("CEP: 69 082-230")
+const RE_CEP_ROTULO = /\bCEP\s*[:.-]?\s*(\d{2}[.,]?\s?\d{3}\s?-?\s?\d{3})(?!\d)/i;
 const RE_CEP_SOLTO = /(?<!\d)(\d{2}[.,]\d{3}-\d{3}|\d{5}-\d{3})(?!\d)/;
 const RE_CEP_QUALQUER = /(?<!\d)(\d{2}[.,]?\d{3}-?\d{3})(?!\d)/;
 const CEP_NO_FIM = /\bCEP\s*[:.-]?\s*$/i;
@@ -1420,6 +1420,27 @@ export function extrairEndereco(texto: string): DadosEndereco {
 // Linha só de complemento, entre a rua e o CEP ("APTO 312", "BLOCO 2")
 const RE_LINHA_COMPLEMENTO = /^(APTO?|APT|AP|BLOCO|BL|CASA|QD|QUADRA|LT|LOTE|TORRE|SALA|ANDAR|FUNDOS|KM|LOJA|BOX|EDIF[IÍ]CIO|ED)\b/i;
 
+// Linha da rua do cliente quando a do CEP não saiu: em maiúsculas, com número, e com o bairro logo abaixo ou o nome do
+// cliente logo acima; nunca perto do CNPJ da empresa
+function linhaDaRua(L: string[]): number {
+  const soLetras = (s?: string) => { const x = semLixo(s ?? ""); return /^[A-ZÀ-Ý][A-ZÀ-Ý' .]{3,}$/.test(x) && !NAO_BAIRRO.test(x) ? x : ""; };
+  return L.findIndex((l, k) => {
+    const rua = l.match(RE_LOGRADOURO)?.[1];
+    if (!rua || l.indexOf(rua) > 2 || semLixo(rua) !== semLixo(rua).toUpperCase() || !/\s(\d{1,5}|S\/N)\b/.test(semLixo(rua))) return false;
+    if ([l, L[k + 1], L[k + 2], L[k - 1], L[k - 2]].some(s => s && RE_CABECALHO_EMPRESA.test(s) && !/CPF/i.test(s))) return false;
+    return !!soLetras(L[k + 1]) || soLetras(L[k - 1]).split(" ").length >= 2;
+  });
+}
+
+// Conta com a linha do CEP ilegível (impressa em cima da faixa colorida): vale a rua, o número e o bairro
+function enderecoSemCep(L: string[]): DadosEndereco {
+  const k = linhaDaRua(L);
+  if (k < 0) return {};
+  const { logradouro, numero, complemento } = partesDoEndereco(L[k].match(RE_LOGRADOURO)![1]);
+  const bairro = semLixo(L[k + 1] ?? "");
+  return { logradouro, numero, complemento, bairro: /^[A-ZÀ-Ý][A-ZÀ-Ý' .]{3,}$/.test(bairro) && !NAO_BAIRRO.test(bairro) && !RE_LINHA_COMPLEMENTO.test(bairro) ? bairro : undefined };
+}
+
 function enderecoDoTexto(texto: string): DadosEndereco {
   const L = texto.split(/\n/).map(l => l.replace(/[|[\]{}“”"]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
   // "Cep:" no fim da linha: o número vem na linha de baixo, às vezes depois de outro texto ("PIS(...) R$ 0,00 69063010")
@@ -1460,7 +1481,7 @@ function enderecoDoTexto(texto: string): DadosEndereco {
     const nota = (ruaAcima(i) ? 2 : 0) + (cep ? 2 : 0) + (cep?.startsWith("69") ? 1 : 0) + (soCidade ? 0 : 0.5);
     if (!melhor || nota > melhor.nota) melhor = { i, cep, nota };
   }
-  if (!melhor) return {};
+  if (!melhor) return enderecoSemCep(L);
   const { i, cep } = melhor;
   const linhaCep = linhaDoCep(i);
   // Cidade/UF na linha do CEP ("69.037-225 - MANAUS - AM Chave de acesso...", "CEP 69.044-236 - MANAUS - AM 2546653-4")
@@ -1561,6 +1582,46 @@ function recorteDoEndereco(data: any, fonte: Fonte, escala: number): HTMLCanvasE
   return null;
 }
 
+// Conta da Âmbar em papel: a linha do CEP sai impressa em cima da faixa laranja e o OCR da página não a enxerga (conta do
+// cliente em 24/12/2026). Recorta da linha da rua para baixo, só a coluna do endereço, usando o canal mais claro de cada
+// ponto: a faixa colorida e as letras brancas dela somem, e a tinta preta fica. Lê em vários tamanhos; o CEP só vale
+// quando pelo menos duas leituras dão o mesmo.
+async function cepSobAFaixa(worker: any, data: any, fonte: Fonte, escala: number): Promise<string | undefined> {
+  const linhas: { text: string; bbox: Caixa; words: { bbox: Caixa }[] }[] =
+    (data?.blocks ?? []).flatMap((b: any) => (b.paragraphs ?? []).flatMap((p: any) => p.lines ?? []))
+      .map((l: any) => ({ text: String(l.text ?? "").replace(/\s+/g, " ").trim(), bbox: l.bbox, words: l.words ?? [] }));
+  const k = linhaDaRua(linhas.map(l => l.text));
+  if (k < 0) return undefined;
+  const { bbox, text, words } = linhas[k];
+  const hs = words.map(w => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b);
+  const altura = (hs[Math.floor(hs.length / 2)] || bbox.y1 - bbox.y0) / escala;
+  const letra = (bbox.x1 - bbox.x0) / escala / Math.max(1, text.length);
+  const x = Math.max(0, bbox.x0 / escala - altura), y = Math.max(0, bbox.y0 / escala - altura * 0.4);
+  const larg = Math.min(fonte.width - x, letra * 30 + altura);
+  const votos = new Map<string, number>();
+  for (const [linhasAbaixo, alvo] of [[3.6, 36], [3.6, 30], [4.6, 36], [4.6, 42], [3.1, 40], [5.6, 34]]) {
+    const alt = Math.min(fonte.height - y, altura * (1.4 + linhasAbaixo * 1.15));
+    const z = Math.max(1, Math.min(4, alvo / altura));
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(larg * z); cv.height = Math.round(alt * z);
+    const ctx = cv.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(fonte, x, y, larg, alt, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const g = Math.max(0, Math.min(255, (Math.max(p[i], p[i + 1], p[i + 2]) - 50) * 1.8)); p[i] = p[i + 1] = p[i + 2] = g; }
+    ctx.putImageData(d, 0, 0);
+    for (const psm of ["6", "11"]) {
+      await worker.setParameters({ tessedit_pageseg_mode: psm });
+      const cep = String((await worker.recognize(cv)).data.text).match(RE_CEP_ROTULO)?.[1].replace(/\D/g, "");
+      if (!cep || cep.length !== 8 || ehCepDeEmpresa(cep)) continue;
+      votos.set(cep, (votos.get(cep) ?? 0) + 1);
+      if (votos.get(cep)! >= 3) return cep;
+    }
+  }
+  const [primeiro, segundo] = [...votos].sort((a, b) => b[1] - a[1]);
+  return primeiro && primeiro[1] >= 2 && primeiro[1] > (segundo?.[1] ?? 0) ? primeiro[0] : undefined;
+}
+
 // Lê o comprovante (PDF com texto, PDF escaneado ou foto) e devolve o endereço; o OCR só roda se o texto não trouxer o CEP
 export async function lerComprovanteEndereco(file: File, progresso?: (msg: string) => void): Promise<DadosEndereco> {
   const ehPDF = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
@@ -1608,6 +1669,10 @@ export async function lerComprovanteEndereco(file: File, progresso?: (msg: strin
             await worker.setParameters({ tessedit_pageseg_mode: "6" });
             const z = extrairEndereco((await worker.recognize(recorte)).data.text);
             r = nota(z) >= nota(r) ? { ...r, ...z } : { ...z, ...r };
+          }
+          if (!r.cep && r.logradouro && r.numero) {
+            const cep = await cepSobAFaixa(worker, data, fontes[i], prep.width / fontes[i].width);
+            if (cep) r = { ...r, cep };
           }
           if (r.cep && r.logradouro && r.numero) return r;
           if (nota(r) > nota(melhor)) melhor = r;
