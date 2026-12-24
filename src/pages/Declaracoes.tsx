@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { situacoesLidas, type SituacaoLida } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
 import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
 import { cn, norm } from "@/lib/utils";
@@ -158,6 +159,23 @@ function SeletorSituacao({ status, completo, onEscolher }: { status: ClienteStat
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Ao lado da situação: outro serviço andando na Polícia Federal (amarelo) e o serviço atual negado (vermelho)
+function OutrasSituacoes({ status, lida, curto }: { status: ClienteStatus; lida?: SituacaoLida; curto?: boolean }) {
+  if (!lida) return null;
+  const nome = (s: string) => GRUPOS_STATUS.find(g => g.etapas.some(e => e.status === s))?.servico ?? "";
+  const negado = lida.negados.get(status as any);
+  return (
+    <>
+      {negado && <span title={`${nome(status)}: ${negado} na Polícia Federal. Escolha a nova situação do cliente.`}
+        className="rounded-full border border-red-500/60 bg-red-500/15 px-1.5 text-[10px] font-bold leading-[18px] text-red-400">{negado}</span>}
+      {[...lida.andando].filter(s => s !== status).map(s => (
+        <span key={s} title={`${nome(s)} também está em andamento na Polícia Federal`}
+          className={`rounded-full px-1.5 text-[10px] font-semibold leading-[18px] ${COR_ETAPA.analise}`}>+ {nome(s)}{curto ? "" : " · Em análise"}</span>
+      ))}
+    </>
   );
 }
 
@@ -2855,6 +2873,38 @@ export default function Declaracoes() {
     init();
   }, [fetchClientes]);
 
+  // Situação automática (2026-12-24): o banco muda a situação quando a Passarinho lê o processo; a tela busca de novo ao
+  // voltar para ela e a cada minuto, sem F5. Também traz os serviços em andamento e os indeferidos de cada cliente.
+  const [lidasPf, setLidasPf] = useState<Map<string, SituacaoLida>>(new Map());
+  const ultimaEscolha = useRef(0);
+  useEffect(() => {
+    let vivo = true, ultima = 0;
+    const buscar = async () => {
+      if (document.visibilityState !== "visible" || Date.now() - ultima < 10_000) return;
+      const inicio = ultima = Date.now();
+      const me = await usuarioAtual();
+      if (!me?.id) return;
+      const [procs, sits] = await Promise.all([
+        supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao").not("status", "ilike", "deferid%"),
+        supabase.from("declaracao_clientes").select("id,status").eq("owner_id", me.id),
+      ]);
+      if (!vivo) return;
+      if (!procs.error && procs.data) setLidasPf(situacoesLidas(procs.data as any));
+      // ele acabou de escolher à mão: esta leitura pode ser de antes da escolha
+      if (sits.error || !sits.data || ultimaEscolha.current > inicio - 5_000) return;
+      const novas = new Map((sits.data as any[]).map(r => [r.id as string, (r.status ?? "doc") as ClienteStatus]));
+      setClientes(prev => prev.some(c => novas.has(c.id) && novas.get(c.id) !== (c.status ?? "doc"))
+        ? prev.map(c => novas.has(c.id) ? { ...c, status: novas.get(c.id) } : c) : prev);
+    };
+    buscar();
+    const relogio = setInterval(buscar, 60_000);
+    window.addEventListener("focus", buscar);
+    document.addEventListener("visibilitychange", buscar);
+    return () => { vivo = false; clearInterval(relogio); window.removeEventListener("focus", buscar); document.removeEventListener("visibilitychange", buscar); };
+  }, []);
+  // o cliente com dois serviços andando aparece nas duas caixinhas
+  const estaNa = (c: Cliente, val: ClienteStatus) => (c.status ?? "doc") === val || !!lidasPf.get(c.id)?.andando.has(val as any);
+
   const setC = (field: keyof ClienteForm, value: string) =>
     setFormCliente(prev => ({ ...prev, [field]: value }));
 
@@ -2935,10 +2985,12 @@ export default function Declaracoes() {
     // devolve o id do cliente (o novo vem do insert, para os documentos pendentes irem para ele)
     const doSave = async (p: typeof payload): Promise<string | null> => {
       if (editandoId) {
+        // a situação só muda pelo botão dela ou sozinha: a da ficha aberta pode estar velha
+        const { status: _s, status2: _s2, ...semSituacao } = p;
         // .select("id") makes Supabase return the updated rows so we can detect 0-row silent failures
         const { data: updated, error } = await supabase
           .from("declaracao_clientes")
-          .update(p)
+          .update(semSituacao as any)
           .eq("id", editandoId)
           .select("id");
         if (error) throw error;
@@ -2950,7 +3002,7 @@ export default function Declaracoes() {
           await new Promise(r => setTimeout(r, 1500));
           const { data: retry, error: err2 } = await supabase
             .from("declaracao_clientes")
-            .update(p)
+            .update(semSituacao as any)
             .eq("id", editandoId)
             .select("id");
           if (err2) throw err2;
@@ -3032,6 +3084,7 @@ export default function Declaracoes() {
   };
 
   const alterarStatus = async (id: string, status: ClienteStatus) => {
+    ultimaEscolha.current = Date.now();
     setClientes(prev => prev.map(c => c.id === id ? { ...c, status } : c));
     await supabase.from("declaracao_clientes").update({ status }).eq("id", id);
   };
@@ -3400,14 +3453,14 @@ export default function Declaracoes() {
                   {/* Situações separadas por serviço (2026-12-24, o usuário escolheu este desenho): o clique na etapa filtra a lista */}
                   <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 mb-3">
                     {GRUPOS_STATUS.map(g => {
-                      const total = clientes.filter(c => g.etapas.some(e => e.status === (c.status ?? "doc"))).length;
+                      const total = clientes.filter(c => g.etapas.some(e => estaNa(c, e.status))).length;
                       return (
                         <div key={g.servico} className="rounded-xl border border-border bg-muted/20 p-1.5">
                           <p className="flex items-baseline justify-between gap-1 px-1 text-xs font-semibold">
                             <span className="truncate" title={g.servico}>{g.servico}</span><span className="font-normal text-muted-foreground">{total}</span>
                           </p>
                           {g.etapas.map(({ status: val, etapa, cor }) => {
-                            const grupo = clientes.filter(c => (c.status ?? "doc") === val);
+                            const grupo = clientes.filter(c => estaNa(c, val));
                             const marcado = filtroStatusBadge === val;
                             const hoje = new Date(); hoje.setHours(0,0,0,0);
                             const nomes = grupo.map(c => {
@@ -3503,7 +3556,7 @@ export default function Declaracoes() {
                 </div>
               ) : viewMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || (c.status ?? "doc") === filtroStatusBadge)).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3560,7 +3613,10 @@ export default function Declaracoes() {
                           </div>
                         </div>
                         <p className="text-xs font-bold uppercase tracking-wide truncate mt-1 pl-3">{c.nome}</p>
-                        <div className="mt-1 mb-1.5 pl-3 flex"><SeletorSituacao completo status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} /></div>
+                        <div className="mt-1 mb-1.5 pl-3 flex flex-wrap items-center gap-1">
+                          <SeletorSituacao completo status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
+                          <OutrasSituacoes status={c.status ?? "doc"} lida={lidasPf.get(c.id)} />
+                        </div>
                       </div>
 
                       <div className="pl-3 pr-3 pb-2 flex flex-col gap-0.5">
@@ -3726,7 +3782,7 @@ export default function Declaracoes() {
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-14 text-center">Ações</span>
                   </div>
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || (c.status ?? "doc") === filtroStatusBadge)).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3825,8 +3881,9 @@ export default function Declaracoes() {
                       </div>
 
                       {/* Status pills */}
-                      <div className="w-28 flex items-center gap-1 justify-center">
+                      <div className="w-28 flex flex-wrap items-center gap-1 justify-center">
                         <SeletorSituacao status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
+                        <OutrasSituacoes curto status={c.status ?? "doc"} lida={lidasPf.get(c.id)} />
                       </div>
 
                       {/* Ações */}
