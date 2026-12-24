@@ -126,21 +126,24 @@ const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: 
     { status: "gtanalise", etapa: "Em análise", cor: COR_ETAPA.analise }] },
   { servico: "Finalizados", etapas: [{ status: "completo", etapa: "Concluído", cor: COR_ETAPA.ok }] },
 ];
+const COR_NEGADO = "bg-red-500/15 text-red-300";
 type EtapaTopo = keyof typeof COR_ETAPA | "negado";
 const ETAPAS_TOPO: { id: EtapaTopo | null; nome: string; cor: string; ponto?: string; dica: string }[] = [
   { id: null, nome: "Todos", cor: "bg-muted text-foreground", dica: "Todos os clientes" },
   { id: "doc", nome: "Documentação", cor: COR_ETAPA.doc, ponto: "bg-stone-400", dica: "Juntando os papéis, ainda sem entrada" },
   { id: "analise", nome: "Em análise", cor: COR_ETAPA.analise, ponto: "bg-yellow-400", dica: "Já deu entrada na Polícia Federal" },
   { id: "ok", nome: "Concluído", cor: COR_ETAPA.ok, ponto: "bg-green-500", dica: "Deferido ou concluído" },
-  { id: "negado", nome: "Indeferido", cor: "bg-red-500/15 text-red-300", ponto: "bg-red-500", dica: "Indeferido ou arquivado: escolha a nova situação" },
+  { id: "negado", nome: "Indeferido", cor: COR_NEGADO, ponto: "bg-red-500", dica: "Indeferido ou arquivado: escolha a nova situação" },
 ];
 // Situação do cliente (2026-12-24, o usuário: "tem muito tipo doc alguma coisa, tinha que simplificar"): o botão mostra só o
 // serviço, na cor da etapa; ao abrir, uma linha por serviço com as etapas, iguais às caixinhas do topo
 // "completo": no quadradinho cabe também a etapa ("CR · Em análise"); na lista vai só o serviço
-function SeletorSituacao({ status, completo, onEscolher }: { status: ClienteStatus; completo?: boolean; onEscolher: (s: ClienteStatus) => void }) {
+// "negado": a Polícia Federal indeferiu/arquivou este serviço; mostra só isso, em vermelho, no lugar de "Em análise"
+function SeletorSituacao({ status, completo, negado, onEscolher }: { status: ClienteStatus; completo?: boolean; negado?: string; onEscolher: (s: ClienteStatus) => void }) {
   const [aberto, setAberto] = useState(false);
   const grupo = GRUPOS_STATUS.find(g => g.etapas.some(e => e.status === status)) ?? GRUPOS_STATUS[0];
-  const atual = grupo.etapas.find(e => e.status === status) ?? grupo.etapas[0];
+  const etapaAtual = grupo.etapas.find(e => e.status === status) ?? grupo.etapas[0];
+  const atual = negado ? { ...etapaAtual, etapa: negado, cor: COR_NEGADO } : etapaAtual;
   const final = status === "completo";
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
@@ -156,9 +159,9 @@ function SeletorSituacao({ status, completo, onEscolher }: { status: ClienteStat
             <div key={g.servico} className="flex items-center gap-1">
               <span className="w-[5.6rem] shrink-0 whitespace-nowrap text-xs font-semibold">{g.servico}</span>
               {g.etapas.map(e => (
-                <button key={e.status} type="button" aria-pressed={e.status === status}
+                <button key={e.status} type="button" aria-pressed={e.status === status && !negado}
                   onClick={() => { setAberto(false); if (e.status !== status) onEscolher(e.status); }}
-                  className={`rounded-lg px-2 py-1 text-[11px] ${e.cor} ${e.status === status ? "ring-2 ring-white/70" : "hover:brightness-125"}`}>
+                  className={`rounded-lg px-2 py-1 text-[11px] ${e.cor} ${e.status === status && !negado ? "ring-2 ring-white/70" : "hover:brightness-125"}`}>
                   {e.etapa}
                 </button>
               ))}
@@ -170,15 +173,12 @@ function SeletorSituacao({ status, completo, onEscolher }: { status: ClienteStat
   );
 }
 
-// Ao lado da situação: outro serviço andando na Polícia Federal (amarelo) e o serviço atual negado (vermelho)
+// Ao lado da situação: outro serviço andando na Polícia Federal (amarelo)
 function OutrasSituacoes({ status, lida, curto }: { status: ClienteStatus; lida?: SituacaoLida; curto?: boolean }) {
   if (!lida) return null;
   const nome = (s: string) => GRUPOS_STATUS.find(g => g.etapas.some(e => e.status === s))?.servico ?? "";
-  const negado = lida.negados.get(status as any);
   return (
     <>
-      {negado && <span title={`${nome(status)}: ${negado} na Polícia Federal. Escolha a nova situação do cliente.`}
-        className="rounded-full border border-red-500/60 bg-red-500/15 px-1.5 text-[10px] font-bold leading-[18px] text-red-400">{negado}</span>}
       {[...lida.andando].filter(s => s !== status).map(s => (
         <span key={s} title={`${nome(s)} também está em andamento na Polícia Federal`}
           className={`rounded-full px-1.5 text-[10px] font-semibold leading-[18px] ${COR_ETAPA.analise}`}>+ {nome(s)}{curto ? "" : " · Em análise"}</span>
@@ -2912,9 +2912,10 @@ export default function Declaracoes() {
     return () => { vivo = false; clearInterval(relogio); window.removeEventListener("focus", buscar); document.removeEventListener("visibilitychange", buscar); };
   }, []);
   // o cliente com dois serviços andando aparece nos dois
-  const estaNa = (c: Cliente, val: ClienteStatus) => (c.status ?? "doc") === val || !!lidasPf.get(c.id)?.andando.has(val as any);
+  const negadoDe = (c: Cliente) => lidasPf.get(c.id)?.negados.get((c.status ?? "doc") as any); // "Indeferido", "Arquivado"…
+  const estaNa = (c: Cliente, val: ClienteStatus) => ((c.status ?? "doc") === val && !negadoDe(c)) || !!lidasPf.get(c.id)?.andando.has(val as any);
   const naEtapa = (c: Cliente, e: EtapaTopo) => e === "negado"
-    ? !!lidasPf.get(c.id)?.negados.has((c.status ?? "doc") as any)
+    ? !!negadoDe(c)
     : GRUPOS_STATUS.some(g => g.etapas.some(x => x.cor === COR_ETAPA[e] && estaNa(c, x.status)));
 
   const setC = (field: keyof ClienteForm, value: string) =>
@@ -3636,7 +3637,7 @@ export default function Declaracoes() {
                         </div>
                         <p className="text-xs font-bold uppercase tracking-wide truncate mt-1 pl-3">{c.nome}</p>
                         <div className="mt-1 mb-1.5 pl-3 flex flex-wrap items-center gap-1">
-                          <SeletorSituacao completo status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
+                          <SeletorSituacao completo negado={negadoDe(c)} status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
                           <OutrasSituacoes status={c.status ?? "doc"} lida={lidasPf.get(c.id)} />
                         </div>
                       </div>
@@ -3904,7 +3905,7 @@ export default function Declaracoes() {
 
                       {/* Status pills */}
                       <div className="w-28 flex flex-wrap items-center gap-1 justify-center">
-                        <SeletorSituacao status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
+                        <SeletorSituacao negado={negadoDe(c)} status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
                         <OutrasSituacoes curto status={c.status ?? "doc"} lida={lidasPf.get(c.id)} />
                       </div>
 
