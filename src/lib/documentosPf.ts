@@ -51,7 +51,8 @@ export function lerInfoDoc(texto: string): InfoDoc {
 // Data de conclusão do processo (2026-12-24, o usuário): a primeira data da validade ("Validade: 23/12/2026 à 21/06/2027");
 // sem intervalo (CR, CRAF), a expedição. Só vale data recente: nascimento ou outra data solta do documento não passa.
 export function dataDeConclusao(texto: string, expedicao = "", hoje = new Date()): string | null {
-  const br = plano(texto).match(/VALIDADE[^\d]{0,20}(\d{2}\/\d{2}\/\d{4})\s*(?:A|ATE|-)\s*\d{2}\/\d{2}\/\d{4}/)?.[1] ?? expedicao;
+  const br = plano(texto).match(/VALIDADE[^\d]{0,20}(\d{2}\/\d{2}\/\d{4})\s*(?:A|ATE|-)\s*\d{2}\/\d{2}\/\d{4}/)?.[1]
+    ?? (expedicao || plano(texto).match(/[A-Z]\/[A-Z]{2}, (\d{2}\/\d{2}\/\d{4})/)?.[1] || ""); // "Manaus/AM, 05/11/2026" (CR e CRAF do Sinarm)
   const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return null;
   const dias = (hoje.getTime() - new Date(+m[3], +m[2] - 1, +m[1]).getTime()) / 86400000;
@@ -129,6 +130,8 @@ async function textoDoPdf(bytes: Uint8Array): Promise<string> {
 
 const vencido = (dma: string) => { const [d, m, a] = dma.split("/").map(Number); return new Date(a, m - 1, d + 1).getTime() <= Date.now(); };
 
+const emOrdem = (dma: string | null) => { const m = (dma ?? "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + m[2] + m[1] : ""; };
+
 async function carteiraDoCliente(clienteId: string): Promise<{ cpf: string; carteiraId: string | null }> {
   const { data: cli, error: e1 } = await db.from("declaracao_clientes").select("cpf, owner_id").eq("id", clienteId).single();
   if (e1) throw e1;
@@ -143,16 +146,19 @@ async function carteiraDoCliente(clienteId: string): Promise<{ cpf: string; cart
 // excluído volta na próxima consulta. documento_situacao guarda entre colchetes quais documentos da carteira são deste
 // protocolo. Autorização de compra não vai para a carteira
 const CONFERIDO = "documento conferido";
-export async function documentosFaltando(clienteId: string): Promise<string[]> {
+// Sinarm CAC (2026-12-24, o usuário pediu): CR e CRAF deferidos lá também. A guia sai pelo Portal PF
+export async function documentosFaltando(clienteId: string, origem: "portal" | "sinarm" = "portal"): Promise<string[]> {
   const { data, error } = await db.from("processos_pf")
-    .select("protocolo, servico, status, documento_guardado_em, documento_situacao").eq("cliente_id", clienteId).eq("origem", "portal");
+    .select("protocolo, servico, status, documento_guardado_em, documento_situacao").eq("cliente_id", clienteId).eq("origem", origem);
   if (error) throw error;
   const prontos = ((data ?? []) as { protocolo: string; servico: string; status: string; documento_guardado_em: string | null; documento_situacao: string | null }[])
-    .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || ""));
+    .filter(p => /^(conclu|deferid)/i.test((p.status || "").trim()) && !/aquisi/i.test(p.servico || "")
+      && (origem === "portal" || /concess|revalida|craf|registrar arma/i.test(p.servico || "")));
   if (!prontos.length) return [];
   const { carteiraId } = await carteiraDoCliente(clienteId);
   // sem carteira: o documento é só conferido uma vez (prova que foi deferido e dá a data); criou a carteira, ele é buscado
-  if (!carteiraId) return prontos.filter(p => !p.documento_guardado_em && !(p.documento_situacao ?? "").startsWith(CONFERIDO)).map(p => p.protocolo);
+  // (no Sinarm "Deferido" já é a prova: sem carteira não há o que buscar)
+  if (!carteiraId) return origem === "sinarm" ? [] : prontos.filter(p => !p.documento_guardado_em && !(p.documento_situacao ?? "").startsWith(CONFERIDO)).map(p => p.protocolo);
   if (!prontos.some(p => p.documento_guardado_em)) return prontos.map(p => p.protocolo);
   const { data: docs, error: e2 } = await db.from("carteira_docs").select("id, arquivo_nome").eq("carteira_cliente_id", carteiraId);
   if (e2) throw e2;
@@ -222,6 +228,12 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
       // CR, ou documento antigo que não deu para ler (foto): vale a mesma validade
       : !!datas.val && d.data_validade === datas.val));
     if (repetido) { motivos.push("já estava na carteira"); ids.push(repetido.id); continue; }
+    // CR ou CRAF antigo (o Sinarm CAC guarda todos): vencido não entra, nem quando a carteira já tem um mais novo
+    if (info.tipo !== "gt" && datas.val) {
+      if (vencido(datas.val)) { motivos.push("documento vencido"); continue; }
+      const novo = existentes.find(d => d.tipo === info.tipo && (info.tipo === "cr" || (!!info.serie && d.info.serie === info.serie)) && emOrdem(d.data_validade) > emOrdem(datas.val));
+      if (novo) { motivos.push("a carteira já tem um mais novo"); continue; }
+    }
     // já tinha entrado, foi excluído e está vencido: não volta
     if (antes?.documento_guardado_em && datas.val && datas.val !== datas.exp && vencido(datas.val)) { motivos.push("documento vencido"); continue; }
     const conhecida = info.serie ? existentes.find(d => d.nome_arma?.trim() && d.texto.includes(info.serie)) : undefined;

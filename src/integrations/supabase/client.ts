@@ -50,7 +50,7 @@ export const supabase = createClient<Database>(
 };
 // Guia de tráfego, CR e CRAF prontos no Portal PF (2026-12-23): a Passarinho entrega o arquivo e o site guarda na carteira
 (window as any).__passarinho_documentosPf = {
-  faltando: async (clienteId: string) => (await import("@/lib/documentosPf")).documentosFaltando(clienteId),
+  faltando: async (clienteId: string, origem?: "portal" | "sinarm") => (await import("@/lib/documentosPf")).documentosFaltando(clienteId, origem),
   guardar: async (clienteId: string, protocolo: string, dataUrl: string, clubes?: object[]) =>
     (await import("@/lib/documentosPf")).guardarDocumento(clienteId, protocolo, dataUrl, clubes),
 };
