@@ -2937,6 +2937,22 @@ export default function Declaracoes() {
       setSavingCliente(false);
     }
   };
+  // Ctrl+S (ou Cmd+S) salva a ficha aberta (2026-12-23, o usuário pediu). Com outra janela por cima dela, não salva
+  const aoCtrlS = useRef<() => void>(() => {});
+  aoCtrlS.current = () => {
+    const janelas = [...document.querySelectorAll('[role="dialog"][data-state="open"]')].filter(j => !j.closest("[data-radix-popper-content-wrapper]"));
+    if (!savingCliente && janelas.length === 1) void salvarCliente();
+  };
+  useEffect(() => {
+    if (!dialogClienteOpen) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault(); // senão o navegador abre "Salvar página"
+      if (!e.repeat) aoCtrlS.current();
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [dialogClienteOpen]);
   const excluirCliente = async (id: string, nome?: string) => {
     if (!confirm(`Excluir o cliente ${nome ? nome.toUpperCase() : ""}?\n\nIsso apaga o cadastro dele e não dá para desfazer.`)) return;
     const user = await usuarioAtual();
@@ -3794,17 +3810,23 @@ export default function Declaracoes() {
         <DialogContent
           // minmax(0,1fr): nome de arquivo comprido não alarga a janela (cortava a lixeira e o enviar dos documentos)
           // letras dos campos preenchidos mais fortes (2026-11-24: conferir lado a lado com o Portal PF)
-          className="max-w-2xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)] [&_input]:font-semibold [&_input]:text-[15px] [&_input]:text-white [&_input::placeholder]:font-normal [&_input::placeholder]:text-muted-foreground [&_button[role=combobox]]:font-semibold [&_button[role=combobox]]:text-[15px]"
+          className="[&>button.absolute]:z-20 max-w-2xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)] [&_input]:font-semibold [&_input]:text-[15px] [&_input]:text-white [&_input::placeholder]:font-normal [&_input::placeholder]:text-muted-foreground [&_button[role=combobox]]:font-semibold [&_button[role=combobox]]:text-[15px]"
           onInteractOutside={e => e.preventDefault()}
           // Arquivo solto fora da área de importar: o navegador abriria o arquivo e o formulário seria perdido
           onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = "none"; }}
           onDrop={e => e.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle className="text-sm flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-primary" />
-              {editandoId ? "Editar Cliente" : "Cadastrar Cliente"}
-            </DialogTitle>
+          {/* fica parado em cima enquanto a ficha rola, com o salvar sempre à mão (2026-12-23, o usuário pediu) */}
+          <DialogHeader className="sticky -top-6 z-10 -mx-6 -mt-6 border-b border-border/40 bg-background px-6 py-3 pr-14">
+            <div className="flex items-center justify-between gap-3">
+              <DialogTitle className="text-sm flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-primary" />
+                {editandoId ? "Editar Cliente" : "Cadastrar Cliente"}
+              </DialogTitle>
+              <Button type="button" size="sm" className="h-8 text-xs gap-1.5" onClick={salvarCliente} disabled={savingCliente} title="Salvar (Ctrl+S)">
+                <Check className="h-3.5 w-3.5" />{savingCliente ? "Salvando..." : editandoId ? "Salvar Alterações" : "Cadastrar"}
+              </Button>
+            </div>
           </DialogHeader>
           {/* ── Documentos CR (no cadastro novo, ficam pendentes e vão junto ao salvar) ── */}
           {(
