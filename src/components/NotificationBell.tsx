@@ -428,7 +428,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
                         ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
                         : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
                           ? <ResumoConsulta mensagem={n.mensagem} />
-                          : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>}
+                          : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{n.mensagem}</p>}
                       {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
                       <p className="text-[10px] text-muted-foreground/70 mt-1">
                         {format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}

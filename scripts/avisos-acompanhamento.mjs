@@ -6,6 +6,7 @@
 // escritório acompanhou o processo (a cada consulta, no máximo 1 a cada 6 horas). Rascunho (pedido ainda não enviado)
 // não avisa. Processo que muda para Deferido também avisa o escritório (sino do site e celular do dono do cliente).
 // O repositório é público: o log mostra só contagens, nunca nome de cliente.
+import { randomUUID } from "node:crypto";
 import webpush from "web-push";
 
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
@@ -216,6 +217,11 @@ const esperaram = new Set(pedidosFeitos
   .map(p => p.cliente_id));
 let avisosPedido = 0;
 
+// O que cada cliente recebeu nesta rodada, para o sininho do escritório (2026-12-24, o usuário pediu)
+const noApp = new Map(); // cliente → { ok, texto }
+const rotina = { consulta: new Set(), lembrete: new Set() };
+const anotarApp = (cliente, ok, texto) => noApp.set(cliente, { ok: ok || !!noApp.get(cliente)?.ok, texto });
+
 for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   const aparelhos = inscricoes.filter(i => i.cliente_id === cliente);
   const mudaram = pendentes.filter(p => p.cliente_id === cliente && !rascunho(p) && p.status);
@@ -224,7 +230,9 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
   // Tudo o que mudou foi aprovado: aviso próprio, com o documento quando ele já está na carteira paga
   if (mudaram.length && mudaram.every(aprovado)) {
     const aviso = avisoDeferido(cliente, mudaram, tag);
-    for (const a of aparelhos) if (await enviar(a, aviso)) { avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    let chegou = false;
+    for (const a of aparelhos) if (await enviar(a, aviso)) { chegou = true; avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    anotarApp(cliente, chegou, frasesDeferido(mudaram).map(([a, b]) => `${a} ${b.toLowerCase()}`).join(". "));
     continue;
   }
 
@@ -236,14 +244,18 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
       : "Ainda não há solicitação enviada à Polícia Federal.";
     const aviso = { titulo: "📌 A consulta que você pediu foi feita",
       corpo: `${escritorio(cliente)} consultou seu processo na Polícia Federal. ${resumo} Toque para ver os detalhes.`, url, tag };
-    for (const a of aparelhos) if (await enviar(a, aviso)) { avisosPedido++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    let chegou = false;
+    for (const a of aparelhos) if (await enviar(a, aviso)) { chegou = true; avisosPedido++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    anotarApp(cliente, chegou, mudaram.length ? listar(mudaram) : "Consulta que o cliente pediu foi feita");
     continue;
   }
 
   // 1) Status mudou: avisa a mudança (vale também como o aviso desta consulta)
   if (mudaram.length) {
     const aviso = { titulo: `${escritorioCurto(cliente)} — atualização do seu processo`, corpo: listar(mudaram) + ". Toque para ver.", url, tag };
-    for (const a of aparelhos) if (await enviar(a, aviso)) { avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    let chegou = false;
+    for (const a of aparelhos) if (await enviar(a, aviso)) { chegou = true; avisosMudanca++; await marcarHoje(a); await marcarConsulta(a); await guardarPendente(a, aviso, true); }
+    anotarApp(cliente, chegou, listar(mudaram));
     continue;
   }
   // 2) O escritório consultou e nada mudou: "seu processo foi acompanhado" (1 a cada 6 horas por aparelho)
@@ -255,7 +267,7 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
     for (const a of aparelhos) {
       const ultimoAviso = a.avisado_consulta_ts ? new Date(a.avisado_consulta_ts).getTime() : 0;
       if (ultimaConsulta <= ultimoAviso || Date.now() - ultimoAviso < INTERVALO_CONSULTA) continue;
-      if (await enviar(a, aviso)) { avisosConsulta++; await marcarConsulta(a); }
+      if (await enviar(a, aviso)) { avisosConsulta++; rotina.consulta.add(cliente); await marcarConsulta(a); }
     }
   }
   // Aviso não aberto: manda de novo 1 vez por dia, até 3 vezes (o usuário pediu). Abriu → aviso_pendente fica vazio.
@@ -263,7 +275,7 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
     if (!a.aviso_pendente || (a.aviso_reenvios || 0) >= REENVIOS_MAX) continue;
     if (a.aviso_enviado_em && Date.now() - new Date(a.aviso_enviado_em).getTime() < INTERVALO_REENVIO) continue;
     const aviso = { ...a.aviso_pendente, titulo: `Lembrete: ${String(a.aviso_pendente.titulo || "atualização do seu processo").replace(/^Lembrete: /, "")}` };
-    if (await enviar(a, aviso)) { reenvios++; await guardarPendente(a, a.aviso_pendente, false); }
+    if (await enviar(a, aviso)) { reenvios++; rotina.lembrete.add(cliente); await guardarPendente(a, a.aviso_pendente, false); }
   }
 }
 
@@ -271,7 +283,7 @@ for (const cliente of new Set(inscricoes.map(i => i.cliente_id))) {
 // banco confere a conta, o responsável e o telefone, e marca whats_deferido_em para nunca repetir.
 const DONO_WHATS = "20021508-9edb-4f51-868d-75ebb2ae0215"; // conta da Passarinho
 let whatsDeferidos = 0, whatsSemTelefone = 0;
-const paraWhats = new Map();
+const paraWhats = new Map(), noWhats = new Map(); // noWhats: cliente → { r, id da notificação do escritório, lista }
 for (const p of processos) {
   const f = fichas.get(p.cliente_id);
   if (p.whats_deferido_em || !p.status_mudou_em || Date.now() - new Date(p.status_mudou_em).getTime() > 2 * 86400000) continue;
@@ -281,10 +293,28 @@ for (const p of processos) {
 for (const [cliente, lista] of paraWhats) {
   if (SIMULAR) { whatsDeferidos++; continue; }
   try {
-    const r = await sb("rpc/whats_deferido_enviar", { method: "POST", body: JSON.stringify({ p_cliente: cliente, p_processos: lista.map(p => p.id), p_texto: whatsDeferido(cliente, lista) }) });
+    const id = randomUUID(); // a notificação do escritório: o banco troca "na fila" por enviado
+    const r = await sb("rpc/whats_deferido_enviar", { method: "POST", body: JSON.stringify({ p_cliente: cliente, p_processos: lista.map(p => p.id), p_texto: whatsDeferido(cliente, lista), p_notificacao: id }) });
+    noWhats.set(cliente, { r, id, lista });
     if (r === "ok") whatsDeferidos++; else if (r === "sem telefone") whatsSemTelefone++;
   } catch (e) { console.error("WhatsApp de deferido:", e.message); } // nunca para os outros avisos
 }
+
+// Linhas "o cliente foi avisado?" da notificação do escritório
+function linhasAviso(cliente, deferido) {
+  const app = noApp.get(cliente), w = noWhats.get(cliente), f = fichas.get(cliente);
+  const linhas = ["📱 Aplicativo: " + (app ? (app.ok ? "enviado ✅" : "não enviado ❌ (o celular dele não aceitou)")
+    : inscricoes.some(i => i.cliente_id === cliente) ? "nenhum aviso agora" : "o cliente não ativou os avisos")];
+  if (deferido && f?.owner_id === DONO_WHATS) {
+    const outro = String(f.responsavel || "").trim().toUpperCase();
+    linhas.push("💬 WhatsApp: " + (w?.r === "ok" ? "na fila (sai com o computador dos Pedidos ligado)"
+      : w?.r === "sem telefone" ? "não enviado ❌ (cliente sem telefone)"
+      : outro && outro !== "PASSARINHO" ? `não enviado (cliente de ${outro})`
+      : w?.r === "repetido" ? "já tinha sido avisado" : "ainda não enviado (esperando o documento)"));
+  }
+  return "\n" + linhas.join("\n");
+}
+const noSino = new Set(); // clientes que já aparecem no sininho nesta rodada
 
 // Processo que MUDOU para Deferido (o usuário pediu): avisa o escritório — sino do site (tabela notifications) e celular
 // (push_inscricoes com user_id, o mesmo do aviso de vencidos do admin) — para o dono do cliente em Clientes Armas.
@@ -303,10 +333,11 @@ if (deferidos.length) {
     const lista = [...contagem.entries()].map(([n, q]) => q > 1 ? `${n} (${q})` : n).join(", ");
     const soConcluido = deferidos.filter(p => p.cliente_id === c.id).every(p => !aprovado(p)); // sem documento: conferir
     const titulo = `✅ Processo ${soConcluido ? "concluído" : "deferido"}: ${c.nome}`;
-    const mensagem = soConcluido ? `${lista} de ${c.nome}: aparece como CONCLUÍDO no Portal PF. Confira o resultado.` : `${lista} de ${c.nome} foi DEFERIDO na Polícia Federal.`;
+    const mensagem = (soConcluido ? `${lista} de ${c.nome}: aparece como CONCLUÍDO no Portal PF. Confira o resultado.` : `${lista} de ${c.nome} foi DEFERIDO na Polícia Federal.`) + linhasAviso(c.id, true);
+    noSino.add(c.id);
     if (!SIMULAR) {
       await sb("notifications", { method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ titulo, mensagem, created_by: c.owner_id, target_user_id: c.owner_id }) });
+        body: JSON.stringify({ ...(noWhats.get(c.id)?.r === "ok" ? { id: noWhats.get(c.id).id } : {}), titulo, mensagem, created_by: c.owner_id, target_user_id: c.owner_id }) });
     }
     for (const a of insAdmin.filter(i => i.user_id === c.owner_id)) {
       if (SIMULAR) { enviados++; continue; }
@@ -325,6 +356,34 @@ if (deferidos.length) {
   }
 }
 
+// Os outros clientes avisados: um aviso no sininho por cliente; os de rotina (consulta do dia e lembrete) numa linha só por dia
+let sinoAvisados = 0;
+if (!SIMULAR) try {
+  for (const cliente of new Set([...noApp.keys(), ...[...noWhats].filter(([, w]) => w.r === "ok").map(([k]) => k)])) {
+    const f = fichas.get(cliente), app = noApp.get(cliente), w = noWhats.get(cliente);
+    if (!f?.owner_id || noSino.has(cliente)) continue;
+    const texto = app?.texto || frasesDeferido(w.lista).map(([a, b]) => `${a} ${b.toLowerCase()}`).join(". ");
+    await sb("notifications", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+      ...(w?.r === "ok" ? { id: w.id } : {}), titulo: `📨 ${app?.ok || w?.r === "ok" ? "Cliente avisado" : "Aviso não chegou"}: ${f.nome}`,
+      mensagem: texto + "." + linhasAviso(cliente, !!w), created_by: f.owner_id, target_user_id: f.owner_id }) });
+    sinoAvisados++;
+  }
+  const titulo = `📨 Avisos de rotina aos clientes — ${HOJE.split("-").reverse().join("/")}`;
+  const TIPOS = [["consulta", "Processo acompanhado hoje"], ["lembrete", "Lembrete de aviso não aberto"]];
+  const donos = new Set([...rotina.consulta, ...rotina.lembrete].map(k => fichas.get(k)?.owner_id).filter(Boolean));
+  for (const dono of donos) {
+    const antes = (await sb(`notifications?select=id,mensagem&target_user_id=eq.${dono}&titulo=eq.${encodeURIComponent(titulo)}&limit=1`))?.[0];
+    const linhas = TIPOS.map(([tipo, rotulo]) => {
+      const ja = String(antes?.mensagem || "").split("\n").find(l => l.startsWith(rotulo))?.replace(/^.*?: /, "").split(", ") ?? [];
+      const nomes = [...new Set([...ja, ...[...rotina[tipo]].filter(k => fichas.get(k)?.owner_id === dono).map(k => String(fichas.get(k).nome).replace(/,/g, " "))])];
+      return nomes.length ? `${rotulo} (${nomes.length}): ${nomes.join(", ")}` : "";
+    }).filter(Boolean).join("\n");
+    if (antes) await sb(`notifications?id=eq.${antes.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ mensagem: linhas }) });
+    else await sb("notifications", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ titulo, mensagem: linhas, created_by: dono, target_user_id: dono }) });
+    sinoAvisados++;
+  }
+} catch (e) { console.error("Sininho do escritório:", e.message); } // nunca impede de marcar como avisado
+
 // marca o status como avisado (também rascunho e cliente sem aparelho inscrito: quem ativar depois não recebe coisa antiga)
 if (!SIMULAR) {
   for (const p of pendentes) {
@@ -338,5 +397,5 @@ if (!SIMULAR) {
 
 console.log(`${SIMULAR ? "[simulação] " : ""}status novos: ${pendentes.length} | aparelhos inscritos: ${inscricoes.length}` +
   ` | avisos de mudança: ${avisosMudanca} | avisos de consulta: ${avisosConsulta} | consultas pedidas: ${avisosPedido} | enviados: ${enviados}` +
-  ` | WhatsApp de deferido: ${whatsDeferidos} (sem telefone: ${whatsSemTelefone}) | lembretes (não abertos): ${reenvios} | deferidos avisados ao escritório: ${deferidosAvisados} | inscrições removidas: ${removidas} | falhas: ${falhas}`);
+  ` | WhatsApp de deferido: ${whatsDeferidos} (sem telefone: ${whatsSemTelefone}) | lembretes (não abertos): ${reenvios} | deferidos avisados ao escritório: ${deferidosAvisados} | avisos no sininho: ${sinoAvisados} | inscrições removidas: ${removidas} | falhas: ${falhas}`);
 if (falhas && !enviados) process.exit(1);

@@ -48,6 +48,16 @@ export function lerInfoDoc(texto: string): InfoDoc {
   return { tipo, numero, serie, arma, cpfs };
 }
 
+// Data de conclusão do processo (2026-12-24, o usuário): a primeira data da validade ("Validade: 23/12/2026 à 21/06/2027");
+// sem intervalo (CR, CRAF), a expedição. Só vale data recente: nascimento ou outra data solta do documento não passa.
+export function dataDeConclusao(texto: string, expedicao = "", hoje = new Date()): string | null {
+  const br = plano(texto).match(/VALIDADE[^\d]{0,20}(\d{2}\/\d{2}\/\d{4})\s*(?:A|ATE|-)\s*\d{2}\/\d{2}\/\d{4}/)?.[1] ?? expedicao;
+  const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const dias = (hoje.getTime() - new Date(+m[3], +m[2] - 1, +m[1]).getTime()) / 86400000;
+  return dias >= 0 && dias <= 120 ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
 // Clube da guia (2026-12-23, o usuário pediu): a guia não traz o nome, só o endereço do destino. Valem primeiro os clubes
 // cadastrados na Passarinho (rua e número iguais) e depois os endereços das guias que o escritório já nomeou pelo clube.
 export interface ClubeGt { nome?: string; logradouro?: string; numero?: string; cidade?: string }
@@ -155,9 +165,10 @@ export async function documentosFaltando(clienteId: string): Promise<string[]> {
 }
 
 export async function guardarDocumento(clienteId: string, protocolo: string, dataUrl: string, clubes: ClubeGt[] = []): Promise<{ guardados: string[]; situacao: string }> {
+  let conclusao: string | null = null;
   const marcar = async (situacao: string, pronto: boolean) => {
     const { error } = await db.from("processos_pf")
-      .update({ documento_situacao: situacao, ...(pronto ? { documento_guardado_em: new Date().toISOString() } : {}) })
+      .update({ documento_situacao: situacao, ...(conclusao ? { data_conclusao: conclusao } : {}), ...(pronto ? { documento_guardado_em: new Date().toISOString() } : {}) })
       .eq("cliente_id", clienteId).eq("protocolo", protocolo);
     if (error) throw error;
   };
@@ -191,6 +202,7 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     if (!info.cpfs.includes(meuCpf)) { motivos.push("CPF do documento diferente do cadastro"); continue; }
     const arquivo = new File([pdf as BlobPart], `${protocolo}.pdf`, { type: "application/pdf" });
     const datas = await extrairDatasDocPDF(arquivo);
+    conclusao = dataDeConclusao(texto, datas.exp) ?? conclusao;
     const repetido = existentes.find(d => d.tipo === info.tipo && (
       info.tipo === "gt" && info.numero && d.info.numero ? d.info.numero === info.numero
       : info.tipo === "craf" && info.serie && d.info.serie ? d.info.serie === info.serie && d.data_validade === datas.val
