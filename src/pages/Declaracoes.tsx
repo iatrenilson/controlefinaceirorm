@@ -133,7 +133,7 @@ const ETAPAS_TOPO: { id: EtapaTopo | null; nome: string; cor: string; ponto?: st
   { id: "doc", nome: "Documentação", cor: COR_ETAPA.doc, ponto: "bg-stone-400", dica: "Juntando os papéis, ainda sem entrada" },
   { id: "analise", nome: "Em análise", cor: COR_ETAPA.analise, ponto: "bg-yellow-400", dica: "Já deu entrada na Polícia Federal" },
   { id: "ok", nome: "Concluído", cor: COR_ETAPA.ok, ponto: "bg-green-500", dica: "Deferido ou concluído" },
-  { id: "negado", nome: "Indeferido", cor: COR_NEGADO, ponto: "bg-red-500", dica: "Indeferido ou arquivado: escolha a nova situação" },
+  { id: "negado", nome: "Pendência", cor: COR_NEGADO, ponto: "bg-red-500", dica: "Precisa de atenção: escolha a nova situação" },
 ];
 // Situação do cliente (2026-12-24, o usuário: "tem muito tipo doc alguma coisa, tinha que simplificar"): o botão mostra só o
 // serviço, na cor da etapa; ao abrir, uma linha por serviço com as etapas, iguais às caixinhas do topo
