@@ -118,6 +118,27 @@ const STATUS_LABELS: Record<ClienteStatus, string> = {
   gtanalise: "GT Analise",
   completo: "Concluído",
 };
+// Caixinhas do topo da lista: cinza = documentação, amarelo = em análise, verde = deferido/concluído
+const COR_ETAPA = { doc: "bg-stone-700/50 text-stone-200", analise: "bg-yellow-400/15 text-yellow-300", ok: "bg-green-500/15 text-green-300" };
+const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: string; cor: string }[] }[] = [
+  { servico: "CR", etapas: [
+    { status: "doc", etapa: "Documentação", cor: COR_ETAPA.doc },
+    { status: "analise", etapa: "Em análise", cor: COR_ETAPA.analise },
+    { status: "deferido", etapa: "Deferido", cor: COR_ETAPA.ok }] },
+  { servico: "Autorização", etapas: [
+    { status: "docaut", etapa: "Documentação", cor: COR_ETAPA.doc },
+    { status: "autor", etapa: "Em análise", cor: COR_ETAPA.analise }] },
+  { servico: "CRAF", etapas: [
+    { status: "doccraf", etapa: "Documentação", cor: COR_ETAPA.doc },
+    { status: "craf", etapa: "Em análise", cor: COR_ETAPA.analise }] },
+  { servico: "Renov. CRAF", etapas: [
+    { status: "docrencraf", etapa: "Documentação", cor: COR_ETAPA.doc },
+    { status: "rencraf", etapa: "Em análise", cor: COR_ETAPA.analise }] },
+  { servico: "Guia de tráfego", etapas: [
+    { status: "gt", etapa: "Documentação", cor: COR_ETAPA.doc },
+    { status: "gtanalise", etapa: "Em análise", cor: COR_ETAPA.analise }] },
+  { servico: "Finalizados", etapas: [{ status: "completo", etapa: "Concluído", cor: COR_ETAPA.ok }] },
+];
 const STATUS_COLORS: Record<ClienteStatus, string> = {
   doc:      "text-white border-white/40 bg-white/10",
   docaut:   "text-blue-300 border-blue-400/50 bg-blue-500/10",
@@ -3383,28 +3404,34 @@ export default function Declaracoes() {
                       className="pl-8 h-9"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-1.5 mb-3">
-                    {(Object.entries(STATUS_LABELS) as [ClienteStatus, string][]).map(([val, label]) => {
-                      const grupo = clientes.filter(c => (c.status ?? "doc") === val);
-                      const sempreVisivel = val === "doc" || val === "docaut" || val === "gt" || val === "gtanalise" || val === "docrencraf" || val === "rencraf" || val === "completo";
-                      if (grupo.length === 0 && !sempreVisivel) return null;
-                      const hoje = new Date(); hoje.setHours(0,0,0,0);
-                      const nomes = grupo.map(c => {
-                        if (!c.dataEntradaProcesso) return c.nome;
-                        const ini = new Date(c.dataEntradaProcesso); ini.setHours(0,0,0,0);
-                        const dias = Math.round((hoje.getTime() - ini.getTime()) / 86400000);
-                        return `${c.nome} (${dias}d)`;
-                      }).join("\n");
+                  {/* Situações separadas por serviço (2026-12-24, o usuário escolheu este desenho): o clique na etapa filtra a lista */}
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 mb-3">
+                    {GRUPOS_STATUS.map(g => {
+                      const total = clientes.filter(c => g.etapas.some(e => e.status === (c.status ?? "doc"))).length;
                       return (
-                        <span
-                          key={val}
-                          title={nomes}
-                          onClick={() => setFiltroStatusBadge(prev => prev === val ? null : val)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer select-none transition-all ${STATUS_COLORS[val]} ${filtroStatusBadge === val ? "ring-2 ring-white/50 brightness-125" : "opacity-80 hover:opacity-100"}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_DOT[val]}`} />
-                          {label}: {grupo.length}
-                        </span>
+                        <div key={g.servico} className="rounded-xl border border-border bg-muted/20 p-1.5">
+                          <p className="flex items-baseline justify-between gap-1 px-1 text-xs font-semibold">
+                            <span className="truncate" title={g.servico}>{g.servico}</span><span className="font-normal text-muted-foreground">{total}</span>
+                          </p>
+                          {g.etapas.map(({ status: val, etapa, cor }) => {
+                            const grupo = clientes.filter(c => (c.status ?? "doc") === val);
+                            const marcado = filtroStatusBadge === val;
+                            const hoje = new Date(); hoje.setHours(0,0,0,0);
+                            const nomes = grupo.map(c => {
+                              if (!c.dataEntradaProcesso) return c.nome;
+                              const ini = new Date(c.dataEntradaProcesso); ini.setHours(0,0,0,0);
+                              const dias = Math.round((hoje.getTime() - ini.getTime()) / 86400000);
+                              return `${c.nome} (${dias}d)`;
+                            }).join("\n");
+                            return (
+                              <button key={val} type="button" title={nomes || "Nenhum cliente"} aria-pressed={marcado} disabled={!grupo.length && !marcado}
+                                onClick={() => setFiltroStatusBadge(prev => prev === val ? null : val)}
+                                className={`mt-1 flex w-full items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-[11px] transition-all ${cor} ${marcado ? "ring-2 ring-white/70 brightness-125" : grupo.length ? "hover:brightness-125" : "opacity-40"}`}>
+                                <span className="truncate">{etapa}</span><b className="text-sm leading-none">{grupo.length}</b>
+                              </button>
+                            );
+                          })}
+                        </div>
                       );
                     })}
                   </div>
