@@ -104,20 +104,6 @@ const toDocCRItem = (r: DocCRRow): DocCRItem => ({
 // ─── Cliente ───────────────────────────────────────────────────────────────
 type ClienteStatus = "doc" | "docaut" | "deferido" | "analise" | "autor" | "craf" | "doccraf" | "docrencraf" | "rencraf" | "gt" | "gtanalise" | "completo";
 
-const STATUS_LABELS: Record<ClienteStatus, string> = {
-  doc:      "Doc. CR",
-  docaut:   "Doc. Aut.",
-  deferido: "CR defer.",
-  analise:  "CR Analise",
-  autor:    "Aut. Analise",
-  craf:     "Craf. Analise",
-  doccraf:  "Doc Craf",
-  docrencraf: "Doc Ren. Craf",
-  rencraf:  "Ren. Craf Anal.",
-  gt:       "Doc GT",
-  gtanalise: "GT Analise",
-  completo: "Concluído",
-};
 // Caixinhas do topo da lista: cinza = documentação, amarelo = em análise, verde = deferido/concluído
 const COR_ETAPA = { doc: "bg-stone-700/50 text-stone-200", analise: "bg-yellow-400/15 text-yellow-300", ok: "bg-green-500/15 text-green-300" };
 const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: string; cor: string }[] }[] = [
@@ -139,34 +125,41 @@ const GRUPOS_STATUS: { servico: string; etapas: { status: ClienteStatus; etapa: 
     { status: "gtanalise", etapa: "Em análise", cor: COR_ETAPA.analise }] },
   { servico: "Finalizados", etapas: [{ status: "completo", etapa: "Concluído", cor: COR_ETAPA.ok }] },
 ];
-const STATUS_COLORS: Record<ClienteStatus, string> = {
-  doc:      "text-white border-white/40 bg-white/10",
-  docaut:   "text-blue-300 border-blue-400/50 bg-blue-500/10",
-  deferido: "text-green-400 border-green-500/50 bg-green-500/10",
-  analise:  "text-yellow-300/80 border-yellow-400/40 bg-yellow-400/10",
-  autor:    "text-orange-400 border-orange-500/50 bg-orange-500/10",
-  craf:     "text-cyan-400 border-cyan-500/50 bg-cyan-500/10",
-  doccraf:  "text-teal-300 border-teal-400/50 bg-teal-500/10",
-  docrencraf: "text-lime-300 border-lime-400/50 bg-lime-500/10",
-  rencraf:  "text-emerald-400 border-emerald-500/50 bg-emerald-500/10",
-  gt:       "text-pink-300 border-pink-400/50 bg-pink-500/10",
-  gtanalise: "text-fuchsia-300 border-fuchsia-400/50 bg-fuchsia-500/10",
-  completo: "text-purple-300 border-purple-400/50 bg-purple-500/10",
-};
-const STATUS_DOT: Record<ClienteStatus, string> = {
-  doc:      "bg-white",
-  docaut:   "bg-blue-300",
-  deferido: "bg-green-400",
-  analise:  "bg-yellow-300/80",
-  autor:    "bg-orange-400",
-  craf:     "bg-cyan-400",
-  doccraf:  "bg-teal-300",
-  docrencraf: "bg-lime-300",
-  rencraf:  "bg-emerald-400",
-  gt:       "bg-pink-300",
-  gtanalise: "bg-fuchsia-300",
-  completo: "bg-purple-300",
-};
+// Situação do cliente (2026-12-24, o usuário: "tem muito tipo doc alguma coisa, tinha que simplificar"): o botão mostra só o
+// serviço, na cor da etapa; ao abrir, uma linha por serviço com as etapas, iguais às caixinhas do topo
+// "completo": no quadradinho cabe também a etapa ("CR · Em análise"); na lista vai só o serviço
+function SeletorSituacao({ status, completo, onEscolher }: { status: ClienteStatus; completo?: boolean; onEscolher: (s: ClienteStatus) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const grupo = GRUPOS_STATUS.find(g => g.etapas.some(e => e.status === status)) ?? GRUPOS_STATUS[0];
+  const atual = grupo.etapas.find(e => e.status === status) ?? grupo.etapas[0];
+  const final = status === "completo";
+  return (
+    <Popover open={aberto} onOpenChange={setAberto}>
+      <PopoverTrigger asChild>
+        <button type="button" title={`${final ? "" : grupo.servico + ": "}${atual.etapa} (clique para mudar)`} aria-label={`Situação: ${grupo.servico}, ${atual.etapa}`}
+          className={`flex h-5 min-w-0 items-center gap-1 rounded-full border border-white/20 px-1.5 text-[10px] font-semibold ${atual.cor}`}>
+          <span className="truncate">{final ? atual.etapa : completo ? `${grupo.servico} · ${atual.etapa}` : grupo.servico}</span><ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-1rem)] p-2" collisionPadding={8}>
+        <div className="space-y-1">
+          {GRUPOS_STATUS.map(g => (
+            <div key={g.servico} className="flex items-center gap-1">
+              <span className="w-[5.6rem] shrink-0 whitespace-nowrap text-xs font-semibold">{g.servico}</span>
+              {g.etapas.map(e => (
+                <button key={e.status} type="button" aria-pressed={e.status === status}
+                  onClick={() => { setAberto(false); if (e.status !== status) onEscolher(e.status); }}
+                  className={`rounded-lg px-2 py-1 text-[11px] ${e.cor} ${e.status === status ? "ring-2 ring-white/70" : "hover:brightness-125"}`}>
+                  {e.etapa}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 interface Cliente {
   id: string;
@@ -3548,19 +3541,6 @@ export default function Declaracoes() {
                               <text x="40" y="17" fontSize="11" fill="white" fontWeight="bold" fontFamily="Arial" letterSpacing="0.5">SINARM</text>
                               <text x="40" y="29" fontSize="9"  fill="#9ca3af" fontWeight="600" fontFamily="Arial" letterSpacing="1">CAC</text>
                             </svg>
-                            <Select value={c.status ?? "doc"} onValueChange={(v) => alterarStatus(c.id, v as ClienteStatus)}>
-                              <SelectTrigger className={`h-5 px-1.5 border rounded-full shadow-none focus:ring-0 flex items-center gap-1 w-auto text-[10px] font-semibold ${STATUS_COLORS[c.status ?? "doc"]}`}>
-                                <>
-                                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_DOT[c.status ?? "doc"]}`} />
-                                  <span>{STATUS_LABELS[c.status ?? "doc"]}</span>
-                                </>
-                              </SelectTrigger>
-                              <SelectContent>
-                                {(Object.entries(STATUS_LABELS) as [ClienteStatus, string][]).map(([val, label]) => (
-                                  <SelectItem key={val} value={val} className="text-xs">{label}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
                           </div>
                           <div className="flex items-center gap-0 flex-shrink-0">
                             <Button variant="ghost" size="icon" className="h-7 w-6 text-muted-foreground hover:text-primary" title="Compartilhar dados" onClick={() => {
@@ -3580,6 +3560,7 @@ export default function Declaracoes() {
                           </div>
                         </div>
                         <p className="text-xs font-bold uppercase tracking-wide truncate mt-1 pl-3">{c.nome}</p>
+                        <div className="mt-1 mb-1.5 pl-3 flex"><SeletorSituacao completo status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} /></div>
                       </div>
 
                       <div className="pl-3 pr-3 pb-2 flex flex-col gap-0.5">
@@ -3845,19 +3826,7 @@ export default function Declaracoes() {
 
                       {/* Status pills */}
                       <div className="w-28 flex items-center gap-1 justify-center">
-                        <Select value={c.status ?? "doc"} onValueChange={(v) => alterarStatus(c.id, v as ClienteStatus)}>
-                          <SelectTrigger className={`h-5 px-1.5 border rounded-full shadow-none focus:ring-0 flex items-center gap-1 w-auto text-[10px] font-semibold ${STATUS_COLORS[c.status ?? "doc"]}`}>
-                            <>
-                              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_DOT[c.status ?? "doc"]}`} />
-                              <span>{STATUS_LABELS[c.status ?? "doc"]}</span>
-                            </>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {(Object.entries(STATUS_LABELS) as [ClienteStatus, string][]).map(([val, label]) => (
-                              <SelectItem key={val} value={val} className="text-xs">{label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <SeletorSituacao status={c.status ?? "doc"} onEscolher={v => alterarStatus(c.id, v)} />
                       </div>
 
                       {/* Ações */}
