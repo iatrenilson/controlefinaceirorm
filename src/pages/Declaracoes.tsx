@@ -3472,7 +3472,7 @@ export default function Declaracoes() {
                   <div className="relative mb-3">
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="Buscar cliente..."
+                      placeholder="Buscar por nome, CPF ou telefone (4 últimos números)..."
                       value={buscaCliente}
                       onChange={(e) => setBuscaCliente(e.target.value)}
                       className="pl-8 h-9"
@@ -3561,7 +3561,7 @@ export default function Declaracoes() {
                       </tr>
                     </thead>
                     <tbody>
-                      {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map(c => {
+                      {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map(c => {
                         const docs = docsCliente.get(c.id) ?? [];
                         const ok = qtdDocsCR(docs);
                         const cor = ok === DOCS_CR.length ? "text-green-400" : ok > 0 ? "text-yellow-400" : "text-muted-foreground";
@@ -3594,7 +3594,7 @@ export default function Declaracoes() {
                 </div>
               ) : viewMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3820,7 +3820,7 @@ export default function Declaracoes() {
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-14 text-center">Ações</span>
                   </div>
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -4648,7 +4648,7 @@ export default function Declaracoes() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             {/* Busca do cliente cadastrado → preenche o contratante */}
-            <BuscaCliente clientes={clientes} label="Buscar cliente cadastrado (nome ou CPF)" onSelect={preencherContratante} />
+            <BuscaCliente clientes={clientes} label="Buscar cliente cadastrado (nome, CPF ou telefone)" onSelect={preencherContratante} />
 
             {/* Contratante */}
             <div className="space-y-2">
@@ -4854,7 +4854,7 @@ export default function Declaracoes() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <BuscaCliente clientes={clientes} label="Buscar cliente cadastrado (nome ou CPF)" onSelect={preencherOutorgante} />
+            <BuscaCliente clientes={clientes} label="Buscar cliente cadastrado (nome, CPF ou telefone)" onSelect={preencherOutorgante} />
 
             <div className="space-y-2">
               <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Outorgante (cliente)</p>

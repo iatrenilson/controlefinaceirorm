@@ -6,7 +6,7 @@ import { buscarClientes } from "@/lib/buscaCliente";
 
 // Campo de escolher cliente cadastrado, igual ao de Laudos: clicou, abre a lista com todos; digitando, filtra por
 // nome ou CPF (quem começa com o texto vem primeiro); escolheu, preenche e fecha; clicar fora fecha. Enter pega o 1º.
-export function BuscaCliente<T extends { id: string; nome: string; cpf?: string | null }>({
+export function BuscaCliente<T extends { id: string; nome: string; cpf?: string | null; telefone?: string | null }>({
   clientes, onSelect, label, placeholder = "Buscar por nome ou CPF...",
 }: {
   clientes: T[];
