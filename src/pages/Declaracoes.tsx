@@ -3507,13 +3507,13 @@ export default function Declaracoes() {
                           const semRg = !docs.some(x => (x.tipo as string) === DOC_IDENT.id);
                           return (
                             <div className="border-t border-white/5 pt-1 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                              {/* O que falta, sem abrir a ficha (2026-12-23, o usuário pediu) */}
+                              {/* O que falta, sem abrir a ficha; a falta só aparece depois do clique (2026-12-23, o usuário pediu) */}
                               <Popover>
                                 <PopoverTrigger asChild>
                                   <button type="button" title="Ver quais documentos faltam"
-                                    className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold hover:opacity-100 opacity-80 transition-opacity ${faltam.length ? "border-red-400/40 text-red-300" : "border-green-500/40 text-green-400"}`}>
-                                    {faltam.length ? <FileX2 className="h-2.5 w-2.5" /> : <FileCheck2 className="h-2.5 w-2.5" />}
-                                    {faltam.length === 0 ? "Completo" : faltam.length === 1 ? "Falta 1" : `Faltam ${faltam.length}`}
+                                    className="flex items-center gap-1 rounded-full border border-primary/40 text-primary px-2 py-0.5 text-[9px] font-semibold hover:opacity-100 opacity-80 transition-opacity">
+                                    <Search className="h-2.5 w-2.5" />
+                                    Consultar
                                   </button>
                                 </PopoverTrigger>
                                 <PopoverContent side="right" align="start" className="w-72 p-2">
