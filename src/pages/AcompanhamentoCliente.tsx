@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, BellOff } from "lucide-react";
-import { manterAtualizado } from "@/lib/atualizarApp";
+import { aoVoltarParaOApp, manterAtualizado } from "@/lib/atualizarApp";
 import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
 
 // Página pública que o cliente abre pelo link /acompanhamento/<iniciais do nome, ex.: rmc> (ou o id antigo do cliente em Clientes Armas).
@@ -259,7 +259,8 @@ export default function AcompanhamentoCliente() {
     if (!id || estado !== "ok") return;
     vivoAtualizar.current = true;
     pedirAtualizacao(false);
-    return () => { vivoAtualizar.current = false; clearTimeout(timerAtualizar.current); };
+    const parar = aoVoltarParaOApp(() => pedirAtualizacao(false)); // voltar para o app vale como abrir a página
+    return () => { parar(); vivoAtualizar.current = false; clearTimeout(timerAtualizar.current); };
   }, [id, estado, pedirAtualizacao]);
 
   // Android (Chrome): o navegador avisa que dá para instalar; guardamos o pedido para o botão "Instalar aplicativo"

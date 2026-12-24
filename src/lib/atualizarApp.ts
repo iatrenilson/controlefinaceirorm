@@ -23,6 +23,19 @@ async function conferir() {
   location.reload();
 }
 
+// Voltar para o app que ficou aberto no fundo não abre a página de novo: quem usa busca os dados outra vez (2026-12-23, a
+// guia nova não aparecia no app instalado). Só depois de 20 s fora, e nunca com Pix ou envio na tela (data-ocupado).
+export function aoVoltarParaOApp(atualizar: () => void) {
+  let saiu = 0;
+  const ver = () => {
+    if (document.visibilityState !== "visible") { saiu = Date.now(); return; }
+    if (saiu && Date.now() - saiu > 20000 && navigator.onLine && !document.querySelector("[data-ocupado]")) atualizar();
+    saiu = 0;
+  };
+  document.addEventListener("visibilitychange", ver);
+  return () => document.removeEventListener("visibilitychange", ver);
+}
+
 export function manterAtualizado() {
   const ver = () => { if (document.visibilityState === "visible") conferir().catch(() => {}); };
   ver();

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, Trash2 } from "lucide-react";
-import { manterAtualizado } from "@/lib/atualizarApp";
+import { aoVoltarParaOApp, manterAtualizado } from "@/lib/atualizarApp";
 import { GUIAS_DIREITO, GUIAS_INCLUSO } from "@/lib/guiasCarteira";
 import { docColorido, type DocColorido, type ModeloDoc } from "@/lib/crColorido";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
@@ -409,6 +409,7 @@ export default function CarteiraCliente() {
       })
       .finally(() => { clearTimeout(tempo); setAtualizando(false); });
   }, [id, recarga]);
+  useEffect(() => aoVoltarParaOApp(() => setRecarga(n => n + 1)), []); // app instalado: documento novo aparece ao voltar
 
   // Fecha preview com ESC
   useEffect(() => {
