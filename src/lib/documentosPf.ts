@@ -10,9 +10,9 @@ const BUCKET = "carteira-docs";
 // os tipos gerados do Supabase estão atrasados (não têm estas tabelas): sem tipo aqui, com o formato declarado abaixo
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
-interface DocGuardado { id: string; tipo: string; arquivo_path: string; nome_arma: string | null; data_validade: string | null }
+interface DocGuardado { id: string; tipo: string; arquivo_path: string; arquivo_nome?: string | null; nome_arma: string | null; data_validade: string | null }
 export type TipoDoc = "gt" | "craf" | "cr";
-export interface InfoDoc { tipo: TipoDoc | null; numero: string; serie: string; arma: string; cpfs: string[] }
+export interface InfoDoc { tipo: TipoDoc | null; numero: string; serie: string; arma: string; cpfs: string[]; escrita: string }
 
 const so = (s: string) => (s || "").replace(/\D/g, "");
 const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toUpperCase();
@@ -28,7 +28,7 @@ export function lerInfoDoc(texto: string): InfoDoc {
   const tipo: TipoDoc | null = /GUIA DE TRAFEGO|AUTORIZACAO PARA TRAFEGO/.test(t) ? "gt"
     : /CERTIFICADO DE REGISTRO (?:FEDERAL )?DE ARMA DE FOGO/.test(t) ? "craf"
     : /CERTIFICADO DE REGISTRO/.test(t) ? "cr" : null;
-  let numero = "", serie = "", arma = "";
+  let numero = "", serie = "", arma = "", escrita = "";
   if (tipo === "gt") {
     numero = t.match(/GTE N\S*\s*(\d{8,})/)?.[1] ?? "";
     const fim = t.slice(Math.max(0, t.search(/PRODUTOS CONTROLADOS A SEREM/)));
@@ -43,9 +43,10 @@ export function lerInfoDoc(texto: string): InfoDoc {
     arma = [...new Set(armas.map(a => a.nome.trim()))].join(" + ").slice(0, 80);
   } else if (tipo === "craf") {
     const m = t.match(new RegExp(`\\b(${ESPECIES}) (.+?) ${CALIBRE}.{0,14}? ([A-Z0-9]{5,14}) (\\d{6,12}) \\d{2}/\\d{2}/\\d{4}`));
+    if (m) escrita = m[0].slice(0, m[0].lastIndexOf(m[3])).trim().slice(0, 80); // "PISTOLA FORJAS TAURUS .38 TPC"
     if (m) { serie = m[3]; numero = m[4]; arma = `${m[1]} ${m[2]}`.replace(/FORJAS TAURUS|TAURUS ARMAS(?: S[./]?A\.?)?/, "TAURUS").trim().slice(0, 80); }
   }
-  return { tipo, numero, serie, arma, cpfs };
+  return { tipo, numero, serie, arma, cpfs, escrita };
 }
 
 // Data de conclusão do processo (2026-12-24, o usuário): a primeira data da validade ("Validade: 23/12/2026 à 21/06/2027");
@@ -202,7 +203,7 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
   if (!pdfs.length) return { guardados: [], situacao: "arquivo da PF não é PDF" };
 
   const { data: ja, error: e3 } = await db.from("carteira_docs")
-    .select("id, tipo, arquivo_path, nome_arma, data_validade").eq("carteira_cliente_id", carteiraId);
+    .select("id, tipo, arquivo_path, arquivo_nome, nome_arma, data_validade").eq("carteira_cliente_id", carteiraId);
   if (e3) throw e3;
   // os que já estão na carteira, lidos do próprio PDF: não repete documento e aproveita o nome que a arma já tem
   const existentes = await Promise.all(((ja ?? []) as DocGuardado[]).map(async d => {
@@ -238,10 +239,14 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     if (antes?.documento_guardado_em && datas.val && datas.val !== datas.exp && vencido(datas.val)) { motivos.push("documento vencido"); continue; }
     const conhecida = info.serie ? existentes.find(d => d.nome_arma?.trim() && d.texto.includes(info.serie)) : undefined;
     const nomeArma = info.tipo === "cr" ? "" : conhecida?.nome_arma?.trim() || info.arma;
-    // a tela do processo acha o documento pelo fim do nome (" - protocolo.pdf", get_acompanhamento_ref)
+    // nomes que o usuário pediu (2026-12-24): o CR é só "CR"; o CRAF leva a arma como está escrita nele (e a série, se a
+    // carteira já tiver outro com o mesmo nome). A guia continua com o protocolo no fim. A tela do processo acha o documento
+    // pelo id em documento_situacao ou, nos antigos, pelo fim do nome (get_acompanhamento_ref)
     const clube = info.tipo === "gt" ? clubeDaGuia(texto, clubes) : "";
-    const nome = [`${info.tipo === "gt" ? "Guia" : info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""}`, clube, protocolo]
-      .filter(Boolean).join(" - ").replace(/[\\/]/g, "-") + ".pdf";
+    let titulo = info.tipo === "cr" ? "CR" : info.tipo === "craf" ? `CRAF ${info.escrita || nomeArma}`.trim()
+      : [`Guia${nomeArma ? " " + nomeArma : ""}`, clube, protocolo].filter(Boolean).join(" - ");
+    if (info.tipo === "craf" && info.serie && existentes.some(d => d.arquivo_nome === `${titulo}.pdf`)) titulo += ` ${info.serie}`;
+    const nome = titulo.replace(/[\\/]/g, "-") + ".pdf";
     // a consulta automática e o menu da Passarinho podem trazer o mesmo documento no mesmo instante (2026-12-23, a guia do
     // cliente entrou duas vezes): nome fixo por protocolo, o armazenamento só aceita o primeiro
     let path = `${carteiraId}/${info.tipo}/pf-${protocolo.replace(/[^\w-]/g, "-")}-${ordem}.pdf`;
