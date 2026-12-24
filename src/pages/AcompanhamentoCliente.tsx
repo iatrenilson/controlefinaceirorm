@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, BellOff } from "lucide-react";
+import PuxarParaAtualizar from "@/components/PuxarParaAtualizar";
 import { aoVoltarParaOApp, manterAtualizado } from "@/lib/atualizarApp";
 import { pushSuportado, inscricaoAtual, ativarPush, abertoComoApp, ehIOS, marcarAvisoAberto } from "@/lib/avisosPush";
 
@@ -263,6 +264,24 @@ export default function AcompanhamentoCliente() {
     return () => { parar(); vivoAtualizar.current = false; clearTimeout(timerAtualizar.current); };
   }, [id, estado, pedirAtualizacao]);
 
+  // Puxar para baixo: mostra na hora o que já está guardado e pede a consulta na PF (que segue o limite de 30 min)
+  const [atualizando, setAtualizando] = useState(false);
+  const puxar = async () => {
+    setAtualizando(true);
+    pedirAtualizacao(false);
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_acompanhamento_ref`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` },
+        body: JSON.stringify({ p_ref: id }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const j = await r.json();
+      if (j?.nome) setDados(j);
+    } catch { /* sem internet: fica o que está na tela */ }
+    setAtualizando(false);
+  };
+
   // Android (Chrome): o navegador avisa que dá para instalar; guardamos o pedido para o botão "Instalar aplicativo"
   const [pedidoInstalar, setPedidoInstalar] = useState<InstalarEvento | null>(null);
   const [instalado, setInstalado] = useState(false);
@@ -381,6 +400,7 @@ export default function AcompanhamentoCliente() {
 
   return (
     <div style={tela}>
+      <PuxarParaAtualizar atualizando={atualizando} aoPuxar={puxar} />
       {/* Topo: logo da Passarinho (fundo preto, igual ao da imagem) e o nome do cliente em dourado */}
       <div style={{ position: "relative", background: "#000", borderBottom: `2px solid ${VERDE}`, padding: "12px 16px 14px", textAlign: "center" }}>
         {/* Sininho dos avisos no celular, no canto de cima à direita: dourado = ligados; apagado = desligados.
