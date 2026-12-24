@@ -2,7 +2,7 @@
 // ver de longe de quem é o cliente). Vazio = cliente do próprio escritório: na conta do dono do sistema aparece como
 // PASSARINHO; nas outras contas fica sem faixa.
 export const RESPONSAVEL_PADRAO = "PASSARINHO";
-const COR_PADRAO = "bg-[#33270d] text-[#d9b65c]"; // marrom-dourado escuro: em dourado vivo a tela ficava toda amarela
+const COR_PADRAO = "bg-[#2b2b2e] text-white"; // escuro com letra branca (o usuário escolheu): em dourado a tela ficava toda amarela
 const CORES = [
   "bg-violet-700 text-violet-50", "bg-teal-700 text-teal-50", "bg-orange-700 text-orange-50", "bg-sky-700 text-sky-50",
   "bg-pink-700 text-pink-50", "bg-lime-700 text-lime-50", "bg-red-800 text-red-50", "bg-indigo-600 text-indigo-50",
