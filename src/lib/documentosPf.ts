@@ -184,7 +184,7 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
   }));
 
   const guardados: string[] = [], motivos: string[] = [], ids: string[] = [];
-  for (const pdf of pdfs) {
+  for (const [ordem, pdf] of pdfs.entries()) {
     const texto = await textoDoPdf(pdf);
     const info = lerInfoDoc(texto);
     if (!info.tipo) { motivos.push("documento de outro tipo"); continue; }
@@ -205,8 +205,22 @@ export async function guardarDocumento(clienteId: string, protocolo: string, dat
     const clube = info.tipo === "gt" ? clubeDaGuia(texto, clubes) : "";
     const nome = [`${info.tipo === "gt" ? "Guia" : info.tipo.toUpperCase()}${nomeArma ? " " + nomeArma : ""}`, clube, protocolo]
       .filter(Boolean).join(" - ").replace(/[\\/]/g, "-") + ".pdf";
-    const path = `${carteiraId}/${info.tipo}/${Date.now()}-${guardados.length}.pdf`;
-    const { error: e4 } = await supabase.storage.from(BUCKET).upload(path, arquivo, { contentType: "application/pdf" });
+    // a consulta automática e o menu da Passarinho podem trazer o mesmo documento no mesmo instante (2026-12-23, a guia do
+    // cliente entrou duas vezes): nome fixo por protocolo, o armazenamento só aceita o primeiro
+    let path = `${carteiraId}/${info.tipo}/pf-${protocolo.replace(/[^\w-]/g, "-")}-${ordem}.pdf`;
+    const subir = () => supabase.storage.from(BUCKET).upload(path, arquivo, { contentType: "application/pdf", upsert: false });
+    let { error: e4 } = await subir();
+    if (e4 && /exist|duplicate/i.test(e4.message)) {
+      let outro: { id: string } | null = null;
+      for (let i = 0; i < 6 && !outro; i++) {
+        if (i) await new Promise(r => setTimeout(r, 1000));
+        outro = (await db.from("carteira_docs").select("id").eq("arquivo_path", path).maybeSingle()).data;
+      }
+      if (outro) { motivos.push("já estava na carteira"); ids.push(outro.id); continue; }
+      // arquivo que sobrou sem documento: grava com outro nome
+      path = path.replace(/\.pdf$/, `-${Date.now()}.pdf`);
+      ({ error: e4 } = await subir());
+    }
     if (e4) throw e4;
     const { data: novo, error: e5 } = await db.from("carteira_docs").insert({ carteira_cliente_id: carteiraId, tipo: info.tipo, arquivo_path: path,
       arquivo_nome: nome, data_expedicao: datas.exp, data_validade: datas.val, numero_serie: info.tipo === "cr" ? "" : info.serie, nome_arma: nomeArma }).select("id").single();
