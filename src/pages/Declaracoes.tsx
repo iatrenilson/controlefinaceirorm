@@ -2895,15 +2895,20 @@ export default function Declaracoes() {
       if (!me?.id) return;
       const [procs, sits] = await Promise.all([
         supabase.from("processos_pf" as any).select("cliente_id,servico,status,descricao").not("status", "ilike", "deferid%"),
-        supabase.from("declaracao_clientes").select("id,status").eq("owner_id", me.id),
+        supabase.from("declaracao_clientes").select("id,status,data_entrada_processo,data_deferimento").eq("owner_id", me.id),
       ]);
       if (!vivo) return;
       if (!procs.error && procs.data) setLidasPf(situacoesLidas(procs.data as any));
       // ele acabou de escolher à mão: esta leitura pode ser de antes da escolha
       if (sits.error || !sits.data || ultimaEscolha.current > inicio - 5_000) return;
-      const novas = new Map((sits.data as any[]).map(r => [r.id as string, (r.status ?? "doc") as ClienteStatus]));
-      setClientes(prev => prev.some(c => novas.has(c.id) && novas.get(c.id) !== (c.status ?? "doc"))
-        ? prev.map(c => novas.has(c.id) ? { ...c, status: novas.get(c.id) } : c) : prev);
+      const novas = new Map((sits.data as any[]).map(r => [r.id as string, {
+        status: (r.status ?? "doc") as ClienteStatus, dataEntradaProcesso: (r.data_entrada_processo ?? "") as string, dataDeferimento: (r.data_deferimento ?? "") as string,
+      }]));
+      const mudou = (c: Cliente) => {
+        const n = novas.get(c.id);
+        return !!n && (n.status !== (c.status ?? "doc") || n.dataEntradaProcesso !== (c.dataEntradaProcesso || "") || n.dataDeferimento !== (c.dataDeferimento || ""));
+      };
+      setClientes(prev => prev.some(mudou) ? prev.map(c => mudou(c) ? { ...c, ...novas.get(c.id)! } : c) : prev);
     };
     buscar();
     const relogio = setInterval(buscar, 60_000);
@@ -2931,6 +2936,7 @@ export default function Declaracoes() {
     setMostrarSenhaClubeForm(false);
     setDialogClienteOpen(true);
   };
+  const datasAoAbrir = useRef({ ent: "", def: "" });
   const abrirEditarCliente = (c: Cliente) => {
     fichaAgora.current.vez++;
     setEditandoId(c.id);
@@ -2938,6 +2944,7 @@ export default function Declaracoes() {
     setDocsPendentes(new Map());
     const { id: _id, ...rest } = c;
     setFormCliente(rest);
+    datasAoAbrir.current = { ent: c.dataEntradaProcesso || "", def: c.dataDeferimento || "" };
     const temClube = !!(c.nomeClube || c.loginClube || c.senhaClube);
     setMostrarClubeSection(temClube);
     if (temClube && !c.loginClube && c.cpf) rest.loginClube = c.cpf;
@@ -2999,7 +3006,11 @@ export default function Declaracoes() {
     const doSave = async (p: typeof payload): Promise<string | null> => {
       if (editandoId) {
         // a situação só muda pelo botão dela ou sozinha: a da ficha aberta pode estar velha
-        const { status: _s, status2: _s2, ...semSituacao } = p;
+        const { status: _s, status2: _s2, ...resto } = p;
+        // as datas também entram sozinhas: só grava as que ele mexeu nesta ficha
+        const semSituacao: Partial<typeof resto> = { ...resto };
+        if ((p.data_entrada_processo || "") === datasAoAbrir.current.ent) delete semSituacao.data_entrada_processo;
+        if ((p.data_deferimento || "") === datasAoAbrir.current.def) delete semSituacao.data_deferimento;
         // .select("id") makes Supabase return the updated rows so we can detect 0-row silent failures
         const { data: updated, error } = await supabase
           .from("declaracao_clientes")
@@ -3098,8 +3109,12 @@ export default function Declaracoes() {
 
   const alterarStatus = async (id: string, status: ClienteStatus) => {
     ultimaEscolha.current = Date.now();
-    setClientes(prev => prev.map(c => c.id === id ? { ...c, status } : c));
-    await supabase.from("declaracao_clientes").update({ status }).eq("id", id);
+    // concluído à mão, sem data: fica a de hoje (se foi outro dia, ele troca na ficha)
+    const semData = (status === "completo" || status === "deferido") && !clientes.find(c => c.id === id)?.dataDeferimento;
+    const hoje = format(new Date(), "yyyy-MM-dd");
+    setClientes(prev => prev.map(c => c.id === id ? { ...c, status, ...(semData ? { dataDeferimento: hoje } : {}) } : c));
+    await supabase.from("declaracao_clientes").update({ status, ...(semData ? { data_deferimento: hoje } : {}) } as any).eq("id", id);
+    if (semData) sonnerToast.info("Data de conclusão: hoje. Se foi em outro dia, mude na ficha do cliente.");
   };
 
   const alterarStatus2 = async (id: string, status2: ClienteStatus) => {
@@ -3586,7 +3601,7 @@ export default function Declaracoes() {
                     if (sa !== sb) return sa - sb;
                     const calcDays = (c: typeof a) => {
                       if (!c.dataEntradaProcesso) return -1;
-                      if (c.status === "deferido" && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
+                      if ((c.status === "deferido" || c.status === "completo") && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
                       return differenceInDays(new Date(), parseISO(c.dataEntradaProcesso));
                     };
                     const da = calcDays(a); const db = calcDays(b);
@@ -3685,7 +3700,7 @@ export default function Declaracoes() {
                           </div>
                         )}
                         {(c.dataEntradaProcesso || c.dataDeferimento) && (
-                          <div className="flex items-center gap-3 border-t border-white/5 pt-1 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-x-1.5 border-t border-white/5 pt-1 mt-0.5">
                             {c.dataEntradaProcesso && (
                               <div className="flex items-center gap-1">
                                 <span className="text-[9px] text-muted-foreground uppercase tracking-wider">ENT.</span>
@@ -3705,7 +3720,7 @@ export default function Declaracoes() {
                             )}
                             {c.dataDeferimento && (
                               <div className="flex items-center gap-1">
-                                <span className="text-[9px] text-muted-foreground uppercase tracking-wider">DEF.</span>
+                                <span className="text-[9px] text-muted-foreground uppercase tracking-wider">CONCL.</span>
                                 <span className="text-xs font-mono font-semibold text-green-400">{formatDate(c.dataDeferimento)}</span>
                               </div>
                             )}
@@ -3812,7 +3827,7 @@ export default function Declaracoes() {
                     if (sa !== sb) return sa - sb;
                     const calcDays = (c: typeof a) => {
                       if (!c.dataEntradaProcesso) return -1;
-                      if (c.status === "deferido" && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
+                      if ((c.status === "deferido" || c.status === "completo") && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
                       return differenceInDays(new Date(), parseISO(c.dataEntradaProcesso));
                     };
                     const da = calcDays(a); const db = calcDays(b);
@@ -3880,7 +3895,7 @@ export default function Declaracoes() {
                             )}
                             {c.dataDeferimento && (
                               <div className="flex items-center gap-1">
-                                <span className="text-[9px] text-muted-foreground uppercase">DEF.</span>
+                                <span className="text-[9px] text-muted-foreground uppercase">CONCL.</span>
                                 <span className="text-[10px] font-mono font-semibold text-green-400">{formatDate(c.dataDeferimento)}</span>
                               </div>
                             )}
@@ -4448,7 +4463,7 @@ export default function Declaracoes() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Data de Deferimento</Label>
+                  <Label className="text-xs">Data de Conclusão</Label>
                   <div className="flex gap-1.5">
                     <Popover>
                       <PopoverTrigger asChild>
