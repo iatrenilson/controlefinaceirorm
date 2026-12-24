@@ -37,12 +37,13 @@ const pendentes = processos.filter(p => (p.status || "") !== (p.avisado_status |
 // Nome do escritório de cada cliente nos avisos (2026-12-04, o sistema vai ser alugado): a marca da conta dona do
 // cliente (Configurações → Minha marca); sem marca, a Passarinho
 const PADRAO = "A Passarinho Assessoria Bélica";
-const marcaPorDono = new Map(), logoPorDono = new Map(), donoDoCliente = new Map(), fichas = new Map(), carteiras = new Map();
+const marcaPorDono = new Map(), logoPorDono = new Map(), donoDoCliente = new Map(), fichas = new Map(), carteiras = new Map(), docsDaCarteira = new Map();
 const digitos = s => String(s || "").replace(/\D/g, "");
 try {
   for (const m of await sb("marca_conta?select=owner_id,nome,logo_url")) { if (m.nome) marcaPorDono.set(m.owner_id, m.nome); if (m.logo_url) logoPorDono.set(m.owner_id, m.logo_url); }
   for (const c of await sb("declaracao_clientes?select=id,owner_id,nome,cpf,responsavel,codigo_acompanhamento")) { donoDoCliente.set(c.id, c.owner_id); fichas.set(c.id, c); }
   for (const k of await sb("carteira_clientes?select=id,codigo,cpf,owner_id,paga_ate")) if (digitos(k.cpf)) carteiras.set(k.owner_id + "|" + digitos(k.cpf), k);
+  for (const d of await sb("carteira_docs?select=carteira_cliente_id,tipo,data_validade")) docsDaCarteira.set(d.carteira_cliente_id, [...(docsDaCarteira.get(d.carteira_cliente_id) ?? []), d]);
 } catch { /* sem a tabela de marcas: tudo com a padrão */ }
 const escritorio = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? PADRAO;
 const escritorioCurto = clienteId => marcaPorDono.get(donoDoCliente.get(clienteId)) ?? "Passarinho";
@@ -146,6 +147,7 @@ function frasesDeferido(lista) {
     ? [`${um} foi`, fem ? "DEFERIDA" : "DEFERIDO"]
     : [`${fem ? "Suas" : "Seus"} ${n} ${varios} foram`, fem ? "DEFERIDAS" : "DEFERIDOS"]);
 }
+const assinante = clienteId => { const f = fichas.get(clienteId), k = f && carteiras.get(f.owner_id + "|" + digitos(f.cpf)); return !!k?.paga_ate && new Date(k.paga_ate) > new Date(); };
 // carteira paga com todos os documentos dentro → link da carteira; senão, link do processo (grátis)
 function destinoDeferido(clienteId, lista) {
   const f = fichas.get(clienteId), k = f && carteiras.get(f.owner_id + "|" + digitos(f.cpf));
@@ -163,15 +165,39 @@ function avisoDeferido(clienteId, lista, tag) {
     url, tag,
   };
 }
+// Quem ainda não assinou recebe a oferta junto (2026-12-24, o usuário: "já tem que fazer um comercialzinho vendendo a
+// carteira, falar que a guia já está lá, o CR já está lá"). Só cita documento que está mesmo na carteira e não venceu
+function documentosProntos(clienteId) {
+  const f = fichas.get(clienteId), k = f && carteiras.get(f.owner_id + "|" + digitos(f.cpf));
+  const valido = d => { const m = [...String(d.data_validade || "").matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)].pop(); return !m || `${m[3]}-${m[2]}-${m[1]}` >= HOJE; };
+  const n = tipo => (docsDaCarteira.get(k?.id) ?? []).filter(d => d.tipo === tipo && valido(d)).length;
+  const gt = n("gt"), cr = n("cr"), craf = n("craf");
+  const nomes = [gt && (gt > 1 ? `suas *${gt} guias de tráfego*` : "sua *guia de tráfego*"), cr && "seu *CR*", craf && (craf > 1 ? `seus *${craf} CRAFs*` : "seu *CRAF*")].filter(Boolean);
+  return { carteira: k, total: gt + (cr ? 1 : 0) + craf, texto: nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " e " + nomes.at(-1) : nomes[0] ?? "" };
+}
+function ofertaCarteira(clienteId) {
+  const { carteira, total, texto } = documentosProntos(clienteId), f = fichas.get(clienteId);
+  const site = "https://rwinvestimentos.com.br";
+  return [
+    total ? `📲 E já adiantamos para você: ${texto} já ${total > 1 ? "estão" : "está"} na sua carteira *CAC em Dia*, ${total > 1 ? "esperando" : "só esperando"} você ativar.`
+      : "📲 Aproveite e tenha seus documentos sempre no celular com o *CAC em Dia*.", "",
+    "📄 Guia de tráfego, CR e CRAF à mão, até sem internet",
+    "🔔 Aviso no celular antes de cada documento vencer",
+    "✅ 1 renovação de guia de tráfego a cada 6 meses de uso, com taxa e serviço inclusos", "",
+    "Tudo por *R$ 29,99 por mês* (cada pagamento vale 30 dias).", "",
+    ...(carteira ? [`👉 Ative aqui: ${site}/carteira/${carteira.codigo || carteira.id}`, "", "🔎 No mesmo link você acompanha seu processo de graça."]
+      : ["👉 Quer ativar? É só responder esta mensagem.", "", `🔎 Acompanhe seu processo de graça: ${site}/acompanhamento/${f?.codigo_acompanhamento || clienteId}`]),
+  ].join("\n");
+}
 function whatsDeferido(clienteId, lista) {
   const { naCarteira, url } = destinoDeferido(clienteId, lista), varios = lista.length > 1;
   const p = String(fichas.get(clienteId)?.nome || "").replace(/\(.*?\)/g, "").trim().split(/\s+/)[0] || "";
   const nome = p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : "";
   return `Olá${nome ? ", " + nome : ""}! ✅\n\n` + frasesDeferido(lista).map(([a, b]) => `${a} *${b}* pela Polícia Federal.`).join("\n") + "\n\n"
     + (naCarteira
-      ? `${varios ? "Os documentos já estão" : "O documento já está"} na sua carteira *CAC em Dia*, ${varios ? "prontos" : "pronto"} para abrir e apresentar:`
-      : "Acompanhe seu processo grátis aqui:")
-    + `\n👉 https://rwinvestimentos.com.br${url}\n\nPassarinho Assessoria Bélica`;
+      ? `${varios ? "Os documentos já estão" : "O documento já está"} na sua carteira *CAC em Dia*, ${varios ? "prontos" : "pronto"} para abrir e apresentar:\n👉 https://rwinvestimentos.com.br${url}`
+      : assinante(clienteId) ? `Acompanhe seu processo aqui:\n👉 https://rwinvestimentos.com.br${url}` : ofertaCarteira(clienteId))
+    + "\n\nPassarinho Assessoria Bélica";
 }
 
 // Aviso de consulta (o usuário pediu, 2026-11-22: "toda vez que eu consultar um processo, notificar o cliente que seu
