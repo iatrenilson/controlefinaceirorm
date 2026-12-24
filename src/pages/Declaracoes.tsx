@@ -3503,8 +3503,36 @@ export default function Declaracoes() {
                           const ok = qtdDocsCR(docs);
                           const total = DOCS_CR.length;
                           const cor = ok === total ? "border-green-500/40 text-green-400" : ok > 0 ? "border-yellow-500/40 text-yellow-400" : "border-border/30 text-muted-foreground";
+                          const faltam = DOCS_CR.map((d, i) => ({ ...d, num: i + 1 })).filter(d => !docs.some(x => x.tipo === d.id));
+                          const semRg = !docs.some(x => (x.tipo as string) === DOC_IDENT.id);
                           return (
                             <div className="border-t border-white/5 pt-1 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                              {/* O que falta, sem abrir a ficha (2026-12-23, o usuário pediu) */}
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <button type="button" title="Ver quais documentos faltam"
+                                    className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold hover:opacity-100 opacity-80 transition-opacity ${faltam.length ? "border-red-400/40 text-red-300" : "border-green-500/40 text-green-400"}`}>
+                                    {faltam.length ? <FileX2 className="h-2.5 w-2.5" /> : <FileCheck2 className="h-2.5 w-2.5" />}
+                                    {faltam.length === 0 ? "Completo" : faltam.length === 1 ? "Falta 1" : `Faltam ${faltam.length}`}
+                                  </button>
+                                </PopoverTrigger>
+                                <PopoverContent side="right" align="start" className="w-72 p-2">
+                                  <p className="text-[10px] font-bold text-muted-foreground mb-2 uppercase tracking-wider">{faltam.length ? "Documentos que faltam" : "Documentos do CR completos"} — {c.nome}</p>
+                                  <div className="space-y-1">
+                                    {faltam.map(d => (
+                                      <div key={d.id} className="flex items-start gap-1.5">
+                                        <span className="text-[10px] text-muted-foreground w-4 text-right flex-shrink-0">{d.num}</span>
+                                        <IconeDocCR id={d.id} className="h-3.5 w-3.5 flex-shrink-0" />
+                                        <span className="text-[11px] leading-tight text-red-200">{d.label}
+                                          {d.id === "comp_2_end" && <span className="text-muted-foreground"> (só se o acervo ficar em outro endereço)</span>}</span>
+                                      </div>
+                                    ))}
+                                    {semRg && (
+                                      <p className={`text-[10px] text-muted-foreground ${faltam.length ? "border-t border-border/40 pt-1" : ""}`}>Também não tem o RG / CNH (não conta nos {total}).</p>
+                                    )}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
                               {/* Login PF (2026-11-26): abre o Portal PF na janela anônima já entrando na conta gov do cliente */}
                               <button type="button" onClick={() => loginPortalPf(c)}
                                 title="Abrir o Portal PF já entrando na conta gov deste cliente (pela Passarinho, na janela anônima)"
