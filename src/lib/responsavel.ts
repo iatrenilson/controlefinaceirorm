@@ -1,5 +1,8 @@
 // Responsável pelo cliente em Clientes Armas (2026-12-23, o usuário pediu: presta serviço para outros despachantes e quer
-// ver de longe de quem é o cliente). Vazio = cliente do próprio escritório.
+// ver de longe de quem é o cliente). Vazio = cliente do próprio escritório: na conta do dono do sistema aparece como
+// PASSARINHO, em dourado; nas outras contas fica sem faixa.
+export const RESPONSAVEL_PADRAO = "PASSARINHO";
+const COR_PADRAO = "bg-primary text-primary-foreground";
 const CORES = [
   "bg-violet-700 text-violet-50", "bg-teal-700 text-teal-50", "bg-orange-700 text-orange-50", "bg-sky-700 text-sky-50",
   "bg-pink-700 text-pink-50", "bg-lime-700 text-lime-50", "bg-red-800 text-red-50", "bg-indigo-600 text-indigo-50",
@@ -17,7 +20,10 @@ export function responsaveisDe(clientes: { responsavel?: string }[]): Map<string
     if (nome) contagem.set(nome, (contagem.get(nome) ?? 0) + 1);
   }
   const saida = new Map<string, { cor: string; n: number }>(), usadas = new Set<number>();
+  const doDono = contagem.get(RESPONSAVEL_PADRAO);
+  if (doDono) saida.set(RESPONSAVEL_PADRAO, { cor: COR_PADRAO, n: doDono }); // sempre o primeiro
   for (const nome of [...contagem.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"))) {
+    if (nome === RESPONSAVEL_PADRAO) continue;
     let i = [...nome].reduce((h, l) => (h * 31 + l.charCodeAt(0)) >>> 0, 7) % CORES.length;
     if (usadas.size < CORES.length) while (usadas.has(i)) i = (i + 1) % CORES.length;
     usadas.add(i);

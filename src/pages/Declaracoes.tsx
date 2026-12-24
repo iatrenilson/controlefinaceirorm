@@ -11,7 +11,7 @@ import { ConferirDocumento, faltaConferir, pendente, trocarPaisNaConferencia, ty
 import { carregarMarca, ehAdminDeVerdade, logoDataUrl, useMarca } from "@/lib/marca";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { idadeEmAnos } from "@/lib/idade";
-import { limparResponsavel, responsaveisDe } from "@/lib/responsavel";
+import { limparResponsavel, RESPONSAVEL_PADRAO, responsaveisDe } from "@/lib/responsavel";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { IconeDocCR } from "@/components/IconeDocCR";
@@ -2057,10 +2057,14 @@ export default function Declaracoes() {
   const [filtroStatusBadge, setFiltroStatusBadge] = useState<ClienteStatus | null>(null);
   // Responsável (outro despachante): faixa com o nome no topo do cartão e filtro. "" = só os clientes do escritório
   const [filtroResponsavel, setFiltroResponsavel] = useState<string | null>(null);
-  const responsaveis = responsaveisDe(clientes);
+  // cliente em branco é do escritório: só na conta do dono do sistema aparece "PASSARINHO" (2026-12-23, o usuário pediu)
+  const [respPadrao, setRespPadrao] = useState("");
+  useEffect(() => { ehAdminDeVerdade().then(sim => setRespPadrao(sim ? RESPONSAVEL_PADRAO : "")); }, []);
+  const respDe = (c: { responsavel?: string }) => limparResponsavel(c.responsavel) || respPadrao;
+  const responsaveis = responsaveisDe(clientes.map(c => ({ responsavel: respDe(c) })));
   // o último cliente daquele responsável mudou de nome ou saiu: o filtro não pode esconder a lista toda
   const respAtivo = filtroResponsavel !== null && (filtroResponsavel ? responsaveis.has(filtroResponsavel) : responsaveis.size > 0) ? filtroResponsavel : null;
-  const doResponsavel = (c: Cliente) => respAtivo === null || limparResponsavel(c.responsavel) === respAtivo;
+  const doResponsavel = (c: Cliente) => respAtivo === null || respDe(c) === respAtivo;
   // Abre sempre em grade (pedido do usuário); o botão troca para lista só até sair da página
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const toggleViewMode = () => setViewMode(prev => (prev === "grid" ? "list" : "grid"));
@@ -2853,7 +2857,7 @@ export default function Declaracoes() {
       nome_clube: formCliente.nomeClube,
       login_clube: formCliente.loginClube,
       senha_clube: formCliente.senhaClube,
-      responsavel: limparResponsavel(formCliente.responsavel) || null,
+      responsavel: (r => r && r !== respPadrao ? r : null)(limparResponsavel(formCliente.responsavel)),
       status: formCliente.status ?? "doc",
       status2: formCliente.status2 ?? "doc",
       updated_at: new Date().toISOString(),
@@ -3332,10 +3336,10 @@ export default function Declaracoes() {
                       );
                     })}
                   </div>
-                  {responsaveis.size > 0 && (
+                  {[...responsaveis.keys()].some(n => n !== respPadrao) && (
                     <div className="flex flex-wrap items-center gap-1.5 mb-3">
                       <span className="text-[10px] text-muted-foreground">Responsável:</span>
-                      {[["", { cor: "border border-border text-foreground", n: clientes.filter(c => !limparResponsavel(c.responsavel)).length }] as const, ...responsaveis].map(([nome, r]) => (
+                      {[...(respPadrao ? [] : [["", { cor: "border border-border text-foreground", n: clientes.filter(c => !respDe(c)).length }] as const]), ...responsaveis].map(([nome, r]) => (
                         <button key={nome} type="button" onClick={() => setFiltroResponsavel(respAtivo === nome ? null : nome)}
                           title={respAtivo === nome ? "Mostrar todos de novo" : nome ? `Ver só os clientes de ${nome}` : "Ver só os seus clientes"}
                           className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-all ${r.cor} ${respAtivo === nome ? "ring-2 ring-white/70" : "opacity-85 hover:opacity-100"}`}>
@@ -3425,9 +3429,9 @@ export default function Declaracoes() {
                       className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
 
                       {/* Responsável (outro despachante): faixa com o nome, na frente de tudo (2026-12-23, o usuário pediu) */}
-                      {limparResponsavel(c.responsavel) && (
-                        <div title={`Responsável: ${limparResponsavel(c.responsavel)}`}
-                          className={`px-3 py-1 text-xs font-bold tracking-wide truncate ${responsaveis.get(limparResponsavel(c.responsavel))?.cor}`}>{limparResponsavel(c.responsavel)}</div>
+                      {respDe(c) && (
+                        <div title={`Responsável: ${respDe(c)}`}
+                          className={`px-3 py-1 text-xs font-bold tracking-wide truncate ${responsaveis.get(respDe(c))?.cor}`}>{respDe(c)}</div>
                       )}
                       {/* Cabeçalho: logo (linha 1) + nome (linha 2) */}
                       <div className="pl-0 pr-2 pt-2 pb-2">
@@ -3660,9 +3664,9 @@ export default function Declaracoes() {
                       className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 items-center px-3 py-2 hover:bg-muted/20 transition-colors">
                       {/* Nome */}
                       <div className="min-w-0">
-                        {limparResponsavel(c.responsavel) && (
-                          <span title={`Responsável: ${limparResponsavel(c.responsavel)}`}
-                            className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 mb-0.5 text-[10px] font-bold ${responsaveis.get(limparResponsavel(c.responsavel))?.cor}`}>{limparResponsavel(c.responsavel)}</span>
+                        {respDe(c) && (
+                          <span title={`Responsável: ${respDe(c)}`}
+                            className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 mb-0.5 text-[10px] font-bold ${responsaveis.get(respDe(c))?.cor}`}>{respDe(c)}</span>
                         )}
                         <p className="text-xs font-bold uppercase truncate">{c.nome}</p>
                       </div>
@@ -3938,14 +3942,14 @@ export default function Declaracoes() {
           <div className="space-y-4 py-2">
             <div className="space-y-1">
               <Label htmlFor="responsavel-cliente" className="text-xs">Responsável</Label>
-              <Input id="responsavel-cliente" autoComplete="off" maxLength={40} className="h-9 text-sm uppercase" placeholder="Em branco = cliente seu"
+              <Input id="responsavel-cliente" autoComplete="off" maxLength={40} className="h-9 text-sm uppercase" placeholder={respPadrao || "Em branco = cliente seu"}
                 value={formCliente.responsavel ?? ""} onChange={e => setC("responsavel", e.target.value.toUpperCase())} />
               {responsaveis.size > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {[...responsaveis].map(([nome, r]) => {
-                    const marcado = limparResponsavel(formCliente.responsavel) === nome;
+                    const marcado = respDe(formCliente) === nome;
                     return (
-                      <button key={nome} type="button" onClick={() => setC("responsavel", marcado ? "" : nome)} title={marcado ? "Clique para tirar" : undefined}
+                      <button key={nome} type="button" onClick={() => setC("responsavel", marcado || nome === respPadrao ? "" : nome)}
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${r.cor} ${marcado ? "ring-2 ring-white/70" : "opacity-85 hover:opacity-100"}`}>{nome}</button>
                     );
                   })}
