@@ -13,6 +13,7 @@ import { casaComBusca } from "@/lib/buscaCliente";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { IconeDocCR } from "@/components/IconeDocCR";
+import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { JuntarPdfs } from "@/components/JuntarPdfs";
 import { BotaoAcompanhamento } from "@/components/BotaoAcompanhamento";
 import { FileText, Plus, Download, Paperclip, X, UserPlus, Users, Pencil, Trash2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Check, Eye, EyeOff, LayoutGrid, List, CalendarDays, Search, Trophy, Share2, Upload, FileCheck2, FileX2, ExternalLink, BarChart2, LogIn, NotebookPen } from "lucide-react";
@@ -2205,7 +2206,7 @@ export default function Declaracoes() {
     if (data) setDocsCliente(prev => new Map(prev).set(clienteId, (data as DocCRRow[]).map(toDocCRItem)));
   }, []);
 
-  const uploadDocCR = useCallback(async (clienteId: string, tipo: string, file: File, subTipo?: string) => {
+  const uploadDocCR = useCallback(async (clienteId: string, tipo: string, file: File, subTipo?: string, aviso = "Documento enviado!") => {
     setUploadingDocTipo(tipo);
     try {
       // Comprovante de residência (e o do 2º endereço) enviado como foto: anexa já convertido em PDF
@@ -2224,16 +2225,17 @@ export default function Declaracoes() {
       const { error: upErr } = await supabase.storage.from("cac-docs").upload(path, file, { upsert: true });
       if (upErr) throw upErr;
       const { data: { publicUrl } } = supabase.storage.from("cac-docs").getPublicUrl(path);
-      await supabase.from("declaracao_docs_cr").upsert(
+      const { error: dbErr } = await supabase.from("declaracao_docs_cr").upsert(
         { cliente_id: clienteId, tipo, file_name: displayName, storage_path: path, file_url: publicUrl },
         { onConflict: "cliente_id,tipo" }
       );
+      if (dbErr) throw dbErr;
       setDocsCliente(prev => {
         const cur = (prev.get(clienteId) ?? []).filter(d => d.tipo !== tipo);
         cur.push({ id: "", tipo: tipo as DocCRTipo, fileName: displayName, storagePath: path, fileUrl: publicUrl });
         return new Map(prev).set(clienteId, cur);
       });
-      sonnerToast.success("Documento enviado!");
+      sonnerToast.success(aviso);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? String(err);
       sonnerToast.error(`Erro ao enviar: ${msg}`);
@@ -2253,7 +2255,7 @@ export default function Declaracoes() {
 
   // Detecta o tipo de doc CR pelo nome do arquivo
   function detectarTipoPorNome(fileName: string): DocCRTipo | null {
-    const n = norm(fileName);
+    const n = norm(fileName).replace(/_/g, " "); // baixado do gov.br: Declaracao_de_Filiacao_assinado.pdf
     if (n.includes("federal"))                                        return "ant_federal";
     if (n.includes("estadual"))                                       return "ant_estadual";
     if (n.includes("eleitoral"))                                      return "ant_eleitoral";
@@ -2287,7 +2289,7 @@ export default function Declaracoes() {
   };
   // Vários arquivos no mesmo documento (ex.: habitualidade de dois clubes): o Portal PF aceita um PDF por item, então
   // abre a janela de juntar, que mostra as páginas na ordem final antes de anexar (2026-12-23)
-  const [juntar, setJuntar] = useState<{ arquivos: File[]; anexar?: (f: File) => Promise<void> } | null>(null);
+  const [juntar, setJuntar] = useState<{ arquivos: File[]; anexar?: (f: File) => Promise<void>; fim?: () => void } | null>(null);
   const enviarJuntosDocCR = async (tipo: string, files: File[], subTipo?: string) => {
     if (files.length > 1) setJuntar({ arquivos: files, anexar: f => enviarDocCR(tipo, f, subTipo) });
     else if (files[0]) await enviarDocCR(tipo, files[0], subTipo);
@@ -2317,6 +2319,35 @@ export default function Declaracoes() {
       sonnerToast.warning(`${ok} ${feito}. Não reconhecidos: ${naoReconhecidos.join(", ")}`);
     } else {
       sonnerToast.success(`${ok} documento(s) ${feito}.`);
+    }
+  };
+
+  // PDF solto no quadradinho do cliente, sem abrir a ficha (2026-12-23, o usuário pediu). O nome do arquivo diz qual é o
+  // documento; se não disser, vale o número do item no começo do nome ("5.pdf", "05 - fulano.pdf"); senão, pergunta.
+  // Item que já tem documento só é trocado com o ok.
+  const [qualDoc, setQualDoc] = useState<{ arquivo: string; cliente: Cliente; escolher: (tipo: string | null) => void } | null>(null);
+  const soltarNoCliente = async (c: Cliente, arquivos: File[]) => {
+    const porTipo = new Map<string, File[]>();
+    for (const f of arquivos) {
+      const num = Number(f.name.match(/^\s*(\d{1,2})(?=\s|_|\)|[-.](?!\d))/)?.[1] ?? 0);
+      const tipo = detectarTipoPorNome(f.name) ?? DOCS_CR[num - 1]?.id
+        ?? await new Promise<string | null>(resolve => setQualDoc({ arquivo: f.name, cliente: c, escolher: resolve }));
+      setQualDoc(null);
+      if (tipo) porTipo.set(tipo, [...(porTipo.get(tipo) ?? []), f]);
+    }
+    for (const [tipo, files] of porTipo) {
+      const i = DOCS_CR.findIndex(d => d.id === tipo);
+      const titulo = i < 0 ? DOC_IDENT.label : `${i + 1}. ${DOCS_CR[i].label}`;
+      const atual = (docsCliente.get(c.id) ?? []).find(d => d.tipo === tipo);
+      if (atual && !window.confirm(`${c.nome.toUpperCase()} já tem este documento:\n\n${titulo}\n\nTrocar pelo arquivo novo (${files.map(f => f.name).join(", ")})?`)) continue;
+      let subTipo: string | undefined;
+      if (opcoesSubTipo(tipo)) {
+        subTipo = tiroOuCacaPeloNome(tipo, files[0].name) ?? await pedirSubTipoLote(files[0].name, tipo);
+        if (!subTipo) continue; // fechou a escolha: não envia
+      }
+      const enviar = (f: File) => uploadDocCR(c.id, tipo, f, subTipo, `Guardado em ${c.nome.toUpperCase()}: ${titulo}`);
+      if (files.length > 1) await new Promise<void>(fim => setJuntar({ arquivos: files, anexar: enviar, fim }));
+      else await enviar(files[0]);
     }
   };
 
@@ -3321,7 +3352,8 @@ export default function Declaracoes() {
                     if (da !== db) return da - db;
                     return a.nome.localeCompare(b.nome, "pt-BR");
                   }).map(c => (
-                    <div key={c.id} className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
+                    <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
+                      className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
 
                       {/* Cabeçalho: logo (linha 1) + nome (linha 2) */}
                       <div className="pl-0 pr-2 pt-2 pb-2">
@@ -3510,7 +3542,7 @@ export default function Declaracoes() {
                           );
                         })()}
                       </div>
-                    </div>
+                    </ArrastarArquivo>
                   ))}
                 </div>
               ) : (
@@ -3539,7 +3571,8 @@ export default function Declaracoes() {
                     if (da !== db) return da - db;
                     return a.nome.localeCompare(b.nome, "pt-BR");
                   }).map(c => (
-                    <div key={c.id} className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 items-center px-3 py-2 hover:bg-muted/20 transition-colors">
+                    <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
+                      className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 items-center px-3 py-2 hover:bg-muted/20 transition-colors">
                       {/* Nome */}
                       <p className="text-xs font-bold uppercase truncate">{c.nome}</p>
 
@@ -3668,7 +3701,7 @@ export default function Declaracoes() {
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </div>
-                    </div>
+                    </ArrastarArquivo>
                   ))}
                 </div>
                 </div>
@@ -4287,6 +4320,31 @@ export default function Declaracoes() {
                 {sub}
               </button>
             ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── PDF solto no quadradinho do cliente sem nome conhecido: qual documento é? ── */}
+      <Dialog open={!!qualDoc} onOpenChange={open => { if (!open) qualDoc?.escolher(null); }}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-sm">Qual documento é este?</DialogTitle>
+            <p className="text-[11px] text-muted-foreground break-all">{qualDoc?.arquivo}</p>
+            <p className="text-xs font-bold uppercase">{qualDoc?.cliente.nome}</p>
+          </DialogHeader>
+          <div className="space-y-1">
+            {DOCS_FICHA.map((d, i) => {
+              const tem = (docsCliente.get(qualDoc?.cliente.id ?? "") ?? []).some(x => x.tipo === d.id);
+              return (
+                <button key={d.id} type="button" onClick={() => qualDoc?.escolher(d.id)}
+                  className="w-full flex items-center gap-2 text-left rounded-lg border border-border/50 px-2 py-1.5 text-[11px] leading-tight hover:bg-primary/10 hover:border-primary/50 transition-colors">
+                  <span className="w-5 text-right text-muted-foreground flex-shrink-0">{i || "RG"}</span>
+                  <IconeDocCR id={d.id} className="h-4 w-4 flex-shrink-0" />
+                  <span className="flex-1">{d.label}</span>
+                  {tem && <span className="text-[9px] text-green-400 flex-shrink-0">já tem</span>}
+                </button>
+              );
+            })}
           </div>
         </DialogContent>
       </Dialog>
@@ -5228,7 +5286,7 @@ export default function Declaracoes() {
       </Dialog>
 
       {/* ── Dialog 5: Docs Emissão de CRAF ── */}
-      {juntar && <JuntarPdfs iniciais={juntar.arquivos} onPronto={juntar.anexar} onFechar={() => setJuntar(null)} />}
+      {juntar && <JuntarPdfs iniciais={juntar.arquivos} onPronto={juntar.anexar} onFechar={() => { setJuntar(null); juntar.fim?.(); }} />}
 
       <Dialog open={dialogCrafOpen} onOpenChange={setDialogCrafOpen}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" onInteractOutside={e => e.preventDefault()}>
