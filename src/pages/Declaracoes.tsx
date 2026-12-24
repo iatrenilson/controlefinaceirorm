@@ -2326,6 +2326,17 @@ export default function Declaracoes() {
   // documento; se não disser, vale o número do item no começo do nome ("5.pdf", "05 - fulano.pdf"); senão, pergunta.
   // Item que já tem documento só é trocado com o ok.
   const [qualDoc, setQualDoc] = useState<{ arquivo: string; cliente: Cliente; escolher: (tipo: string | null) => void } | null>(null);
+  // Janela que passa os documentos do cliente um a um; só os 12 do CR: o RG não entra (usuário pediu, 2026-11-25)
+  const verTodosDocs = (clienteId: string, nome: string) => {
+    const lista = docsCliente.get(clienteId) ?? [];
+    const docs = DOCS_CR.flatMap((doc, i): DocParaVer[] => {
+      const item = lista.find(d => d.tipo === doc.id);
+      return item ? [{ num: String(i + 1), titulo: rotuloDocCR(doc, item.fileName), storagePath: item.storagePath, fileName: item.fileName }] : [];
+    });
+    if (!docs.length) { sonnerToast.info(`${nome} ainda não tem documentos do CR.`); return; }
+    setDocsTodos({ nome, docs });
+  };
+
   const soltarNoCliente = async (c: Cliente, arquivos: File[]) => {
     const porTipo = new Map<string, File[]>();
     for (const f of arquivos) {
@@ -3510,7 +3521,8 @@ export default function Declaracoes() {
                               {/* O que falta, sem abrir a ficha; a falta só aparece depois do clique (2026-12-23, o usuário pediu) */}
                               <Popover>
                                 <PopoverTrigger asChild>
-                                  <button type="button" title="Ver quais documentos faltam"
+                                  <button type="button" title="Clique: quais documentos faltam. Botão direito: abrir os documentos para conferir"
+                                    onContextMenu={e => { e.preventDefault(); verTodosDocs(c.id, c.nome); }}
                                     className="flex items-center gap-1 rounded-full border border-primary/40 text-primary px-2 py-0.5 text-[9px] font-semibold hover:opacity-100 opacity-80 transition-opacity">
                                     <Search className="h-2.5 w-2.5" />
                                     Consultar
@@ -3799,18 +3811,7 @@ export default function Declaracoes() {
                   {editandoId && qtdDocsCR(docsCliente.get(editandoId) ?? []) > 0 && (
                     <button type="button"
                       className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-blue-400/40 px-3 py-2 text-[11px] font-semibold text-blue-300 hover:bg-blue-400/10 mb-2"
-                      onClick={() => {
-                        const lista = docsCliente.get(editandoId) ?? [];
-                        const docs: DocParaVer[] = [];
-                        // só os 12 do CR: o RG não entra (usuário pediu, 2026-11-25)
-                        for (const doc of DOCS_CR) {
-                          const item = lista.find(d => d.tipo === doc.id);
-                          if (!item) continue;
-                          docs.push({ num: String(DOCS_CR.findIndex(d => d.id === doc.id) + 1),
-                            titulo: rotuloDocCR(doc, item.fileName), storagePath: item.storagePath, fileName: item.fileName });
-                        }
-                        setDocsTodos({ nome: formCliente.nome, docs });
-                      }}>
+                      onClick={() => verTodosDocs(editandoId, formCliente.nome)}>
                       <Eye className="h-3.5 w-3.5" /> Ver todos os documentos de uma vez
                     </button>
                   )}
