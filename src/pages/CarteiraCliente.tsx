@@ -374,6 +374,8 @@ export default function CarteiraCliente() {
       .then(r => r.json())
       .then(json => {
         if (!json || !json.nome) setErro(true);
+        // carteira juntada com outra do mesmo cliente: o link antigo leva para a que ficou
+        else if (json.abrir) { window.location.replace(`${import.meta.env.BASE_URL}carteira/${json.abrir}${window.location.search}`); return; }
         else {
           setData(json);
           guardarCopia(id, json, (json.docs ?? []).map((d: CartDoc) => publicUrl(d.arquivo_path)));

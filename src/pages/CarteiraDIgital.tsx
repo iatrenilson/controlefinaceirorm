@@ -26,7 +26,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; owner_id?: string; telArmas?: string; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; owner_id?: string; telArmas?: string; cpf_informado?: string | null; nomeArmas?: string; duas?: boolean; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -706,7 +706,7 @@ export default function CarteiraDIgital() {
   };
 
   const load = async () => {
-    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, paga_ate, origem, owner_id").order("nome");
+    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, cpf_informado, paga_ate, origem, owner_id").order("nome");
     if (!cs) { setLoading(false); return; }
     const ids = cs.map(c => c.id);
     let ds: CartDoc[] | null = null;
@@ -728,13 +728,18 @@ export default function CarteiraDIgital() {
     }
     // telefone que falta na carteira mas existe no cadastro em Clientes Armas (mesmo CPF): a cobrança usa esse também
     const soNum = (v?: string | null) => String(v || "").replace(/\D/g, "");
-    const { data: armas } = await supabase.from("declaracao_clientes").select("cpf, telefone").not("telefone", "is", null);
+    const { data: armas } = await supabase.from("declaracao_clientes").select("nome, cpf, telefone, owner_id");
     const telPorCpf = new Map(((armas || []) as { cpf?: string; telefone?: string }[]).filter(a => soNum(a.cpf) && soNum(a.telefone).length >= 10).map(a => [soNum(a.cpf), a.telefone!]));
+    // cliente do link: de quem é o CPF que ele digitou, e se já existe outra carteira com o CPF dele
+    const nomePorCpf = new Map(((armas || []) as { nome: string; cpf?: string; owner_id?: string }[]).filter(a => soNum(a.cpf)).map(a => [a.owner_id + soNum(a.cpf), a.nome]));
+    const quantas = new Map<string, number>();
+    for (const c of cs) if (soNum(c.cpf)) quantas.set(c.owner_id + soNum(c.cpf), (quantas.get(c.owner_id + soNum(c.cpf)) || 0) + 1);
     // última mensagem da carteira mandada pelo WhatsApp (oferta ou cobrança), para mostrar ao lado do nome
     const { data: envios } = await supabase.from("carteira_cobrancas" as never).select("carteira_id, etapa, enviada_em").order("enviada_em", { ascending: false });
     const ultimoEnvio = new Map<string, { etapa: string; em: string }>();
     for (const e of ((envios || []) as { carteira_id: string; etapa: string; enviada_em: string }[])) if (!ultimoEnvio.has(e.carteira_id)) ultimoEnvio.set(e.carteira_id, { etapa: e.etapa, em: e.enviada_em });
-    setClientes(cs.map(c => ({ ...c, telArmas: soNum(c.cpf) ? telPorCpf.get(soNum(c.cpf)) : undefined, envio: ultimoEnvio.get(c.id), docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
+    setClientes(cs.map(c => ({ ...c, nomeArmas: c.cpf_informado ? nomePorCpf.get(c.owner_id + soNum(c.cpf_informado)) : undefined,
+      duas: c.origem === "link" && (quantas.get(c.owner_id + soNum(c.cpf)) || 0) > 1, telArmas: soNum(c.cpf) ? telPorCpf.get(soNum(c.cpf)) : undefined, envio: ultimoEnvio.get(c.id), docs: ds!.filter(d => d.carteira_cliente_id === c.id) })));
     setLoading(false);
   };
 
@@ -757,6 +762,15 @@ export default function CarteiraDIgital() {
         .then(({ data }) => { setPreset((data as SinarmCliente) ?? null); setDialog("novo"); });
     }
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // cliente do link: liga a carteira ao processo dele em Clientes Armas (e junta com a carteira automática, se houver)
+  const ligar = async (c: CartCliente) => {
+    if (!confirm(c.duas ? `Juntar as duas carteiras de ${c.nome}? Os documentos ficam todos nesta, e o link antigo continua abrindo.`
+      : `${c.nome} é o mesmo cliente que ${c.nomeArmas}, de Clientes Armas? Ele vai passar a ver o processo na carteira.`)) return;
+    const { data, error } = await supabase.rpc("ligar_carteira" as never, { p_id: c.id } as never);
+    const r = data as { ok?: boolean; erro?: string } | null;
+    if (error || !r?.ok) toast.error("Não consegui ligar: " + (r?.erro || error?.message)); else { toast.success("Carteira ligada ao processo."); load(); }
+  };
 
   const handleDelete = async (id: string) => {
     if (!confirm("Remover este cliente e todos os documentos?")) return;
@@ -883,6 +897,12 @@ export default function CarteiraDIgital() {
                       : c.telArmas
                         ? <p className="text-xs text-muted-foreground">{c.telArmas} <span className="text-[10px] opacity-70">(do cadastro Clientes Armas)</span></p>
                         : <p className="text-xs font-semibold text-amber-500">⚠️ Sem número de WhatsApp</p>}
+                    {(c.duas || (c.nomeArmas && !c.cpf)) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs">
+                        <span className="min-w-0 flex-1 basis-40">{c.duas ? "Este cliente tem duas carteiras com o mesmo CPF." : <>Digitou o CPF de <b>{c.nomeArmas}</b>, com outro celular. Confirme com ele.</>}</span>
+                        <button onClick={() => ligar(c)} className="rounded-md bg-sky-500/20 px-2.5 py-1.5 font-semibold text-sky-300 hover:bg-sky-500/30">{c.duas ? "Juntar" : "É ele mesmo"}</button>
+                      </div>
+                    )}
                     {(() => {
                       const paga = estaPaga(c);
                       return (
