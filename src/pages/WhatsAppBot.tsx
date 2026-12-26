@@ -26,6 +26,15 @@ const TIPOS: { id: TipoAssunto; nome: string; dica: string; icone: typeof Bot }[
   { id: "andamento", nome: "Andamento do processo", dica: "Manda o link de acompanhamento do cliente (achado pelo telefone).", icone: Link2 },
   { id: "atendente", nome: "Chamar atendente", dica: "Responde, passa a conversa para você e avisa no sino.", icone: UserRound },
 ];
+// Modelos prontos (2026-12-26, o usuário: deixar o atendimento mais profissional): textos de empresa que entram no fluxo
+// com um toque, como uma nova opção do menu. Não apagam nada do que já existe.
+const MODELOS: { nome: string; tipo?: TipoAssunto; palavras: string; texto: string }[] = [
+  { nome: "Como funciona", palavras: "como funciona, funciona, servico, serviço", texto: "A gente cuida de todo o seu processo de CAC na Polícia Federal, do começo ao fim: registro (CR), guia de tráfego, CRAF e renovações. Você manda os documentos, a gente faz o resto e te avisa a cada etapa. 💪" },
+  { nome: "Documentos do CR", palavras: "documentos, documento, docs, cr", texto: "Para dar entrada no seu CR você vai precisar de:\n• RG e CPF\n• Comprovante de residência\n• Comprovante de ocupação/renda\n• Antecedentes (federal, estadual, eleitoral e militar)\n• Laudo psicológico\n• Capacitação técnica\n\nPode mandar tudo por aqui que a gente confere para você. 📋" },
+  { nome: "Valores", palavras: "valor, valores, preco, preço, quanto", texto: "Os valores dependem do serviço (CR, guia de tráfego, CRAF, renovação). Me diz o que você precisa que eu te passo o valor certinho. 😉" },
+  { nome: "Acompanhar processo", tipo: "andamento", palavras: "acompanhar, andamento, processo, status", texto: "Posso te mandar o link do acompanhamento do seu processo. 📲" },
+  { nome: "Falar com atendente", tipo: "atendente", palavras: "atendente, falar, humano, pessoa, ajuda", texto: "Só um instante, já vou te passar para um atendente. 🤝" },
+];
 
 interface Bolha { de: "cliente" | "robo"; texto: string; aviso?: string; enquete?: { titulo: string; opcoes: string[] }; bloco?: string | null }
 
@@ -59,6 +68,7 @@ export default function WhatsAppBot() {
   const [salvo, setSalvo] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [aba, setAba] = useState<Aba>("menu");
+  const [modelosAberto, setModelosAberto] = useState(false);
   const [editando, setEditando] = useState<{ i: number; a: Assunto } | null>(null);
   const [avancado, setAvancado] = useState(false);
   // simulador
@@ -151,6 +161,21 @@ export default function WhatsAppBot() {
     mudar({ assuntos: cfg.assuntos.filter((_, k) => k !== i) });
   };
 
+  // adiciona um modelo pronto ao fluxo: um bloco novo + um botão no Início apontando para ele (sem apagar nada)
+  const adicionarModelo = (m: typeof MODELOS[number]) => {
+    if (!cfg) return;
+    const base = cfg.fluxo?.blocos?.[cfg.fluxo.inicio] ? cfg.fluxo : fluxoDoMenu(cfg);
+    const blocos = { ...base.blocos };
+    if (Object.values(blocos).some(b => (b.nome || "").trim().toLowerCase() === m.nome.toLowerCase())) { toast.info(`"${m.nome}" já está no seu fluxo.`); return; }
+    const bid = "b" + novoId();
+    const n = Object.keys(blocos).length;
+    blocos[bid] = { id: bid, nome: m.nome, tipo: (m.tipo && m.tipo !== "texto" ? m.tipo : "mensagem") as any, texto: m.texto, opcoes: [], x: 460, y: 20 + n * 180 };
+    const ini = base.inicio;
+    blocos[ini] = { ...blocos[ini], opcoes: [...blocos[ini].opcoes, { id: novoId(), titulo: m.nome, palavras: m.palavras, destino: bid }] };
+    mudar({ fluxo: { inicio: ini, blocos } });
+    toast.success(`"${m.nome}" adicionado ao menu.`);
+  };
+
   const enviarTeste = (escrito?: string, mostrar?: string, blocoDoVoto?: string | null) => {
     const m = escrito ?? msg;
     if (!cfg || !m.trim()) return;
@@ -206,12 +231,27 @@ export default function WhatsAppBot() {
                     <button key={m} onClick={() => trocarModo(m)} className={`rounded px-2.5 py-1 font-semibold ${modoFluxo === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{t}</button>
                   ))}
                 </div>
+                <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => setModelosAberto(true)}><Plus className="h-3.5 w-3.5" />Modelos prontos</Button>
                 <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => { setConversa([]); setBlocoSim(null); setCelularAberto(true); }}>📱 Testar no celular</Button>
               </div>
               <p className="text-[11px] text-muted-foreground -mt-2">Fora isso, o robô só responde quando o cliente escolhe uma opção (toque na enquete, número ou palavra) ou escreve "menu". "Ok", "obrigado" e conversa normal ficam para você.</p>
               {cfg.fluxo && (modoFluxo === "conversa"
                 ? <EditorConversa fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />
                 : <EditorFluxo fluxo={cfg.fluxo} onChange={fl => mudar({ fluxo: fl })} />)}
+              <Dialog open={modelosAberto} onOpenChange={setModelosAberto}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader><DialogTitle>Modelos prontos</DialogTitle></DialogHeader>
+                  <p className="text-xs text-muted-foreground">Toque para adicionar ao seu menu. Nada é apagado — entra como uma nova opção, que você pode editar depois.</p>
+                  <div className="space-y-2 max-h-[55vh] overflow-y-auto">
+                    {MODELOS.map(m => (
+                      <button key={m.nome} type="button" onClick={() => adicionarModelo(m)} className="w-full text-left rounded-lg border p-3 hover:border-primary/40 transition-colors">
+                        <p className="text-sm font-semibold">{m.nome}</p>
+                        <p className="text-xs text-muted-foreground whitespace-pre-line line-clamp-2">{m.texto}</p>
+                      </button>
+                    ))}
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           )}
 
