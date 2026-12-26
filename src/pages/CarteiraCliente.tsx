@@ -233,6 +233,7 @@ export default function CarteiraCliente() {
   const [baixando, setBaixando] = useState<string | null>(null);
   const [abordagem, setAbordagem] = useState(false);
   const [enviarAberto, setEnviarAberto] = useState(false);
+  const [configAberto, setConfigAberto] = useState(false);
   // Sininho de avisos: documentos vencidos ou perto de vencer, com a mesma regra e os mesmos prazos do sininho do site
   // (lib/avisosCarteira). O número some depois que o cliente abre a lista; volta quando surge aviso novo.
   const [avisosAberto, setAvisosAberto] = useState(false);
@@ -555,6 +556,7 @@ export default function CarteiraCliente() {
       <PuxarParaAtualizar atualizando={atualizando} aoPuxar={() => { setAtualizando(true); setRecarga(n => n + 1); }} />
       {abordagem && <ModoAbordagem docs={data.docs ?? []} urlDoc={urlDoc} semInternet={!!salvoEm} colorir={colorir} onFechar={() => { setAbordagem(false); setPreview(null); }}
         onAbrir={d => setPreview({ url: urlDoc(d.arquivo_path), nome: d.arquivo_nome, modelo: d.tipo === "cr" || d.tipo === "craf" ? d.tipo : undefined })} />}
+      {configAberto && data && <MeusDados refCarteira={id!} data={data} onSalvo={() => setRecarga(n => n + 1)} onClose={() => setConfigAberto(false)} />}
       {preview && <PreviewModal url={preview.url} nome={preview.nome} modelo={preview.modelo} colorir={colorir} onColorir={setColorir} onClose={() => setPreview(null)} semInternet={!!salvoEm}
         onExcluir={data?.pago && preview.docId ? async () => { await excluirDoc(preview.docId!); setPreview(null); } : undefined} />}
       {perguntarAvisos && pushEstado === "inativo" && (
@@ -611,7 +613,7 @@ export default function CarteiraCliente() {
 
           {/* Card cliente */}
           <div style={{ position:"relative", background:CARD_BG, borderRadius:16, padding:"18px 20px", marginBottom:12, border:`1px solid ${GOLD_BORDER}`, backdropFilter:"blur(12px)" }}>
-            <div style={{ paddingRight:48 }}>
+            <div style={{ paddingRight:100 }}>
               <p style={{ color:GOLD, fontSize:10, margin:"0 0 4px", textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ CAC em Dia</p>
               <h1 style={{ color:FG, fontSize:24, fontWeight:800, margin:0, fontFamily:FONT }}>{primeiroNome(data.nome)}</h1>
               <p style={{ color:FG_MUTED, fontSize:12, margin:"4px 0 0", fontFamily:FONT }}>{data.nome}</p>
@@ -650,6 +652,12 @@ export default function CarteiraCliente() {
               </div>
             )}
 
+            {/* engrenagem de configurações (2026-12-26): ao lado do sininho, abre "Meus dados" numa janelinha */}
+            {!salvoEm && (
+              <button onClick={() => setConfigAberto(true)} aria-label="Meus dados" title="Meus dados"
+                style={{ position:"absolute", top:16, right:60, width:38, height:38, borderRadius:"50%", border:`1px solid ${GOLD_BORDER}`,
+                  background:"transparent", color:GOLD, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0, fontSize:17, fontFamily:FONT }}>⚙️</button>
+            )}
             {/* Sininho: documentos vencidos ou perto de vencer */}
             <button onClick={alternarAvisos} aria-label="Avisos de vencimento" title="Avisos de vencimento" aria-expanded={avisosAberto}
               style={{ position:"absolute", top:16, right:16, width:38, height:38, borderRadius:"50%", border:`1px solid ${GOLD_BORDER}`,
@@ -746,8 +754,6 @@ export default function CarteiraCliente() {
             <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
           {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
-          {/* o próprio cliente vê e edita os dados dele (2026-12-26) */}
-          {!salvoEm && <MeusDados refCarteira={id!} data={data} onSalvo={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, margin:"0 0 14px" }}>
@@ -1046,8 +1052,7 @@ const GOV_SINARM = "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/li
 // demais). Um botão só de entrar; o passo a passo fica escondido e o Sinarm CAC é uma linha de texto. A senha fica no gov.
 // Aba "Meus dados" (2026-12-26, o usuário: "ele mesmo ter uma aba de configuração"): o cliente vê e edita nome, WhatsApp e
 // CPF. Pode, se quiser, informar a senha do gov.br para a assessoria consultar por ele — guardada só para a conta dona.
-function MeusDados({ refCarteira, data, onSalvo }: { refCarteira: string; data: CarteiraData; onSalvo: () => void }) {
-  const [aberto, setAberto] = useState(false);
+function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: string; data: CarteiraData; onSalvo: () => void; onClose: () => void }) {
   const soNum = (v: string) => v.replace(/\D/g, "");
   const mascCpf = (d: string) => d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, "$1-$2");
   const [nome, setNome] = useState(data.nome || "");
@@ -1074,18 +1079,18 @@ function MeusDados({ refCarteira, data, onSalvo }: { refCarteira: string; data: 
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/atualizar_dados_carteira`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` }, body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => null);
       if (!j?.ok) { const e = j?.erro; setMsg({ ok: false, t: e === "cpf" ? "Esse CPF não existe. Confira os números." : e === "telefone" ? "WhatsApp inválido. Use DDD + 9 + número." : e === "nome" ? "Digite o nome completo." : "Não consegui salvar agora." }); }
-      else { setMsg({ ok: true, t: "✅ Dados salvos." }); setGov(""); setUsarGov(false); setTimeout(onSalvo, 900); }
+      else { setMsg({ ok: true, t: "✅ Dados salvos." }); setGov(""); setUsarGov(false); setTimeout(() => { onSalvo(); onClose(); }, 900); }
     } catch { setMsg({ ok: false, t: "Confira a internet e tente de novo." }); }
     finally { setSalvando(false); }
   };
   return (
-    <div data-ocupado style={{ background: C.CARD, borderRadius: 16, padding: "14px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
-      <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ display: "flex", width: "100%", minHeight: 30, alignItems: "center", justifyContent: "space-between", gap: 10, padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
-        <span style={{ color: C.FG, fontSize: 14, fontWeight: 700 }}>⚙️ Meus dados</span>
-        <span aria-hidden style={{ color: C.GOLD, fontSize: 18, lineHeight: 1 }}>{aberto ? "–" : "+"}</span>
-      </button>
-      {aberto && (
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+    <div onMouseDown={e => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(0,0,0,0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: C.FONT }}>
+      <div data-ocupado style={{ width: "100%", maxWidth: 420, maxHeight: "90vh", overflowY: "auto", background: C.CARD, borderRadius: 18, border: `1px solid ${C.BORDA}`, padding: "16px 18px 20px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+          <span style={{ color: C.FG, fontSize: 16, fontWeight: 800 }}>⚙️ Meus dados</span>
+          <button onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", color: C.MUTED, fontSize: 24, lineHeight: 1, cursor: "pointer", fontFamily: C.FONT }}>×</button>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <label style={{ color: C.MUTED, fontSize: 12 }}>Nome completo
             <input value={nome} onChange={e => setNome(e.target.value)} style={{ ...campo, marginTop: 4 }} /></label>
           <label style={{ color: C.MUTED, fontSize: 12 }}>WhatsApp
@@ -1109,7 +1114,7 @@ function MeusDados({ refCarteira, data, onSalvo }: { refCarteira: string; data: 
           <button onClick={salvar} disabled={salvando} style={{ height: 44, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, cursor: salvando ? "wait" : "pointer", opacity: salvando ? 0.6 : 1, fontFamily: C.FONT }}>{salvando ? "Salvando…" : "Salvar"}</button>
           {msg && <p style={{ margin: 0, color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.t}</p>}
         </div>
-      )}
+      </div>
     </div>
   );
 }
