@@ -226,6 +226,7 @@ interface Cliente {
   loginClube: string;
   senhaClube: string;
   responsavel?: string; // outro despachante para quem o serviço é prestado; vazio = cliente do escritório
+  origem?: string; // "link" = veio pela carteira (CAC em Dia); vazio = cliente do escritório
   status?: ClienteStatus;
   status2?: ClienteStatus;
   owner_id?: string;
@@ -1854,6 +1855,7 @@ function rowToCliente(row: Record<string, unknown>): Cliente {
     loginClube: (row.login_clube as string) ?? "",
     senhaClube: (row.senha_clube as string) ?? "",
     responsavel: (row.responsavel as string) ?? "",
+    origem: (row.origem as string) ?? "",
   };
 }
 
@@ -2106,6 +2108,10 @@ export default function Declaracoes() {
   // o último cliente daquele responsável mudou de nome ou saiu: o filtro não pode esconder a lista toda
   const respAtivo = filtroResponsavel !== null && (filtroResponsavel ? responsaveis.has(filtroResponsavel) : responsaveis.size > 0) ? filtroResponsavel : null;
   const doResponsavel = (c: Cliente) => respAtivo === null || respDe(c) === respAtivo;
+  // Pelo link (2026-12-26, o usuário: saber o que é cliente meu e o que veio pelo link)
+  const [filtroOrigem, setFiltroOrigem] = useState<"link" | "meus" | null>(null);
+  const ehLink = (c: Cliente) => (c.origem || "") === "link";
+  const daOrigem = (c: Cliente) => filtroOrigem === null || (filtroOrigem === "link" ? ehLink(c) : !ehLink(c));
   // Abre sempre em grade (pedido do usuário); o botão troca para lista só até sair da página
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const toggleViewMode = () => setViewMode(prev => (prev === "grid" ? "list" : "grid"));
@@ -2807,6 +2813,7 @@ export default function Declaracoes() {
           loginClube: r.login_clube ?? "",
           senhaClube: r.senha_clube ?? "",
           responsavel: r.responsavel ?? "",
+          origem: r.origem ?? "",
           status: (r.status ?? "doc") as ClienteStatus,
           status2: (r.status2 ?? "doc") as ClienteStatus,
           owner_id: r.owner_id ?? undefined,
@@ -3532,6 +3539,21 @@ export default function Declaracoes() {
                       ))}
                     </div>
                   )}
+                  {clientes.some(ehLink) && (
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      <span className="text-[10px] text-muted-foreground">Origem:</span>
+                      {([["meus", "Meus clientes"], ["link", "🔗 Pelo link"]] as const).map(([k, lbl]) => {
+                        const n = clientes.filter(c => k === "link" ? ehLink(c) : !ehLink(c)).length;
+                        return (
+                          <button key={k} type="button" onClick={() => setFiltroOrigem(filtroOrigem === k ? null : k)}
+                            title={k === "link" ? "Clientes que vieram pela carteira (CAC em Dia)" : "Os seus clientes de assessoria"}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-all ${k === "link" ? "border-sky-500/40 bg-sky-500/10 text-sky-300" : "border-border text-foreground"} ${filtroOrigem === k ? "ring-2 ring-white/70" : "opacity-85 hover:opacity-100"}`}>
+                            {lbl}: {n}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </>
               )}
               {erroClientes && (
@@ -3562,7 +3584,7 @@ export default function Declaracoes() {
                       </tr>
                     </thead>
                     <tbody>
-                      {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map(c => {
+                      {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map(c => {
                         const docs = docsCliente.get(c.id) ?? [];
                         const ok = qtdDocsCR(docs);
                         const cor = ok === DOCS_CR.length ? "text-green-400" : ok > 0 ? "text-yellow-400" : "text-muted-foreground";
@@ -3595,7 +3617,7 @@ export default function Declaracoes() {
                 </div>
               ) : viewMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3617,6 +3639,7 @@ export default function Declaracoes() {
                         <div title={`Responsável: ${respDe(c)}`}
                           className={`px-3 py-1 text-xs font-bold tracking-wide truncate ${responsaveis.get(respDe(c))?.cor}`}>{respDe(c)}</div>
                       )}
+                      {ehLink(c) && <div className="px-3 py-1 text-[10px] font-bold tracking-wide bg-sky-500/15 text-sky-300">🔗 PELO LINK (CARTEIRA)</div>}
                       {/* Cabeçalho: logo (linha 1) + nome (linha 2) */}
                       <div className="pl-0 pr-2 pt-2 pb-2">
                         {/* Linha 1: logo+status juntos (esquerda) | editar/excluir (direita) */}
@@ -3821,7 +3844,7 @@ export default function Declaracoes() {
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-14 text-center">Ações</span>
                   </div>
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone) && doResponsavel(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
                     const sa = order[a.status ?? "doc"] ?? 0;
                     const sb = order[b.status ?? "doc"] ?? 0;
@@ -3843,7 +3866,7 @@ export default function Declaracoes() {
                           <span title={`Responsável: ${respDe(c)}`}
                             className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 mb-0.5 text-[10px] font-bold ${responsaveis.get(respDe(c))?.cor}`}>{respDe(c)}</span>
                         )}
-                        <p className="text-xs font-bold uppercase truncate">{c.nome}</p>
+                        <p className="text-xs font-bold uppercase truncate">{c.nome}{ehLink(c) && <span className="ml-1.5 align-middle rounded border border-sky-500/40 bg-sky-500/10 px-1 text-[9px] font-semibold text-sky-300">🔗 link</span>}</p>
                       </div>
 
                       {/* CPF + Senha + Nasc */}

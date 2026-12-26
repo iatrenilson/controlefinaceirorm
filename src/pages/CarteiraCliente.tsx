@@ -1063,11 +1063,13 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const cpfConfirmado = !!data.cpf;
+  const govObrig = !!data.pago && !data.acompanhamento; // cliente do link: precisa do gov para consultar
   const cpfValido = (d: string) => { if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false; const dig = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); return ((s * 10) % 11) % 10; }; return dig(9) === Number(d[9]) && dig(10) === Number(d[10]); };
   const campo = { width: "100%", height: 42, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 15, padding: "0 12px", fontFamily: C.FONT } as const;
   const salvar = async () => {
     if (!cpfConfirmado && !cpf) { setMsg({ ok: false, t: "Preencha o seu CPF para salvar." }); return; }
     if (!cpfConfirmado && !cpfValido(cpf)) { setMsg({ ok: false, t: "Esse CPF não existe. Confira os números." }); return; }
+    if (govObrig && !data.tem_gov && !gov.trim()) { setMsg({ ok: false, t: "Informe a senha do gov.br para a gente consultar e trazer seus documentos." }); return; }
     setSalvando(true); setMsg(null);
     try {
       const corpo: Record<string, string> = { p_ref: refCarteira };
@@ -1099,8 +1101,8 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
           <p style={{ margin: "-4px 0 0", color: C.MUTED, fontSize: 11 }}>{cpfConfirmado ? "CPF ligado ao seu processo." : "Serve para a gente juntar com o seu processo."}</p>
 
           <div style={{ borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
-            <p style={{ margin: "0 0 6px", color: C.FG, fontSize: 13, fontWeight: 700 }}>Senha do gov.br (opcional)</p>
-            <p style={{ margin: "0 0 8px", color: C.MUTED, fontSize: 11, lineHeight: 1.6 }}>O login do gov.br é o seu CPF (acima). Se quiser, informe a senha para a assessoria consultar e trazer os documentos por você. {data.tem_gov ? "Senha já informada — preencha de novo só se mudou." : "Fica guardada só com a assessoria."}</p>
+            <p style={{ margin: "0 0 6px", color: C.FG, fontSize: 13, fontWeight: 700 }}>Senha do gov.br {govObrig ? "*" : "(opcional)"}</p>
+            <p style={{ margin: "0 0 8px", color: C.MUTED, fontSize: 11, lineHeight: 1.6 }}>O login do gov.br é o seu CPF (acima). {govObrig ? "Informe a senha para a assessoria consultar e trazer os seus documentos automaticamente." : "Se quiser, informe a senha para a assessoria consultar por você."} {data.tem_gov ? "Senha já informada — preencha de novo só se mudou." : "Fica guardada só com a assessoria."}</p>
             <div style={{ display: "flex", gap: 8 }}>
               <input value={gov} onChange={e => setGov(e.target.value)} type={verGov ? "text" : "password"} placeholder="Senha do gov.br" autoComplete="off" style={{ ...campo, flex: 1 }} />
               <button onClick={() => setVerGov(v => !v)} type="button" style={{ ...campo, width: "auto", padding: "0 12px", color: C.GOLD, cursor: "pointer" }}>{verGov ? "Ocultar" : "Ver"}</button>
