@@ -1042,9 +1042,11 @@ const TIPOS_ENVIO = [
 // Cliente só da carteira (2026-12-26, o usuário: "eles são clientes somente da carteira"): a PF só mostra o processo para o
 // gov.br do próprio dono, então o documento novo não chega sozinho. Aqui ele aprende a baixar e já coloca na carteira.
 const ONDE_SAIU = [
-  { nome: "Guia, CR ou CRAF pelo Portal da PF", url: "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes", passos: ["Entre com o seu gov.br.", "Abra Minhas solicitações.", "No processo pronto, toque na impressora para baixar o PDF."] },
-  { nome: "CR ou CRAF pelo Sinarm CAC", url: "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos", passos: ["Entre com o seu gov.br.", "Abra Solicitações, Pessoa Física, Lista de processos.", "No processo deferido, baixe o PDF do documento."] },
+  { nome: "Guia, CR ou CRAF — Portal da PF", url: "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes", passos: ["Toque em \"Entrar com gov.br\" e faça o seu login.", "Abra Minhas solicitações.", "No processo pronto, toque na impressora e salve o PDF."] },
+  { nome: "CR ou CRAF — Sinarm CAC", url: "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos", passos: ["Toque em \"Entrar com gov.br\" e faça o seu login.", "Abra Solicitações, Pessoa Física, Lista de processos.", "No processo deferido, salve o PDF do documento."] },
 ];
+// Cliente só da carteira (2026-12-26, o usuário: eles fazem o login no próprio gov.br): a página só direciona para o login
+// oficial do governo. A senha nunca passa pela gente; depois de baixar, o cliente envia o PDF aqui.
 function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando: boolean; aoEnviar: () => void }) {
   const [aberto, setAberto] = useState(vazia);
   return (
@@ -1054,15 +1056,18 @@ function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando
         <span aria-hidden style={{ color: C.GOLD, fontSize: 18, lineHeight: 1 }}>{aberto ? "–" : "+"}</span>
       </button>
       {aberto && (<>
-        <p style={{ margin: "6px 0 12px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
-          {vazia ? "Envie o CR, o CRAF e a guia de tráfego. Com eles aqui, a gente avisa antes de cada um vencer." : "Baixe o PDF no site da Polícia Federal e coloque aqui. O aviso de vencimento passa a valer para ele."}
+        <p style={{ margin: "6px 0 10px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
+          {vazia ? "Pegue o seu CR, CRAF e guia de tráfego no gov.br e traga para cá. Assim a gente avisa antes de cada um vencer." : "Entre no gov.br, baixe o PDF e coloque aqui. O aviso de vencimento passa a valer para ele."}
         </p>
-        {!enviando && <button onClick={aoEnviar} style={{ width: "100%", height: 42, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Já tenho o arquivo: enviar</button>}
+        <p style={{ margin: "0 0 12px", color: C.MUTED, fontSize: 11, lineHeight: 1.6, display: "flex", gap: 6 }}>
+          <span aria-hidden>🔒</span><span>Você entra no site do próprio governo. <b style={{ color: C.FG }}>A sua senha fica só com o gov.br</b>, nunca com a gente.</span>
+        </p>
+        {!enviando && <button onClick={aoEnviar} style={{ width: "100%", height: 42, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Já tenho o arquivo: enviar</button>}
         {ONDE_SAIU.map(o => (
           <details key={o.nome} style={{ marginTop: 10, borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
-            <summary style={{ color: C.GOLD, fontSize: 13, fontWeight: 600, cursor: "pointer", minHeight: 24 }}>{o.nome}</summary>
+            <summary style={{ color: C.FG, fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 24 }}>{o.nome}</summary>
             <ol style={{ margin: "8px 0 10px", paddingLeft: 20, color: C.FG, fontSize: 13, lineHeight: 1.7, listStyle: "decimal" }}>{o.passos.map(p => <li key={p}>{p}</li>)}<li>Volte aqui e envie o PDF.</li></ol>
-            <a href={o.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 36, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Abrir o site da PF</a>
+            <a href={o.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 16px", borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, textDecoration: "none" }}>Entrar no gov.br</a>
           </details>
         ))}
       </>)}
