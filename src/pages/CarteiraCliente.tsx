@@ -29,7 +29,7 @@ const TIPOS = [
 
 interface CartDoc { id?: string; tipo: string; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
 // deferidos: processos que mudaram para Deferido nos últimos 2 dias (get_carteira_v2); ficam no sininho e somem sozinhos
-interface CarteiraData { id: string; nome: string; cpf?: string; pago?: boolean; paga_ate?: string | null; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
+interface CarteiraData { id: string; nome: string; cpf?: string; telefone?: string; cpf_informado?: string; tem_gov?: boolean; pago?: boolean; paga_ate?: string | null; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -746,9 +746,8 @@ export default function CarteiraCliente() {
             <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
           {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
-          {/* cliente sem processo com a gente: ensina a trazer o documento novo */}
-          {data.pago && !salvoEm && !data.acompanhamento && <SaiuDocumento vazia={!data.docs?.length} enviando={enviarAberto}
-            aoEnviar={() => { setEnviarAberto(true); setTimeout(() => document.querySelector("[data-enviar-aberto]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80); }} />}
+          {/* o próprio cliente vê e edita os dados dele (2026-12-26) */}
+          {!salvoEm && <MeusDados refCarteira={id!} data={data} onSalvo={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, margin:"0 0 14px" }}>
@@ -1043,32 +1042,74 @@ const TIPOS_ENVIO = [
 // gov.br do próprio dono, então o documento novo não chega sozinho. Aqui ele aprende a baixar e já coloca na carteira.
 const GOV_PORTAL = "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes";
 const GOV_SINARM = "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos";
-// Cliente só da carteira (2026-12-26, o usuário: eles fazem o login no próprio gov.br): a página só direciona para o login
-// oficial do governo. Um botão só de entrar (2026-12-26, o usuário achou confuso ter dois); o Sinarm CAC fica como uma
-// linha de texto embaixo, para o caso menos comum. A senha nunca passa pela gente.
-function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando: boolean; aoEnviar: () => void }) {
-  const [aberto, setAberto] = useState(vazia);
-  const PASSOS = ['Toque em "Entrar no gov.br" aqui em cima e faça o seu login.', "Abra Minhas solicitações e toque no processo que está pronto.", "Toque na impressora e salve o PDF.", "Volte aqui e envie o PDF no botão de baixo."];
+// Cliente só da carteira (2026-12-26, o usuário: eles fazem o login no próprio gov.br): quadro pequeno (ele achou grande
+// demais). Um botão só de entrar; o passo a passo fica escondido e o Sinarm CAC é uma linha de texto. A senha fica no gov.
+// Aba "Meus dados" (2026-12-26, o usuário: "ele mesmo ter uma aba de configuração"): o cliente vê e edita nome, WhatsApp e
+// CPF. Pode, se quiser, informar a senha do gov.br para a assessoria consultar por ele — guardada só para a conta dona.
+function MeusDados({ refCarteira, data, onSalvo }: { refCarteira: string; data: CarteiraData; onSalvo: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const soNum = (v: string) => v.replace(/\D/g, "");
+  const mascCpf = (d: string) => d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, "$1-$2");
+  const [nome, setNome] = useState(data.nome || "");
+  const [tel, setTel] = useState(data.telefone || "");
+  const [cpf, setCpf] = useState(soNum(data.cpf || data.cpf_informado || ""));
+  const [gov, setGov] = useState("");
+  const [verGov, setVerGov] = useState(false);
+  const [usarGov, setUsarGov] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const cpfConfirmado = !!data.cpf;
+  const cpfValido = (d: string) => { if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false; const dig = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); return ((s * 10) % 11) % 10; }; return dig(9) === Number(d[9]) && dig(10) === Number(d[10]); };
+  const campo = { width: "100%", height: 42, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 15, padding: "0 12px", fontFamily: C.FONT } as const;
+  const salvar = async () => {
+    if (!cpfConfirmado && !cpf) { setMsg({ ok: false, t: "Preencha o seu CPF para salvar." }); return; }
+    if (!cpfConfirmado && !cpfValido(cpf)) { setMsg({ ok: false, t: "Esse CPF não existe. Confira os números." }); return; }
+    setSalvando(true); setMsg(null);
+    try {
+      const corpo: Record<string, string> = { p_ref: refCarteira };
+      if (nome.trim()) corpo.p_nome = nome.trim();
+      if (tel.trim()) corpo.p_telefone = tel.trim();
+      if (cpf && !cpfConfirmado) corpo.p_cpf = cpf;
+      if (gov.trim()) corpo.p_senha_gov = gov.trim();
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/atualizar_dados_carteira`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` }, body: JSON.stringify(corpo) });
+      const j = await r.json().catch(() => null);
+      if (!j?.ok) { const e = j?.erro; setMsg({ ok: false, t: e === "cpf" ? "Esse CPF não existe. Confira os números." : e === "telefone" ? "WhatsApp inválido. Use DDD + 9 + número." : e === "nome" ? "Digite o nome completo." : "Não consegui salvar agora." }); }
+      else { setMsg({ ok: true, t: "✅ Dados salvos." }); setGov(""); setUsarGov(false); setTimeout(onSalvo, 900); }
+    } catch { setMsg({ ok: false, t: "Confira a internet e tente de novo." }); }
+    finally { setSalvando(false); }
+  };
   return (
-    <div data-saiu-doc style={{ background: C.CARD, borderRadius: 16, padding: "14px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
-      <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ display: "flex", width: "100%", minHeight: 32, alignItems: "center", justifyContent: "space-between", gap: 10, padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
-        <span style={{ color: C.FG, fontSize: 14, fontWeight: 700 }}>{vazia ? "Coloque os seus documentos" : "Saiu documento novo?"}</span>
+    <div data-ocupado style={{ background: C.CARD, borderRadius: 16, padding: "14px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+      <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ display: "flex", width: "100%", minHeight: 30, alignItems: "center", justifyContent: "space-between", gap: 10, padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
+        <span style={{ color: C.FG, fontSize: 14, fontWeight: 700 }}>⚙️ Meus dados</span>
         <span aria-hidden style={{ color: C.GOLD, fontSize: 18, lineHeight: 1 }}>{aberto ? "–" : "+"}</span>
       </button>
-      {aberto && (<>
-        <p style={{ margin: "6px 0 10px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
-          {vazia ? "Pegue o seu CR, CRAF e guia de tráfego no gov.br e traga para cá. Assim a gente avisa antes de cada um vencer." : "Entre no gov.br, baixe o PDF e coloque aqui. O aviso de vencimento passa a valer para ele."}
-        </p>
-        <p style={{ margin: "0 0 12px", color: C.MUTED, fontSize: 11, lineHeight: 1.6, display: "flex", gap: 6 }}>
-          <span aria-hidden>🔒</span><span>Você entra no site do próprio governo. <b style={{ color: C.FG }}>A sua senha fica só com o gov.br</b>, nunca com a gente.</span>
-        </p>
-        <a href={GOV_PORTAL} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 15, fontWeight: 800, textDecoration: "none" }}>Entrar no gov.br</a>
-        <ol style={{ margin: "12px 0 10px", paddingLeft: 20, color: C.FG, fontSize: 13, lineHeight: 1.7, listStyle: "decimal" }}>{PASSOS.map(p => <li key={p}>{p}</li>)}</ol>
-        <p style={{ margin: "0 0 12px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
-          Seu CR ou CRAF saiu pelo Sinarm CAC? <a href={GOV_SINARM} target="_blank" rel="noopener noreferrer" style={{ color: C.GOLD, fontWeight: 700, textDecoration: "underline" }}>Entrar no Sinarm CAC</a>
-        </p>
-        {!enviando && <button onClick={aoEnviar} style={{ width: "100%", height: 42, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Já tenho o arquivo: enviar</button>}
-      </>)}
+      {aberto && (
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+          <label style={{ color: C.MUTED, fontSize: 12 }}>Nome completo
+            <input value={nome} onChange={e => setNome(e.target.value)} style={{ ...campo, marginTop: 4 }} /></label>
+          <label style={{ color: C.MUTED, fontSize: 12 }}>WhatsApp
+            <input value={tel} onChange={e => setTel(e.target.value)} placeholder="(92) 99999-9999" inputMode="tel" style={{ ...campo, marginTop: 4 }} /></label>
+          <label style={{ color: C.MUTED, fontSize: 12 }}>CPF *
+            <input value={mascCpf(cpf)} onChange={e => setCpf(soNum(e.target.value))} placeholder="000.000.000-00" inputMode="numeric" readOnly={cpfConfirmado} style={{ ...campo, marginTop: 4, opacity: cpfConfirmado ? 0.7 : 1 }} /></label>
+          <p style={{ margin: "-4px 0 0", color: C.MUTED, fontSize: 11 }}>{cpfConfirmado ? "CPF ligado ao seu processo." : "Serve para a gente juntar com o seu processo."}</p>
+
+          {!usarGov && !data.tem_gov && <button onClick={() => setUsarGov(true)} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: C.FONT }}>Quero que a assessoria consulte por mim</button>}
+          {(usarGov || data.tem_gov) && (
+            <div style={{ borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
+              <p style={{ margin: "0 0 6px", color: C.FG, fontSize: 13, fontWeight: 700 }}>Acesso gov.br (opcional)</p>
+              <p style={{ margin: "0 0 8px", color: C.MUTED, fontSize: 11, lineHeight: 1.6 }}>Login do gov.br é o seu CPF (acima). Informe a senha para a assessoria consultar e trazer os documentos por você. {data.tem_gov ? "Senha já informada — preencha de novo só se mudou." : "Fica guardada só com a assessoria."}</p>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input value={gov} onChange={e => setGov(e.target.value)} type={verGov ? "text" : "password"} placeholder="Senha do gov.br" autoComplete="off" style={{ ...campo, flex: 1 }} />
+                <button onClick={() => setVerGov(v => !v)} type="button" style={{ ...campo, width: "auto", padding: "0 12px", color: C.GOLD, cursor: "pointer" }}>{verGov ? "Ocultar" : "Ver"}</button>
+              </div>
+            </div>
+          )}
+
+          <button onClick={salvar} disabled={salvando} style={{ height: 44, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, cursor: salvando ? "wait" : "pointer", opacity: salvando ? 0.6 : 1, fontFamily: C.FONT }}>{salvando ? "Salvando…" : "Salvar"}</button>
+          {msg && <p style={{ margin: 0, color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.t}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -1102,6 +1143,12 @@ function EnviarDocCarteira({ idCarteira, aoEnviar, aoFechar }: { idCarteira: str
   return (
     <div data-ocupado data-enviar-aberto style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
+      <p style={{ color: C.MUTED, fontSize: 11, margin: "0 0 6px" }}>Pegar no gov.br (a sua senha fica só com o governo):</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+        <a href={GOV_PORTAL} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 130px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 38, padding: "0 10px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>Entrar no Portal PF</a>
+        <a href={GOV_SINARM} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 130px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 38, padding: "0 10px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>Entrar no Sinarm CAC</a>
+      </div>
+      <p style={{ color: C.MUTED, fontSize: 11, margin: "10px 0 4px" }}>Depois de baixar, envie o arquivo aqui:</p>
       <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual documento?</label>
       <select value={tipo} onChange={e => { setTipo(e.target.value); setMsg(null); }} style={{ ...campo, marginBottom: 10 }}>
         {TIPOS_ENVIO.map(t => <option key={t.key} value={t.key} style={{ background: "#131110" }}>{t.label}</option>)}

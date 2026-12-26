@@ -19,7 +19,7 @@ const TIPOS: { key: TipoCarteira; label: string }[] = [
   { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "Guia" }, { key: "cert", label: "Certificado" },
 ];
 export interface DocPainel { id: string; tipo: TipoCarteira; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number }
-export interface ClientePainel { id: string; nome: string; telefone?: string; cpf?: string; docs?: DocPainel[] }
+export interface ClientePainel { id: string; nome: string; telefone?: string; cpf?: string; senha_gov?: string | null; docs?: DocPainel[] }
 
 const url = (p: string) => supabase.storage.from(BUCKET).getPublicUrl(p).data.publicUrl;
 const ehPdf = (d: DocPainel) => /\.pdf$/i.test(d.arquivo_path) || /\.pdf$/i.test(d.arquivo_nome || "");
@@ -77,6 +77,7 @@ export function PainelCarteira({ cliente, tipoInicial, onMudou, onClose }: {
   const [aberto, setAberto] = useState<string | null>(() => (tipoInicial ? docs.find(d => d.tipo === tipoInicial) : docs[0])?.id ?? null);
   const [novoTipo, setNovoTipo] = useState<TipoCarteira>(tipoInicial ?? "cr");
   const [ocupado, setOcupado] = useState(false);
+  const [verGov, setVerGov] = useState(false);
   const doc = docs.find(d => d.id === aberto) ?? null;
 
   const [val, setVal] = useState(""), [serie, setSerie] = useState(""), [arma, setArma] = useState("");
@@ -183,6 +184,15 @@ export function PainelCarteira({ cliente, tipoInicial, onMudou, onClose }: {
       <label className="block text-xs text-muted-foreground">Nome<input value={nome} onChange={e => setNome(e.target.value)} className={campo + " mt-1 text-foreground"} /></label>
       <label className="block text-xs text-muted-foreground">WhatsApp<input value={tel} onChange={e => setTel(e.target.value)} placeholder="(92) 99999-9999" className={campo + " mt-1 text-foreground"} /></label>
       <label className="block text-xs text-muted-foreground">CPF<input value={cpf} onChange={e => setCpf(e.target.value)} placeholder="000.000.000-00" className={campo + " mt-1 text-foreground"} /></label>
+              {cliente.senha_gov && (
+                <label className="block text-xs text-muted-foreground">Senha gov.br (o cliente informou)
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input readOnly value={verGov ? (cliente.senha_gov || "") : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"} className={campo + " flex-1 text-foreground"} />
+                    <button type="button" onClick={() => setVerGov(v => !v)} className="rounded-lg border border-border px-2.5 py-2 text-xs text-muted-foreground hover:text-primary">{verGov ? "Ocultar" : "Ver"}</button>
+                    <button type="button" onClick={() => { navigator.clipboard?.writeText(cliente.senha_gov || ""); toast.success("Senha copiada."); }} className="rounded-lg border border-border px-2.5 py-2 text-xs text-muted-foreground hover:text-primary">Copiar</button>
+                  </div>
+                </label>
+              )}
     </div>
   );
   return (

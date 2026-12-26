@@ -27,7 +27,7 @@ const TIPOS = [
 type TipoKey = "cr" | "craf" | "gt" | "cert";
 
 interface CartDoc { id: string; tipo: TipoKey; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
-interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; owner_id?: string; telArmas?: string; cpf_informado?: string | null; nomeArmas?: string; duas?: boolean; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
+interface CartCliente { id: string; codigo?: string; nome: string; telefone?: string; cpf?: string; paga_ate?: string | null; origem?: string | null; owner_id?: string; telArmas?: string; senha_gov?: string | null; cpf_informado?: string | null; nomeArmas?: string; duas?: boolean; envio?: { etapa: string; em: string }; docs?: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -702,7 +702,7 @@ export default function CarteiraDIgital() {
   };
 
   const load = async () => {
-    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, cpf_informado, paga_ate, origem, owner_id").order("nome");
+    const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, cpf_informado, senha_gov, paga_ate, origem, owner_id").order("nome");
     if (!cs) { setLoading(false); return; }
     const ids = cs.map(c => c.id);
     let ds: CartDoc[] | null = null;
