@@ -636,7 +636,13 @@ export default function CarteiraCliente() {
                 </button>
               )}
             </div>
-              {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
+              {/* o acompanhar também baixa os documentos para a carteira (2026-12-26, o usuário pediu avisar) */}
+            {data.acompanhamento && data.pago !== false && (
+              <p style={{ margin:"8px 0 0", color:FG_MUTED, fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
+                No <b style={{ color:FG }}>Acompanhar processo</b> a gente consulta o andamento na Polícia Federal e <b style={{ color:FG }}>traz os documentos prontos</b> (guia de tráfego, CR e CRAF) para a sua carteira.
+              </p>
+            )}
+            {/* carteira não paga: deixa claro que o acompanhamento é grátis (o usuário pediu, 2026-12-20) */}
               {data.acompanhamento && data.pago === false && (
                 <p style={{ margin:"8px 0 0", color:"#5fda8a", fontSize:11, lineHeight:1.5, fontFamily:FONT }}>
                   ☝️ Processo feito pela nossa assessoria: você acompanha <b>grátis</b> aqui pelo sistema, sem pagar o CAC em Dia.
@@ -1046,8 +1052,6 @@ const TIPOS_ENVIO = [
 ];
 // Cliente só da carteira (2026-12-26, o usuário: "eles são clientes somente da carteira"): a PF só mostra o processo para o
 // gov.br do próprio dono, então o documento novo não chega sozinho. Aqui ele aprende a baixar e já coloca na carteira.
-const GOV_PORTAL = "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes";
-const GOV_SINARM = "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos";
 // Cliente só da carteira (2026-12-26, o usuário: eles fazem o login no próprio gov.br): quadro pequeno (ele achou grande
 // demais). Um botão só de entrar; o passo a passo fica escondido e o Sinarm CAC é uma linha de texto. A senha fica no gov.
 // Aba "Meus dados" (2026-12-26, o usuário: "ele mesmo ter uma aba de configuração"): o cliente vê e edita nome, WhatsApp e
@@ -1146,12 +1150,6 @@ function EnviarDocCarteira({ idCarteira, aoEnviar, aoFechar }: { idCarteira: str
   return (
     <div data-ocupado data-enviar-aberto style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
-      <p style={{ color: C.MUTED, fontSize: 11, margin: "0 0 6px" }}>Pegar no gov.br (a sua senha fica só com o governo):</p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-        <a href={GOV_PORTAL} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 130px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 38, padding: "0 10px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>Entrar no Portal PF</a>
-        <a href={GOV_SINARM} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 130px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 38, padding: "0 10px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "none" }}>Entrar no Sinarm CAC</a>
-      </div>
-      <p style={{ color: C.MUTED, fontSize: 11, margin: "10px 0 4px" }}>Depois de baixar, envie o arquivo aqui:</p>
       <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual documento?</label>
       <select value={tipo} onChange={e => { setTipo(e.target.value); setMsg(null); }} style={{ ...campo, marginBottom: 10 }}>
         {TIPOS_ENVIO.map(t => <option key={t.key} value={t.key} style={{ background: "#131110" }}>{t.label}</option>)}
