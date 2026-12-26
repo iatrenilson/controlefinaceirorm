@@ -1060,7 +1060,6 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
   const [cpf, setCpf] = useState(soNum(data.cpf || data.cpf_informado || ""));
   const [gov, setGov] = useState("");
   const [verGov, setVerGov] = useState(false);
-  const [usarGov, setUsarGov] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const cpfConfirmado = !!data.cpf;
@@ -1079,7 +1078,7 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/atualizar_dados_carteira`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` }, body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => null);
       if (!j?.ok) { const e = j?.erro; setMsg({ ok: false, t: e === "cpf" ? "Esse CPF não existe. Confira os números." : e === "telefone" ? "WhatsApp inválido. Use DDD + 9 + número." : e === "nome" ? "Digite o nome completo." : "Não consegui salvar agora." }); }
-      else { setMsg({ ok: true, t: "✅ Dados salvos." }); setGov(""); setUsarGov(false); setTimeout(() => { onSalvo(); onClose(); }, 900); }
+      else { setMsg({ ok: true, t: "✅ Dados salvos." }); setGov(""); setTimeout(() => { onSalvo(); onClose(); }, 900); }
     } catch { setMsg({ ok: false, t: "Confira a internet e tente de novo." }); }
     finally { setSalvando(false); }
   };
@@ -1099,17 +1098,14 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
             <input value={mascCpf(cpf)} onChange={e => setCpf(soNum(e.target.value))} placeholder="000.000.000-00" inputMode="numeric" readOnly={cpfConfirmado} style={{ ...campo, marginTop: 4, opacity: cpfConfirmado ? 0.7 : 1 }} /></label>
           <p style={{ margin: "-4px 0 0", color: C.MUTED, fontSize: 11 }}>{cpfConfirmado ? "CPF ligado ao seu processo." : "Serve para a gente juntar com o seu processo."}</p>
 
-          {!usarGov && !data.tem_gov && <button onClick={() => setUsarGov(true)} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: C.GOLD, fontSize: 12, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: C.FONT }}>Quero que a assessoria consulte por mim</button>}
-          {(usarGov || data.tem_gov) && (
-            <div style={{ borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
-              <p style={{ margin: "0 0 6px", color: C.FG, fontSize: 13, fontWeight: 700 }}>Acesso gov.br (opcional)</p>
-              <p style={{ margin: "0 0 8px", color: C.MUTED, fontSize: 11, lineHeight: 1.6 }}>Login do gov.br é o seu CPF (acima). Informe a senha para a assessoria consultar e trazer os documentos por você. {data.tem_gov ? "Senha já informada — preencha de novo só se mudou." : "Fica guardada só com a assessoria."}</p>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input value={gov} onChange={e => setGov(e.target.value)} type={verGov ? "text" : "password"} placeholder="Senha do gov.br" autoComplete="off" style={{ ...campo, flex: 1 }} />
-                <button onClick={() => setVerGov(v => !v)} type="button" style={{ ...campo, width: "auto", padding: "0 12px", color: C.GOLD, cursor: "pointer" }}>{verGov ? "Ocultar" : "Ver"}</button>
-              </div>
+          <div style={{ borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
+            <p style={{ margin: "0 0 6px", color: C.FG, fontSize: 13, fontWeight: 700 }}>Senha do gov.br (opcional)</p>
+            <p style={{ margin: "0 0 8px", color: C.MUTED, fontSize: 11, lineHeight: 1.6 }}>O login do gov.br é o seu CPF (acima). Se quiser, informe a senha para a assessoria consultar e trazer os documentos por você. {data.tem_gov ? "Senha já informada — preencha de novo só se mudou." : "Fica guardada só com a assessoria."}</p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input value={gov} onChange={e => setGov(e.target.value)} type={verGov ? "text" : "password"} placeholder="Senha do gov.br" autoComplete="off" style={{ ...campo, flex: 1 }} />
+              <button onClick={() => setVerGov(v => !v)} type="button" style={{ ...campo, width: "auto", padding: "0 12px", color: C.GOLD, cursor: "pointer" }}>{verGov ? "Ocultar" : "Ver"}</button>
             </div>
-          )}
+          </div>
 
           <button onClick={salvar} disabled={salvando} style={{ height: 44, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, cursor: salvando ? "wait" : "pointer", opacity: salvando ? 0.6 : 1, fontFamily: C.FONT }}>{salvando ? "Salvando…" : "Salvar"}</button>
           {msg && <p style={{ margin: 0, color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.t}</p>}
