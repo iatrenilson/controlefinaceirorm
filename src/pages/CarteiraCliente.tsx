@@ -1041,14 +1041,14 @@ const TIPOS_ENVIO = [
 ];
 // Cliente só da carteira (2026-12-26, o usuário: "eles são clientes somente da carteira"): a PF só mostra o processo para o
 // gov.br do próprio dono, então o documento novo não chega sozinho. Aqui ele aprende a baixar e já coloca na carteira.
-const ONDE_SAIU = [
-  { nome: "Guia, CR ou CRAF — Portal da PF", url: "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes", passos: ["Toque em \"Entrar com gov.br\" e faça o seu login.", "Abra Minhas solicitações.", "No processo pronto, toque na impressora e salve o PDF."] },
-  { nome: "CR ou CRAF — Sinarm CAC", url: "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos", passos: ["Toque em \"Entrar com gov.br\" e faça o seu login.", "Abra Solicitações, Pessoa Física, Lista de processos.", "No processo deferido, salve o PDF do documento."] },
-];
+const GOV_PORTAL = "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes";
+const GOV_SINARM = "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos";
 // Cliente só da carteira (2026-12-26, o usuário: eles fazem o login no próprio gov.br): a página só direciona para o login
-// oficial do governo. A senha nunca passa pela gente; depois de baixar, o cliente envia o PDF aqui.
+// oficial do governo. Um botão só de entrar (2026-12-26, o usuário achou confuso ter dois); o Sinarm CAC fica como uma
+// linha de texto embaixo, para o caso menos comum. A senha nunca passa pela gente.
 function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando: boolean; aoEnviar: () => void }) {
   const [aberto, setAberto] = useState(vazia);
+  const PASSOS = ['Toque em "Entrar no gov.br" aqui em cima e faça o seu login.', "Abra Minhas solicitações e toque no processo que está pronto.", "Toque na impressora e salve o PDF.", "Volte aqui e envie o PDF no botão de baixo."];
   return (
     <div data-saiu-doc style={{ background: C.CARD, borderRadius: 16, padding: "14px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ display: "flex", width: "100%", minHeight: 32, alignItems: "center", justifyContent: "space-between", gap: 10, padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
@@ -1062,14 +1062,12 @@ function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando
         <p style={{ margin: "0 0 12px", color: C.MUTED, fontSize: 11, lineHeight: 1.6, display: "flex", gap: 6 }}>
           <span aria-hidden>🔒</span><span>Você entra no site do próprio governo. <b style={{ color: C.FG }}>A sua senha fica só com o gov.br</b>, nunca com a gente.</span>
         </p>
+        <a href={GOV_PORTAL} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 15, fontWeight: 800, textDecoration: "none" }}>Entrar no gov.br</a>
+        <ol style={{ margin: "12px 0 10px", paddingLeft: 20, color: C.FG, fontSize: 13, lineHeight: 1.7, listStyle: "decimal" }}>{PASSOS.map(p => <li key={p}>{p}</li>)}</ol>
+        <p style={{ margin: "0 0 12px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
+          Seu CR ou CRAF saiu pelo Sinarm CAC? <a href={GOV_SINARM} target="_blank" rel="noopener noreferrer" style={{ color: C.GOLD, fontWeight: 700, textDecoration: "underline" }}>Entrar no Sinarm CAC</a>
+        </p>
         {!enviando && <button onClick={aoEnviar} style={{ width: "100%", height: 42, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Já tenho o arquivo: enviar</button>}
-        {ONDE_SAIU.map(o => (
-          <details key={o.nome} style={{ marginTop: 10, borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
-            <summary style={{ color: C.FG, fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 24 }}>{o.nome}</summary>
-            <ol style={{ margin: "8px 0 10px", paddingLeft: 20, color: C.FG, fontSize: 13, lineHeight: 1.7, listStyle: "decimal" }}>{o.passos.map(p => <li key={p}>{p}</li>)}<li>Volte aqui e envie o PDF.</li></ol>
-            <a href={o.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 16px", borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, textDecoration: "none" }}>Entrar no gov.br</a>
-          </details>
-        ))}
       </>)}
     </div>
   );
