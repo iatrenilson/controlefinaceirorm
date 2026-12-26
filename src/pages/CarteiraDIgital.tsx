@@ -5,12 +5,13 @@ import { norm } from "@/lib/utils";
 import { nomeNoLink, ofertaComLink } from "@/lib/vendedores";
 import { buscarClientes, casaComBusca } from "@/lib/buscaCliente";
 import { supabase } from "@/integrations/supabase/client";
-import { Copy, Check, ExternalLink, Wallet, Plus, Trash2, FileText, Pencil, X } from "lucide-react";
+import { Copy, Check, ExternalLink, Wallet, Plus, Trash2, FileText, Pencil, X, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { mensagemCarteira } from "@/components/BotaoCarteira";
 import { useMarca } from "@/lib/marca";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PainelCarteira } from "@/components/PainelCarteira";
 
 const BUCKET = "carteira-docs";
@@ -42,16 +43,11 @@ function CopyLinkBtn({ clienteId }: { clienteId: string }) {
     navigator.clipboard.writeText(mensagemCarteira(link, marca.nome)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
   };
   return (
-    <div className="flex items-center gap-1">
-      <button onClick={copy} title="Copiar link" className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
-        {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
-        {copied ? "Copiado!" : "Link"}
-      </button>
-      <a href={`${window.location.origin}${import.meta.env.BASE_URL}carteira/${clienteId}`} target="_blank" rel="noopener noreferrer"
-        className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Abrir carteira">
-        <ExternalLink className="h-3.5 w-3.5" />
-      </a>
-    </div>
+    <button onClick={copy} title="Copiar a mensagem com o link da carteira"
+      className="flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+      {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? "Copiado!" : "Copiar link"}
+    </button>
   );
 }
 
@@ -756,7 +752,7 @@ export default function CarteiraDIgital() {
     setParams({}, { replace: true });
     if (editar) {
       const c = clientes.find(x => x.id === editar);
-      if (c) setDialog(c); else toast.error("Carteira não encontrada.");
+      if (c) setPainel({ id: c.id }); else toast.error("Carteira não encontrada.");
     } else if (novo) {
       supabase.from("declaracao_clientes").select("id, nome, cpf, telefone").eq("id", novo).maybeSingle()
         .then(({ data }) => { setPreset((data as SinarmCliente) ?? null); setDialog("novo"); });
@@ -861,7 +857,7 @@ export default function CarteiraDIgital() {
           );
         })}
       </div>
-      {grupo === "semtel" && <p className="-mt-2 mb-3 text-xs text-muted-foreground">Estes não recebem a cobrança nem a oferta pelo WhatsApp. Cadastre o número no ✏️ de cada um.</p>}
+      {grupo === "semtel" && <p className="-mt-2 mb-3 text-xs text-muted-foreground">Estes não recebem a cobrança nem a oferta pelo WhatsApp. Clique no cliente e escreva o número.</p>}
 
       {loading ? (
         <p className="text-muted-foreground text-sm text-center py-10">Carregando...</p>
@@ -874,69 +870,57 @@ export default function CarteiraDIgital() {
       ) : (
         <div className="space-y-2">
           {filtrados.map(c => {
-            const docsOk = TIPOS.filter(t => c.docs?.some(d => d.tipo === t.key));
+            const paga = estaPaga(c), guias = c.docs?.filter(d => d.tipo === "gt").length ?? 0;
+            const tipos = TIPOS.filter(t => c.docs?.some(d => d.tipo === t.key));
+            const dia = (v: string, ano = true) => new Date(v).toLocaleDateString("pt-BR", { timeZone: "America/Manaus", day: "2-digit", month: "2-digit", ...(ano ? { year: "numeric" } : {}) });
+            // cada coisa num lugar só (2026-12-26, o usuário: "está tendo botões com a mesma função"): clicar no cartão abre e
+            // edita; no documento, abre nele; o resto, que se usa pouco, fica nos três pontos
             return (
-              <div key={c.id} className="p-3 rounded-xl border bg-card border-border hover:border-primary/30 transition-colors">
+              <div key={c.id} onClick={e => { if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("button,a")) setPainel({ id: c.id }); }}
+                className="cursor-pointer rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/40">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button onClick={() => setPainel({ id: c.id })} title="Abrir a carteira" className="min-w-0 truncate text-left text-sm font-medium hover:text-primary hover:underline">{c.nome}</button>
-                      {c.owner_id && euId && c.owner_id !== euId && (
-                        <span className="shrink-0 rounded border border-violet-400/40 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">👥 {nomeConta(c.owner_id)}</span>
-                      )}
-                      {/* mensagem da carteira já mandada pelo WhatsApp (2026-12-21, o usuário pediu para saber ao lado do nome) */}
-                      {c.envio && (
-                        <span title={`Mandada pelo WhatsApp em ${new Date(c.envio.em).toLocaleString("pt-BR", { timeZone: "America/Manaus" })}`}
-                          className="shrink-0 rounded border border-green-500/40 bg-green-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-green-400">
-                          📨 {({ oferta: "Oferta", antes: "Cobrança (3 dias antes)", dia: "Cobrança (no dia)", depois: "Cobrança (vencida)" } as Record<string, string>)[c.envio.etapa] || "Mensagem"} enviada {new Date(c.envio.em).toLocaleDateString("pt-BR", { timeZone: "America/Manaus", day: "2-digit", month: "2-digit" })}
-                        </span>
-                      )}
-                    </div>
-                    {c.telefone
-                      ? <p className="text-xs text-muted-foreground">{c.telefone}{c.origem === "link" && <span className="ml-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-1 text-[10px] font-semibold text-sky-400">pelo link</span>}</p>
-                      : c.telArmas
-                        ? <p className="text-xs text-muted-foreground">{c.telArmas} <span className="text-[10px] opacity-70">(do cadastro Clientes Armas)</span></p>
-                        : <p className="text-xs font-semibold text-amber-500">⚠️ Sem número de WhatsApp</p>}
-                    {(c.duas || (c.nomeArmas && !c.cpf)) && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs">
-                        <span className="min-w-0 flex-1 basis-40">{c.duas ? "Este cliente tem duas carteiras com o mesmo CPF." : <>Digitou o CPF de <b>{c.nomeArmas}</b>, com outro celular. Confirme com ele.</>}</span>
-                        <button onClick={() => ligar(c)} className="rounded-md bg-sky-500/20 px-2.5 py-1.5 font-semibold text-sky-300 hover:bg-sky-500/30">{c.duas ? "Juntar" : "É ele mesmo"}</button>
-                      </div>
-                    )}
-                    {(() => {
-                      const paga = estaPaga(c);
-                      return (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className={`rounded border px-1.5 py-0.5 font-semibold ${paga ? "border-green-500/40 bg-green-500/10 text-green-400" : "border-red-500/40 bg-red-500/10 text-red-400"}`}>
-                            {paga ? `Paga até ${new Date(c.paga_ate!).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}` : "Não paga (só processo)"}
-                          </span>
-                          <button onClick={() => liberar30(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+30 dias</button>
-                          <button onClick={() => darDias(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-primary/40 hover:text-primary">+ dias…</button>
-                          {paga && <button onClick={() => bloquear(c)} className="rounded border px-1.5 py-0.5 text-muted-foreground hover:border-red-500/40 hover:text-red-400">Bloquear</button>}
-                        </div>
-                      );
-                    })()}
-                    <div className="flex gap-1 mt-1.5 flex-wrap">
-                      {TIPOS.map(t => {
-                        const ok = c.docs?.some(d => d.tipo === t.key);
-                        return (
-                          <button key={t.key} onClick={() => setPainel({ id: c.id, tipo: t.key })} title={ok ? `Abrir e editar: ${t.desc}` : `Colocar: ${t.desc}`}
-                            className={`text-[11px] font-semibold px-2 py-1 rounded border transition-colors ${ok ? "text-primary bg-primary/10 border-primary/30 hover:bg-primary/25" : "text-muted-foreground/60 bg-muted/20 border-muted/20 hover:border-primary/40 hover:text-primary"}`}>
-                            {ok ? "" : "+ "}{t.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-0.5 flex-shrink-0">
+                  <button onClick={() => setPainel({ id: c.id })} className="min-w-0 flex-1 break-words pt-1.5 text-left text-sm font-semibold hover:text-primary">{c.nome}</button>
+                  <div className="flex flex-shrink-0 items-center">
                     <CopyLinkBtn clienteId={c.codigo || c.id} />
-                    <button onClick={() => setDialog(c)} className="p-1.5 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Editar">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button onClick={() => handleDelete(c.id)} className="p-1.5 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Remover">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger aria-label={`Mais opções de ${c.nome}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"><MoreVertical className="h-4 w-4" /></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuItem asChild><a href={`${window.location.origin}${import.meta.env.BASE_URL}carteira/${c.codigo || c.id}`} target="_blank" rel="noopener noreferrer">Ver como o cliente vê</a></DropdownMenuItem>
+                        {guias > 1 && <DropdownMenuItem onSelect={() => setDialog(c)}>Mudar a ordem das guias</DropdownMenuItem>}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => liberar30(c)}>Liberar mais 30 dias</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => darDias(c)}>Liberar outros dias…</DropdownMenuItem>
+                        {paga && <DropdownMenuItem onSelect={() => bloquear(c)}>Bloquear a carteira</DropdownMenuItem>}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => handleDelete(c.id)} className="text-red-400 focus:text-red-400">Excluir cliente</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
+                </div>
+                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className={`font-semibold ${paga ? "text-green-400" : "text-red-400"}`}>{paga ? `Paga até ${dia(c.paga_ate!)}` : "Não paga"}</span>
+                  {c.telefone || c.telArmas
+                    ? <span title={c.telefone ? undefined : "Número do cadastro em Clientes Armas"}>{c.telefone || c.telArmas}</span>
+                    : <span className="font-semibold text-amber-500">Sem WhatsApp</span>}
+                  {c.origem === "link" && <span className="text-sky-400">Veio pelo link</span>}
+                  {/* mensagem já mandada pelo WhatsApp (2026-12-21, o usuário pediu para saber) */}
+                  {c.envio && <span>{({ oferta: "Oferta", antes: "Cobrança (3 dias antes)", dia: "Cobrança (no dia)", depois: "Cobrança (vencida)" } as Record<string, string>)[c.envio.etapa] || "Mensagem"} enviada {dia(c.envio.em, false)}</span>}
+                  {c.owner_id && euId && c.owner_id !== euId && <span className="text-violet-300">Conta: {nomeConta(c.owner_id)}</span>}
+                </p>
+                {(c.duas || (c.nomeArmas && !c.cpf)) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs">
+                    <span className="min-w-0 flex-1 basis-40">{c.duas ? "Este cliente tem duas carteiras com o mesmo CPF." : <>Digitou o CPF de <b>{c.nomeArmas}</b>, com outro celular. Confirme com ele.</>}</span>
+                    <button onClick={() => ligar(c)} className="rounded-md bg-sky-500/20 px-2.5 py-1.5 font-semibold text-sky-300 hover:bg-sky-500/30">{c.duas ? "Juntar" : "É ele mesmo"}</button>
+                  </div>
+                )}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {tipos.map(t => (
+                    <button key={t.key} onClick={() => setPainel({ id: c.id, tipo: t.key })} title={`Abrir: ${t.desc}`}
+                      className="min-h-8 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/25">
+                      {({ cr: "CR", craf: "CRAF", gt: "Guia", cert: "Certificado" })[t.key]}
+                    </button>
+                  ))}
+                  {!tipos.length && <button onClick={() => setPainel({ id: c.id })} className="min-h-8 rounded-lg border border-dashed border-primary/40 px-3 text-xs font-semibold text-primary hover:bg-primary/10">+ Colocar documento</button>}
                 </div>
               </div>
             );
