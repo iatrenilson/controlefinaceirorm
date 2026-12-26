@@ -746,6 +746,9 @@ export default function CarteiraCliente() {
             <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
           {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
+          {/* cliente sem processo com a gente: ensina a trazer o documento novo */}
+          {data.pago && !salvoEm && !data.acompanhamento && <SaiuDocumento vazia={!data.docs?.length} enviando={enviarAberto}
+            aoEnviar={() => { setEnviarAberto(true); setTimeout(() => document.querySelector("[data-enviar-aberto]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80); }} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, margin:"0 0 14px" }}>
@@ -1034,8 +1037,38 @@ function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pa
 // Vai pela função carteira-enviar (confere se está paga, PDF/foto até 10 MB). Do PDF, lê validade e nº de série no
 // próprio celular, igual ao envio pelo sistema, para os avisos de vencimento funcionarem. Entra direto na carteira.
 const TIPOS_ENVIO = [
-  { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "GT (Guia de Tráfego)" }, { key: "cert", label: "Certificado" },
+  { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "Guia de tráfego" }, { key: "cert", label: "Certificado" },
 ];
+// Cliente só da carteira (2026-12-26, o usuário: "eles são clientes somente da carteira"): a PF só mostra o processo para o
+// gov.br do próprio dono, então o documento novo não chega sozinho. Aqui ele aprende a baixar e já coloca na carteira.
+const ONDE_SAIU = [
+  { nome: "Guia, CR ou CRAF pelo Portal da PF", url: "https://portal.pf.gov.br/portal-web-externo/#/solicitacoes", passos: ["Entre com o seu gov.br.", "Abra Minhas solicitações.", "No processo pronto, toque na impressora para baixar o PDF."] },
+  { nome: "CR ou CRAF pelo Sinarm CAC", url: "https://servicos.pf.gov.br/sisgcorp-cliente-web-externo/#/listar-processos", passos: ["Entre com o seu gov.br.", "Abra Solicitações, Pessoa Física, Lista de processos.", "No processo deferido, baixe o PDF do documento."] },
+];
+function SaiuDocumento({ vazia, enviando, aoEnviar }: { vazia: boolean; enviando: boolean; aoEnviar: () => void }) {
+  const [aberto, setAberto] = useState(vazia);
+  return (
+    <div data-saiu-doc style={{ background: C.CARD, borderRadius: 16, padding: "14px 18px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+      <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ display: "flex", width: "100%", minHeight: 32, alignItems: "center", justifyContent: "space-between", gap: 10, padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "left", fontFamily: C.FONT }}>
+        <span style={{ color: C.FG, fontSize: 14, fontWeight: 700 }}>{vazia ? "Coloque os seus documentos" : "Saiu documento novo?"}</span>
+        <span aria-hidden style={{ color: C.GOLD, fontSize: 18, lineHeight: 1 }}>{aberto ? "–" : "+"}</span>
+      </button>
+      {aberto && (<>
+        <p style={{ margin: "6px 0 12px", color: C.MUTED, fontSize: 12, lineHeight: 1.6 }}>
+          {vazia ? "Envie o CR, o CRAF e a guia de tráfego. Com eles aqui, a gente avisa antes de cada um vencer." : "Baixe o PDF no site da Polícia Federal e coloque aqui. O aviso de vencimento passa a valer para ele."}
+        </p>
+        {!enviando && <button onClick={aoEnviar} style={{ width: "100%", height: 42, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Já tenho o arquivo: enviar</button>}
+        {ONDE_SAIU.map(o => (
+          <details key={o.nome} style={{ marginTop: 10, borderTop: `1px solid ${C.BORDA}`, paddingTop: 10 }}>
+            <summary style={{ color: C.GOLD, fontSize: 13, fontWeight: 600, cursor: "pointer", minHeight: 24 }}>{o.nome}</summary>
+            <ol style={{ margin: "8px 0 10px", paddingLeft: 20, color: C.FG, fontSize: 13, lineHeight: 1.7, listStyle: "decimal" }}>{o.passos.map(p => <li key={p}>{p}</li>)}<li>Volte aqui e envie o PDF.</li></ol>
+            <a href={o.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 36, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.GOLD}`, color: C.GOLD, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Abrir o site da PF</a>
+          </details>
+        ))}
+      </>)}
+    </div>
+  );
+}
 function EnviarDocCarteira({ idCarteira, aoEnviar, aoFechar }: { idCarteira: string; aoEnviar: () => void; aoFechar: () => void }) {
   const [tipo, setTipo] = useState("cr");
   const [arma, setArma] = useState("");
@@ -1064,7 +1097,7 @@ function EnviarDocCarteira({ idCarteira, aoEnviar, aoFechar }: { idCarteira: str
   };
   const campo = { width: "100%", height: 38, borderRadius: 10, border: `1px solid ${C.BORDA}`, background: "rgba(255,255,255,0.03)", color: C.FG, fontSize: 13, padding: "0 10px", fontFamily: C.FONT } as const;
   return (
-    <div data-ocupado style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
+    <div data-ocupado data-enviar-aberto style={{ background: C.CARD, borderRadius: 14, padding: "14px 16px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ color: C.GOLD, fontSize: 10, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.18em", fontWeight: 700 }}>📤 Enviar documento</p>
       <label style={{ display: "block", color: C.MUTED, fontSize: 11, marginBottom: 4 }}>Qual documento?</label>
       <select value={tipo} onChange={e => { setTipo(e.target.value); setMsg(null); }} style={{ ...campo, marginBottom: 10 }}>

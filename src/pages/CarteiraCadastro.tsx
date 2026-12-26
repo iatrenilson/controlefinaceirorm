@@ -32,6 +32,15 @@ function erroNome(n: string): string {
   if (t.split(" ").length < 2 || t.length < 5) return "Digite o nome completo, com sobrenome.";
   return "";
 }
+const soCpf = (v: string) => v.replace(/\D/g, "").slice(0, 11);
+const mascaraCpf = (d: string) => d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3})(\d)/, "$1.$2").replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, "$1-$2");
+function erroCpf(d: string): string {
+  if (!d) return "Digite o seu CPF.";
+  if (d.length < 11) return "Faltam números: o CPF tem 11.";
+  const dig = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); return ((s * 10) % 11) % 10; };
+  if (/^(\d)\1+$/.test(d) || dig(9) !== Number(d[9]) || dig(10) !== Number(d[10])) return "Esse CPF não existe. Confira os números.";
+  return "";
+}
 const minhas = (): string[] => { try { return JSON.parse(localStorage.getItem(LS_MINHAS) || "[]"); } catch { return []; } };
 
 export default function CarteiraCadastro() {
@@ -59,22 +68,23 @@ export default function CarteiraCadastro() {
   useEffect(() => { if (contaOk && marca) usarIconeDaMarca({ ...marca, propria: true }); }, [contaOk, marca]);
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState("");
-  const [tocou, setTocou] = useState({ nome: false, tel: false });
+  const [cpf, setCpf] = useState("");
+  const [tocou, setTocou] = useState({ nome: false, tel: false, cpf: false });
   const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<"" | "existe" | "limite" | "geral">("");
+  const [erro, setErro] = useState<"" | "existe" | "enviado" | "limite" | "geral">("");
   const jaFeitas = minhas();
   const formulario = useRef<HTMLDivElement>(null);
-  const eNome = erroNome(nome), eTel = erroTelefone(tel);
+  const eNome = erroNome(nome), eTel = erroTelefone(tel), eCpf = erroCpf(cpf);
 
   const criar = async () => {
-    setTocou({ nome: true, tel: true });
-    if (eNome || eTel || enviando) return;
+    setTocou({ nome: true, tel: true, cpf: true });
+    if (eNome || eTel || eCpf || enviando) return;
     if (jaFeitas.length >= 3) { setErro("limite"); return; }
     setEnviando(true); setErro("");
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/criar_carteira_publica`, {
         method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` },
-        body: JSON.stringify({ p_nome: nome, p_telefone: tel, p_conta: contaOk || null }),
+        body: JSON.stringify({ p_nome: nome, p_telefone: tel, p_conta: contaOk || null, p_cpf: cpf }),
       });
       const j = await r.json().catch(() => null);
       if (j?.ok && j.codigo) {
@@ -82,7 +92,7 @@ export default function CarteiraCadastro() {
         navegar(`/carteira/${j.codigo}`);
         return;
       }
-      setErro(j?.erro === "existe" ? "existe" : j?.erro === "limite" ? "limite" : "geral");
+      setErro(["existe", "enviado", "limite"].includes(j?.erro) ? j.erro : "geral");
     } catch { setErro("geral"); }
     setEnviando(false);
   };
@@ -151,6 +161,19 @@ export default function CarteiraCadastro() {
             ? <p style={{ color: C.ERRO, fontSize: 12, margin: "6px 0 0" }}>{eTel}</p>
             : <p style={{ color: C.MUTED, fontSize: 11, margin: "6px 0 0" }}>É por este número que você recebe os avisos e a cobrança. DDD + 9 + 8 números.</p>}
 
+          <label style={{ display: "block", color: C.FG, fontSize: 13, fontWeight: 600, margin: "16px 0 6px" }}>CPF *</label>
+          <input value={mascaraCpf(cpf)} onChange={e => setCpf(soCpf(e.target.value))} onBlur={() => setTocou(t => ({ ...t, cpf: true }))}
+            placeholder="000.000.000-00" inputMode="numeric" autoComplete="off" style={campo(tocou.cpf && !!eCpf)} />
+          {tocou.cpf && eCpf
+            ? <p style={{ color: C.ERRO, fontSize: 12, margin: "6px 0 0" }}>{eCpf}</p>
+            : <p style={{ color: C.MUTED, fontSize: 11, margin: "6px 0 0" }}>Serve para juntar com o seu processo, se ele for feito com a gente.</p>}
+
+          {erro === "enviado" && (
+            <div style={{ marginTop: 14, padding: "12px 14px", borderRadius: 12, background: "rgba(95,218,138,0.10)", border: "1px solid rgba(95,218,138,0.4)", color: C.FG, fontSize: 13, lineHeight: 1.6 }}>
+              Você já tem o CAC em Dia. O seu link vai chegar no seu WhatsApp, é só tocar nele para entrar.
+              {marca?.whatsapp && <a href={zap("Olá! Já tenho o CAC em Dia e preciso do meu link.")} style={{ display: "block", marginTop: 8, color: "#5fda8a", fontWeight: 700, textDecoration: "none" }}>Não chegou? Falar no WhatsApp</a>}
+            </div>
+          )}
           {erro === "existe" && (
             <div style={{ marginTop: 14, padding: "12px 14px", borderRadius: 12, background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.4)", color: C.FG, fontSize: 13, lineHeight: 1.6 }}>
               Este número já tem o CAC em Dia. Fale com {nomeMarca || "a assessoria"} no WhatsApp para receber o seu link.
