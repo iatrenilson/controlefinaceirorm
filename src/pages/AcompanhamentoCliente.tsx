@@ -228,7 +228,7 @@ export default function AcompanhamentoCliente() {
     };
   }, [id, marcaPronta, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Atualizar pelo celular (2026-11-25): abrir a página pede uma atualização (no máximo uma a cada 30 min por cliente).
+  // Atualizar pelo celular (2026-11-25): abrir a página pede uma atualização (no máximo uma a cada 2 min por cliente).
   // A Passarinho no computador do escritório entra no Portal PF, lê o status e grava; aqui fica conferindo e recarrega.
   // Deu erro: o cliente pode tentar de novo na hora; depois de mais de 2 erros avisa que o escritório vai consultar, mas
   // continua deixando tentar (o usuário pediu, 2026-11-25)
@@ -264,7 +264,7 @@ export default function AcompanhamentoCliente() {
     return () => { parar(); vivoAtualizar.current = false; clearTimeout(timerAtualizar.current); };
   }, [id, estado, pedirAtualizacao]);
 
-  // Puxar para baixo: mostra na hora o que já está guardado e pede a consulta na PF (que segue o limite de 30 min)
+  // Puxar para baixo: mostra na hora o que já está guardado e pede a consulta na PF (que segue o limite de 2 min)
   const [atualizando, setAtualizando] = useState(false);
   const puxar = async () => {
     setAtualizando(true);
@@ -531,7 +531,7 @@ export default function AcompanhamentoCliente() {
         )}
 
         {atualizacao && (() => {
-          const recente = atualizacao.atualizado_em && Date.now() - new Date(atualizacao.atualizado_em).getTime() < 30 * 60 * 1000;
+          const recente = atualizacao.atualizado_em && Date.now() - new Date(atualizacao.atualizado_em).getTime() < 2 * 60 * 1000;
           const rodando = atualizacao.status === "pendente" || atualizacao.status === "rodando";
           const erro = atualizacao.status === "erro";
           if (!rodando && !recente && !erro) return null;
