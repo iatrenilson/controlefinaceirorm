@@ -10,15 +10,15 @@ import { useAppContext } from "@/hooks/useAppContext";
 import { format, parseISO } from "date-fns";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, ehIOS, abertoComoApp } from "@/lib/avisosPush";
-import { abaDoAviso, agruparSino, type AbaSino, type AvisoSino } from "@/lib/sininho";
+import { abaDoAviso, agruparSino, FALTA_CONSULTAR, motivoSimples, type AbaSino, type AvisoSino } from "@/lib/sininho";
 
 type Notification = AvisoSino;
 
-const ABAS: { id: AbaSino; nome: string; vazio: string }[] = [
-  { id: "atender", nome: "Atender", vazio: "Ninguém esperando atendimento." },
-  { id: "processos", nome: "Processos", vazio: "Nenhuma consulta nova." },
-  { id: "vencimentos", nome: "Vencimentos", vazio: "Nenhum documento vencido ou perto de vencer." },
-  { id: "cac", nome: "CAC em Dia", vazio: "Nenhuma novidade do CAC em Dia." },
+const ABAS: { id: AbaSino; nome: string; oque: string; vazio: string }[] = [
+  { id: "atender", nome: "Atender", oque: "Clientes chamando você no WhatsApp ou pedindo renovação", vazio: "Ninguém esperando atendimento." },
+  { id: "processos", nome: "Gov", oque: "Consultas no Portal PF e no Sinarm CAC", vazio: "Nenhuma consulta nova." },
+  { id: "vencimentos", nome: "Vencimentos", oque: "Documentos vencidos ou perto de vencer", vazio: "Nenhum documento vencido ou perto de vencer." },
+  { id: "cac", nome: "CAC em Dia", oque: "Clientes novos, documentos enviados e avisos aos clientes", vazio: "Nenhuma novidade do CAC em Dia." },
 ];
 const iconeDoAviso = (t: string): [LucideIcon, string] =>
   /WhatsApp/.test(t) ? [MessageCircle, "text-amber-500"]
@@ -407,6 +407,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
         </div>
 
         <div key={aba} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <p className="px-4 py-2 text-xs text-foreground/80 bg-accent/30 border-b border-border/50">{ABAS.find(a => a.id === aba)?.oque}</p>
           {!temNaAba && (
             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
               <Bell className="h-8 w-8 mb-2 opacity-30" />
@@ -432,10 +433,10 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
             </div>
           )) : agruparSino(daAba(aba)).map(d => (
             <div key={d.dia}>
-              <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">{d.dia}</p>
+              <p className={`px-4 pt-3 pb-1 text-xs font-semibold ${d.dia === FALTA_CONSULTAR ? "text-destructive" : "text-muted-foreground"}`}>{d.dia}</p>
               {d.linhas.map(l => {
                 const n = l.aviso, [Icone, cor] = iconeDoAviso(n.titulo), novo = l.todos.some(x => !x.lida);
-                const varios = l.todos.length > 1, consulta = /Consulta feita/.test(n.titulo);
+                const consulta = /Consulta feita/.test(n.titulo);
                 return (
                   <button key={l.chave} className="w-full text-left px-4 py-2.5 border-b border-border/50 hover:bg-accent/50 transition-colors flex items-start gap-2.5"
                     onClick={() => { marcarLidos(l.todos); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}>
@@ -446,12 +447,12 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
                         ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
                         : consulta && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
                           ? <ResumoConsulta mensagem={n.mensagem} />
-                          : (consulta || !varios) && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{n.mensagem}</p>}
+                          : (consulta || !l.titulo.endsWith("mexeu nos documentos")) && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{motivoSimples(n.titulo, n.mensagem)}</p>}
                       {l.detalhe && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{l.detalhe}</p>}
                       {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
                     </div>
                     <span className="flex flex-col items-end gap-1.5 shrink-0">
-                      <span className="text-[11px] text-muted-foreground mt-0.5">{format(parseISO(n.created_at), "HH:mm")}</span>
+                      <span className="text-[11px] text-muted-foreground mt-0.5">{format(parseISO(n.created_at), d.dia === FALTA_CONSULTAR ? "dd/MM HH:mm" : "HH:mm")}</span>
                       {novo && <span className="h-2 w-2 rounded-full bg-primary" />}
                     </span>
                   </button>
