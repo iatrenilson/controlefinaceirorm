@@ -11,6 +11,7 @@ import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { mensagemCarteira } from "@/components/BotaoCarteira";
 import { useMarca } from "@/lib/marca";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
+import { PainelCarteira } from "@/components/PainelCarteira";
 
 const BUCKET = "carteira-docs";
 const SUPABASE_URL = "https://qubkmecpxbsdphtmwvvw.supabase.co";
@@ -659,6 +660,8 @@ export default function CarteiraDIgital() {
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
   const [dialog, setDialog] = useState<CartCliente | null | "novo">(null);
+  // carteira aberta com um clique no cliente ou no documento
+  const [painel, setPainel] = useState<{ id: string; tipo?: TipoKey } | null>(null);
   const [grupo, setGrupo] = useState<"todos" | "link" | "comtel" | "semtel">("todos");
   // separar por conta (2026-12-21, o usuário: as carteiras dos outros usuários separadas, com o nome de quem é)
   const [conta, setConta] = useState<string>("todas");
@@ -863,7 +866,7 @@ export default function CarteiraDIgital() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-medium text-sm truncate">{c.nome}</p>
+                      <button onClick={() => setPainel({ id: c.id })} title="Abrir a carteira" className="min-w-0 truncate text-left text-sm font-medium hover:text-primary hover:underline">{c.nome}</button>
                       {c.owner_id && euId && c.owner_id !== euId && (
                         <span className="shrink-0 rounded border border-violet-400/40 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">👥 {nomeConta(c.owner_id)}</span>
                       )}
@@ -897,9 +900,10 @@ export default function CarteiraDIgital() {
                       {TIPOS.map(t => {
                         const ok = c.docs?.some(d => d.tipo === t.key);
                         return (
-                          <span key={t.key} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${ok ? "text-primary bg-primary/10 border-primary/30" : "text-muted-foreground/50 bg-muted/20 border-muted/20"}`}>
-                            {t.label}
-                          </span>
+                          <button key={t.key} onClick={() => setPainel({ id: c.id, tipo: t.key })} title={ok ? `Abrir e editar: ${t.desc}` : `Colocar: ${t.desc}`}
+                            className={`text-[11px] font-semibold px-2 py-1 rounded border transition-colors ${ok ? "text-primary bg-primary/10 border-primary/30 hover:bg-primary/25" : "text-muted-foreground/60 bg-muted/20 border-muted/20 hover:border-primary/40 hover:text-primary"}`}>
+                            {ok ? "" : "+ "}{t.label}
+                          </button>
                         );
                       })}
                     </div>
@@ -918,6 +922,11 @@ export default function CarteiraDIgital() {
             );
           })}
         </div>
+      )}
+
+      {painel && clientes.some(c => c.id === painel.id) && (
+        <PainelCarteira key={painel.id} cliente={clientes.find(c => c.id === painel.id)!} tipoInicial={painel.tipo}
+          onMudou={m => setClientes(l => l.map(c => (c.id === painel.id ? { ...c, ...m } : c)))} onClose={() => setPainel(null)} />
       )}
 
       {dialog !== null && (
