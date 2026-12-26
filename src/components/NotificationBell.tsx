@@ -1,24 +1,35 @@
 import { useState, useEffect } from "react";
 import { corDaSituacao, lerResumoConsulta, ResultadoConsultaDialog } from "@/components/ResultadoConsulta";
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, CheckCircle2, FileClock, FileText, MessageCircle, RefreshCw, Search, Send, Trash2, UserPlus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { useAppContext } from "@/hooks/useAppContext";
 import { format, parseISO } from "date-fns";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, ehIOS, abertoComoApp } from "@/lib/avisosPush";
+import { abaDoAviso, agruparSino, type AbaSino, type AvisoSino } from "@/lib/sininho";
 
-interface Notification {
-  id: string;
-  titulo: string;
-  mensagem: string;
-  created_at: string;
-  lida: boolean;
-}
+type Notification = AvisoSino;
+
+const ABAS: { id: AbaSino; nome: string; vazio: string }[] = [
+  { id: "atender", nome: "Atender", vazio: "Ninguém esperando atendimento." },
+  { id: "processos", nome: "Processos", vazio: "Nenhuma consulta nova." },
+  { id: "vencimentos", nome: "Vencimentos", vazio: "Nenhum documento vencido ou perto de vencer." },
+  { id: "cac", nome: "CAC em Dia", vazio: "Nenhuma novidade do CAC em Dia." },
+];
+const iconeDoAviso = (t: string): [LucideIcon, string] =>
+  /WhatsApp/.test(t) ? [MessageCircle, "text-amber-500"]
+  : /^⚠️|indeferido/i.test(t) ? [AlertTriangle, "text-destructive"]
+  : /deferido/i.test(t) ? [CheckCircle2, "text-green-600"]
+  : /renovação/.test(t) ? [RefreshCw, "text-amber-500"]
+  : /[Cc]onsult/.test(t) ? [Search, "text-primary"]
+  : /^🆕/.test(t) ? [UserPlus, "text-primary"]
+  : /^📨/.test(t) ? [Send, "text-muted-foreground"]
+  : /^(📤|🗑)/u.test(t) ? [FileText, "text-muted-foreground"]
+  : [Bell, "text-primary"];
 
 // Documentos da Carteira CAC (o link externo do cliente) vencidos ou perto de vencer, calculados na hora a partir das
 // datas (regra e prazos em lib/avisosCarteira, os mesmos do sininho do link externo). Somem sozinhos quando o documento
@@ -137,6 +148,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
   const [vistos, setVistos] = useState<string[]>(lerVistos);
   const [limpos, setLimpos] = useState<string[]>(lerLimpos);
   const [open, setOpen] = useState(false);
+  const [aba, setAba] = useState<AbaSino>("atender");
   const [consultaGeral, setConsultaGeral] = useState<{ titulo: string; mensagem: string; created_at: string } | null>(null);
   const navigate = useNavigate();
   // Usuário já conhecido pelo app: sem getUser() (ida ao servidor que segurava as outras buscas da página)
@@ -229,28 +241,39 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
   const fetchNotifications = async () => {
     if (!user) return;
 
-    const [{ data: allNotifs }, { data: readStatus }] = await Promise.all([
-      supabase
-        .from("notifications")
-        .select("*")
+    // Consultas à parte: são a maioria e não podem tomar o lugar dos atendimentos
+    const buscar = (consultas: boolean) => {
+      const q = supabase.from("notifications").select("*")
         .or(`target_user_id.is.null,target_user_id.eq.${user.id}`)
-        .order("created_at", { ascending: false })
-        .limit(50),
-      supabase
-        .from("user_notifications")
-        .select("notification_id, lida, apagada")
-        .eq("user_id", user.id),
-    ]);
+        .gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString());
+      return (consultas ? q.ilike("titulo", "%Consulta feita:%") : q.not("titulo", "ilike", "%Consulta feita:%"))
+        .order("created_at", { ascending: false }).limit(consultas ? 80 : 200);
+    };
+    const [a, b] = await Promise.all([buscar(false), buscar(true)]);
+    if (a.error || b.error) return; // sem internet: fica o que já estava na tela
+    const todos = [...(a.data || []), ...(b.data || [])] as any[];
+    // marcas só destes avisos, em partes (o endereço da busca tem tamanho máximo)
+    const partes: string[][] = [];
+    for (let i = 0; i < todos.length; i += 100) partes.push(todos.slice(i, i + 100).map(n => n.id));
+    const marcas = await Promise.all(partes.map(ids =>
+      supabase.from("user_notifications").select("notification_id, lida, apagada" as any).eq("user_id", user.id).in("notification_id", ids)));
+    if (marcas.some(m => m.error)) return;
+    const readStatus = marcas.flatMap(m => (m.data || []) as any[]);
 
-    const readMap = new Map((readStatus || []).map((r: any) => [r.notification_id, r.lida]));
+    const readMap = new Map(readStatus.map(r => [r.notification_id, r.lida]));
     // apagadas por esta pessoa no "Limpar" não aparecem mais (notificação nova é outra linha: aparece normalmente)
-    const apagadas = new Set((readStatus || []).filter((r: any) => r.apagada).map((r: any) => r.notification_id));
+    const apagadas = new Set(readStatus.filter(r => r.apagada).map(r => r.notification_id));
+    // "Limpar" esvazia a aba inteira: o que for mais velho que o último aviso limpo da mesma aba também conta como limpo
+    // (antes das abas o sino só carregava os 50 últimos, e os mais antigos voltariam todos de uma vez)
+    const ultimaLimpa: Partial<Record<AbaSino, string>> = {};
+    for (const n of todos) {
+      const a = abaDoAviso(n.titulo);
+      if (apagadas.has(n.id) && n.created_at > (ultimaLimpa[a] || "")) ultimaLimpa[a] = n.created_at;
+    }
 
     setNotifications(
-      (allNotifs || []).filter((n: any) => !apagadas.has(n.id)).map((n: any) => ({
-        ...n,
-        lida: readMap.get(n.id) || false,
-      }))
+      todos.filter(n => !apagadas.has(n.id) && !(!readMap.has(n.id) && n.created_at < (ultimaLimpa[abaDoAviso(n.titulo)] || "")))
+        .map(n => ({ ...n, lida: readMap.get(n.id) || false }))
     );
   };
 
@@ -273,55 +296,50 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const markAsRead = async (notifId: string) => {
-    if (!user) return;
-
+  // Marca no banco e na tela (a linha pode juntar vários avisos)
+  const marcarLidos = async (lista: Notification[]) => {
+    const ids = lista.filter(n => !n.lida).map(n => n.id);
+    if (!user || !ids.length) return;
     await supabase
       .from("user_notifications")
-      .upsert({ user_id: user.id, notification_id: notifId, lida: true }, { onConflict: "user_id,notification_id" });
-
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notifId ? { ...n, lida: true } : n))
-    );
+      .upsert(ids.map(id => ({ user_id: user.id, notification_id: id, lida: true })), { onConflict: "user_id,notification_id" });
+    setNotifications(prev => prev.map(n => (ids.includes(n.id) ? { ...n, lida: true } : n)));
   };
 
-  const markAllAsRead = async () => {
-    if (!user) return;
-
-    guardarVistos([...vistos, ...avisos.map(v => v.chave)]);
-    const unread = notifications.filter((n) => !n.lida);
-    if (unread.length === 0) return;
-
-    const inserts = unread.map((n) => ({
-      user_id: user.id,
-      notification_id: n.id,
-      lida: true,
-    }));
-
-    await supabase
-      .from("user_notifications")
-      .upsert(inserts, { onConflict: "user_id,notification_id" });
-
-    setNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
+  // "Marcar como lido" e "Limpar" valem só para a aba aberta
+  const daAba = (a: AbaSino) => notifications.filter(n => abaDoAviso(n.titulo) === a);
+  const marcarAba = () => {
+    if (aba === "vencimentos") guardarVistos([...vistos, ...avisos.map(v => v.chave)]);
+    else marcarLidos(daAba(aba));
   };
 
-  // Limpar: tira do sino tudo o que está nele agora (só para esta pessoa). Aviso novo continua chegando
-  const limparTudo = async () => {
+  // Limpar: tira do sino o que está na aba aberta (só para esta pessoa). Aviso novo continua chegando
+  const limparAba = async () => {
     if (!user) return;
-    if (!confirm("Limpar todas as notificações do sino?\n\nAvisos novos continuam chegando normalmente.")) return;
-    const chaves = [...new Set([...limpos, ...avisos.map(v => v.chave)])];
-    setLimpos(chaves);
-    try { localStorage.setItem(LIMPOS_KEY, JSON.stringify(chaves)); } catch { /* sem storage */ }
-    setAvisos([]);
-    if (notifications.length) {
-      await supabase.from("user_notifications" as any).upsert(
-        notifications.map(n => ({ user_id: user.id, notification_id: n.id, lida: true, apagada: true })),
-        { onConflict: "user_id,notification_id" });
+    if (!confirm(`Limpar os avisos da aba "${ABAS.find(x => x.id === aba)?.nome}"?\n\nAs outras abas não mudam, e avisos novos continuam chegando normalmente.`)) return;
+    if (aba === "vencimentos") {
+      const chaves = [...new Set([...limpos, ...avisos.map(v => v.chave)])];
+      setLimpos(chaves);
+      try { localStorage.setItem(LIMPOS_KEY, JSON.stringify(chaves)); } catch { /* sem storage */ }
+      setAvisos([]);
+      return;
     }
-    setNotifications([]);
+    const lista = daAba(aba);
+    if (!lista.length) return;
+    const { error } = await supabase.from("user_notifications" as any).upsert(
+      lista.map(n => ({ user_id: user.id, notification_id: n.id, lida: true, apagada: true })),
+      { onConflict: "user_id,notification_id" });
+    if (error) { alert("Não deu para limpar: " + error.message); return; }
+    const ids = new Set(lista.map(n => n.id));
+    setNotifications(prev => prev.filter(n => !ids.has(n.id)));
   };
 
-  const unreadCount = notifications.filter((n) => !n.lida).length + avisos.filter(v => !vistos.includes(v.chave)).length;
+  // Número vermelho do sino: só o que depende de você (Atender). Novidade nas outras abas é uma bolinha discreta
+  const naoLidos = (a: AbaSino) => a === "vencimentos"
+    ? avisos.filter(v => !vistos.includes(v.chave)).length
+    : agruparSino(daAba(a)).flatMap(d => d.linhas).filter(l => l.todos.some(n => !n.lida)).length;
+  const porAba = Object.fromEntries(ABAS.map(a => [a.id, naoLidos(a.id)])) as Record<AbaSino, number>;
+  const temNaAba = aba === "vencimentos" ? avisos.length > 0 : daAba(aba).length > 0;
 
   return (
     <>
@@ -344,30 +362,32 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) { fetchAvisos(); fetchNotifications(); } }}>
+    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) { setAba("atender"); fetchAvisos(); fetchNotifications(); } }}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative">
           <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
-              {unreadCount > 9 ? "9+" : unreadCount}
+          {porAba.atender > 0 ? (
+            <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-0.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
+              {porAba.atender > 9 ? "9+" : porAba.atender}
             </span>
+          ) : ABAS.some(a => porAba[a.id] > 0) && (
+            <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500" />
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[360px] p-0 flex flex-col max-h-[70vh]">
+      <PopoverContent align="end" className="w-[min(430px,calc(100vw-16px))] p-0 flex flex-col max-h-[75vh]">
         <div className="px-4 py-3 border-b shrink-0">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-semibold">Notificações</h4>
             <div className="flex items-center gap-1">
-              {unreadCount > 0 && (
-                <Button variant="ghost" size="sm" className="text-xs h-7 gap-1.5" onClick={markAllAsRead}>
+              {porAba[aba] > 0 && (
+                <Button variant="ghost" size="sm" className="text-xs h-7 gap-1.5" onClick={marcarAba}>
                   <CheckCheck className="h-3.5 w-3.5" />
                   Marcar como lido
                 </Button>
               )}
-              {(notifications.length > 0 || avisos.length > 0) && (
-                <Button variant="ghost" size="sm" className="text-xs h-7 gap-1.5 text-destructive hover:text-destructive" onClick={limparTudo}>
+              {temNaAba && (
+                <Button variant="ghost" size="sm" className="text-xs h-7 gap-1.5 text-destructive hover:text-destructive" onClick={limparAba}>
                   <Trash2 className="h-3.5 w-3.5" />
                   Limpar
                 </Button>
@@ -376,70 +396,70 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
           </div>
         </div>
 
-        <ScrollArea className="flex-1 overflow-auto">
-          {[
-            { lista: avisos.filter(a => a.vencido), titulo: "CAC em Dia — documentos vencidos", cor: "text-destructive", fundo: "bg-destructive/10", ponto: "bg-destructive" },
-            { lista: avisos.filter(a => !a.vencido), titulo: "CAC em Dia — vencem em breve", cor: "text-amber-500", fundo: "bg-amber-500/10", ponto: "bg-amber-500" },
+        <div className="grid grid-cols-4 border-b shrink-0" role="tablist">
+          {ABAS.map(a => (
+            <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)}
+              className={`px-1 pt-2 pb-1.5 border-b-2 transition-colors hover:bg-accent/50 ${aba === a.id ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground"}`}>
+              <span className={`block text-base leading-5 font-bold ${porAba[a.id] === 0 ? "opacity-40" : a.id === "atender" ? "text-destructive" : "text-primary"}`}>{porAba[a.id]}</span>
+              <span className="block text-[11px] sm:text-xs whitespace-nowrap">{a.nome}</span>
+            </button>
+          ))}
+        </div>
+
+        <div key={aba} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          {!temNaAba && (
+            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+              <Bell className="h-8 w-8 mb-2 opacity-30" />
+              <p className="text-sm">{ABAS.find(a => a.id === aba)?.vazio}</p>
+            </div>
+          )}
+          {aba === "vencimentos" ? [
+            { lista: avisos.filter(a => a.vencido), titulo: "Vencidos", cor: "text-destructive", ponto: "bg-destructive" },
+            { lista: avisos.filter(a => !a.vencido), titulo: "Vencem em breve", cor: "text-amber-500", ponto: "bg-amber-500" },
           ].filter(sec => sec.lista.length > 0).map(sec => (
-            <div key={sec.titulo} className="border-b">
-              <p className={`px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider ${sec.cor}`}>{sec.titulo}</p>
-              {sec.lista.map((v) => {
-                const visto = vistos.includes(v.chave);
+            <div key={sec.titulo}>
+              <p className={`px-4 pt-3 pb-1 text-xs font-semibold ${sec.cor}`}>{sec.titulo} ({sec.lista.length})</p>
+              {sec.lista.map(v => (
+                <button key={v.chave} className="w-full text-left px-4 py-2.5 border-b border-border/50 hover:bg-accent/50 transition-colors flex items-start gap-2.5" onClick={() => abrirAviso(v)}>
+                  <FileClock className={`h-4 w-4 mt-0.5 shrink-0 ${sec.cor}`} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold break-words">{v.tipo} — {v.cliente}</span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">{textoPrazo(v.validade, v.dias, v.vencido)}</span>
+                  </span>
+                  {!vistos.includes(v.chave) && <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${sec.ponto}`} />}
+                </button>
+              ))}
+            </div>
+          )) : agruparSino(daAba(aba)).map(d => (
+            <div key={d.dia}>
+              <p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground">{d.dia}</p>
+              {d.linhas.map(l => {
+                const n = l.aviso, [Icone, cor] = iconeDoAviso(n.titulo), novo = l.todos.some(x => !x.lida);
+                const varios = l.todos.length > 1, consulta = /Consulta feita/.test(n.titulo);
                 return (
-                  <button
-                    key={v.chave}
-                    className={`w-full text-left px-4 py-2.5 hover:bg-accent/50 transition-colors ${!visto ? sec.fundo : ""}`}
-                    onClick={() => abrirAviso(v)}
-                  >
-                    <div className="flex items-start gap-2">
-                      {!visto && <span className={`mt-1.5 h-2 w-2 rounded-full ${sec.ponto} shrink-0`} />}
-                      <div className={!visto ? "" : "ml-[16px]"}>
-                        <p className="text-sm font-semibold">{v.tipo} {v.vencido ? "vencido" : "vence em breve"} — {v.cliente}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {textoPrazo(v.validade, v.dias, v.vencido)}
-                        </p>
-                      </div>
+                  <button key={l.chave} className="w-full text-left px-4 py-2.5 border-b border-border/50 hover:bg-accent/50 transition-colors flex items-start gap-2.5"
+                    onClick={() => { marcarLidos(l.todos); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}>
+                    <Icone className={`h-4 w-4 mt-0.5 shrink-0 ${cor}`} />
+                    <div className="flex-1 min-w-0 break-words">
+                      <p className={`text-sm ${novo ? "font-semibold" : "font-medium text-muted-foreground"}`}>{l.titulo}</p>
+                      {ehConsultaGeral(n.titulo)
+                        ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
+                        : consulta && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
+                          ? <ResumoConsulta mensagem={n.mensagem} />
+                          : (consulta || !varios) && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{n.mensagem}</p>}
+                      {l.detalhe && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{l.detalhe}</p>}
+                      {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
                     </div>
+                    <span className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="text-[11px] text-muted-foreground mt-0.5">{format(parseISO(n.created_at), "HH:mm")}</span>
+                      {novo && <span className="h-2 w-2 rounded-full bg-primary" />}
+                    </span>
                   </button>
                 );
               })}
             </div>
           ))}
-          {notifications.length === 0 ? (
-            avisos.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                <Bell className="h-8 w-8 mb-2 opacity-30" />
-                <p className="text-sm">Nenhuma notificação.</p>
-              </div>
-            )
-          ) : (
-            <div className="divide-y">
-              {notifications.map((n) => (
-                <button
-                  key={n.id}
-                  className={`w-full text-left px-4 py-3 hover:bg-accent/50 transition-colors ${!n.lida ? "bg-accent/20" : ""}`}
-                  onClick={() => { markAsRead(n.id); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}
-                >
-                  <div className="flex items-start gap-2">
-                    {!n.lida && <span className="mt-1.5 h-2 w-2 rounded-full bg-primary shrink-0" />}
-                    <div className={!n.lida ? "" : "ml-[16px]"}>
-                      <p className="text-sm font-semibold">{n.titulo}</p>
-                      {ehConsultaGeral(n.titulo)
-                        ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
-                        : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
-                          ? <ResumoConsulta mensagem={n.mensagem} />
-                          : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{n.mensagem}</p>}
-                      {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
-                      <p className="text-[10px] text-muted-foreground/70 mt-1">
-                        {format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
+        </div>
         {isAdmin && pushAdmin !== "carregando" && (
           <div className="border-t px-4 py-2.5 text-xs shrink-0">
             {pushAdmin === "ativo" ? (
