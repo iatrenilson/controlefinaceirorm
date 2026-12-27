@@ -1,6 +1,6 @@
 // Gera o Pix de uma GRU. Usado pela tela "GRU por Pix" e pela Passarinho, quando se baixa a GRU no Portal PF
 // (2026-12-27, o usuário: "quando eu apertar em baixar GRU, já gera o código Pix").
-import { cobrancaDoPix, guardarGru, procurarGru, type GruGuardada } from "@/lib/gruGuardadas";
+import { cobrancaDoPix, guardarGru, mostrarNaLista, procurarGru, type GruGuardada } from "@/lib/gruGuardadas";
 import { lerGru, servicoDaGru, type DadosGru } from "@/lib/lerGru";
 import { supabase } from "@/integrations/supabase/client";
 import { chamarPasta, primeiroNome } from "@/lib/pastaCliente";
@@ -77,6 +77,7 @@ export async function pixDoPdf(dataUrl: string) {
   let antes: GruGuardada | null;
   try { antes = await procurarGru(g.cpf, g.referencia); }
   catch { return { ok: false, erro: "Não consegui conferir se esta GRU já foi paga. Tente de novo.", ...dados }; }
+  if (antes) await mostrarNaLista(antes).catch(() => {});
   if (antes?.situacao === "paga") return { ok: true, paga: true, ...dados };
   if (antes) return { ok: true, ...dados, conteudo: antes.conteudo || "", imagem: antes.imagem || "", validade: antes.validade || "" };
   try {

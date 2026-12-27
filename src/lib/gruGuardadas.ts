@@ -45,7 +45,9 @@ export async function atualizarSituacao(lista: GruGuardada[]): Promise<GruGuarda
     const nova = situacoes[g.cobranca];
     if (nova === "aguardando") return { ...g, semResposta: false };
     if (nova !== "paga" && nova !== "cancelada") return { ...g, semResposta: true };
-    const muda = { situacao: nova as SituacaoGru, paga_em: nova === "paga" ? new Date().toISOString() : null };
+    // paga sempre aparece na lista, mesmo se foi tirada dela enquanto aguardava (2026-12-27)
+    const muda = nova === "paga" ? { situacao: "paga" as SituacaoGru, paga_em: new Date().toISOString(), oculta: false }
+      : { situacao: nova as SituacaoGru, paga_em: null };
     await tabela().update(muda).eq("id", g.id);
     return { ...g, ...muda, semResposta: false };
   }));
@@ -64,6 +66,10 @@ export async function guardarGru(g: Pick<GruGuardada, "cpf" | "nome" | "referenc
   const { data, error } = await tabela().insert({ ...g, nome: g.nome.trim().toUpperCase() }).select("*").single();
   if (error) throw error;
   return data as GruGuardada;
+}
+// O Pix de uma GRU tirada da lista foi pedido de novo: ela volta para a lista
+export async function mostrarNaLista(g: GruGuardada) {
+  if (g.oculta) await tabela().update({ oculta: false }).eq("id", g.id);
 }
 export async function marcarPaga(id: string) {
   const { error } = await tabela().update({ situacao: "paga", paga_em: new Date().toISOString(), marcada_a_mao: true }).eq("id", id);
