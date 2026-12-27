@@ -30,3 +30,15 @@ export function situacoesLidas(procs: { cliente_id: string; servico: string; sta
   for (const s of saida.values()) for (const a of s.andando) s.negados.delete(a);
   return saida;
 }
+
+// Taxa (GRU) sem baixa há mais de 15 dias = pedido abandonado, por desistência do cliente ou erro no pedido (2026-12-27, regra do usuário): não entra no
+// "Consultar todos". Conta do pedido ou da última mudança de situação, o que for mais novo.
+export const DIAS_TAXA_SEM_BAIXA = 15;
+export const desistiuDaTaxa = (p: { status?: string | null; gru?: string | null; data_solicitacao?: string | null; status_mudou_em?: string | null }, agora = Date.now()) => {
+  const st = String(p.status || "").trim();
+  if (!/^aguardando pag/i.test(st) && !(/^iniciad/i.test(st) && /aguardando pag/i.test(p.gru || ""))) return false;
+  const m = String(p.data_solicitacao || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return false;
+  const desde = Math.max(new Date(+m[3], +m[2] - 1, +m[1]).getTime(), p.status_mudou_em ? new Date(p.status_mudou_em).getTime() : 0);
+  return agora - desde > (DIAS_TAXA_SEM_BAIXA + 1) * 86400000; // +1: o dia do pedido não conta
+};
