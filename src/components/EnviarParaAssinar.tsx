@@ -11,28 +11,32 @@ const primeiro = (s: string) => { const p = s.replace(/\([^)]*\)/g, " ").trim().
 const achar = (cs: ClienteMin[], p?: { nome: string; cpf: string }) =>
   p && (cs.find(c => so(p.cpf).length === 11 && so(c.cpf) === so(p.cpf)) || cs.find(c => p.nome.trim() && igual(c.nome) === igual(p.nome)));
 
-// legenda do PDF no WhatsApp: no máximo 1000 letras (a Passarinho corta o resto)
+// mensagem que vai logo depois do PDF: no máximo 1000 letras (a Passarinho corta o resto). O link de assinar vem no
+// começo (o usuário: "aonde que o cliente vai assinar?")
 export function mensagemAssinar(d: PdfParaAssinar, para: string, outro: boolean, empresa: string) {
   return [
     `Olá, ${primeiro(para) || "tudo bem"}!${empresa ? ` Aqui é da *${empresa}*.` : ""}`,
-    `Segue o documento *${d.titulo}* para assinar pelo *Gov.br*.`,
-    ...(outro ? [`⚠️ Quem precisa assinar é *${d.de.nome.trim().toUpperCase()}*, com a conta Gov.br dele(a).`] : []),
+    `Preciso da sua assinatura no PDF que enviei acima: *${d.titulo}*.`,
+    ...(outro ? [`⚠️ Quem assina é *${d.de.nome.trim().toUpperCase()}*, com a conta Gov.br dessa pessoa.`] : []),
     "",
-    "✍️ *Como assinar:*",
-    "1. Salve este PDF no celular.",
-    "2. Abra https://assinador.iti.br e entre com a conta Gov.br (nível prata ou ouro).",
+    "👉 *ASSINE POR AQUI:*",
+    "https://assinador.iti.br",
+    "",
+    "✍️ *Passo a passo:*",
+    "1. Salve o PDF no celular.",
+    "2. Abra o link e entre com a conta Gov.br (nível prata ou ouro).",
     "3. Escolha o PDF salvo.",
     `4. Coloque a assinatura em cima da linha *"Assinatura digital (...) ${d.papel}"*.`,
     "5. Toque em assinar e confirme com o código que chega no aplicativo Gov.br.",
     "6. Baixe o PDF assinado e me envie aqui.",
     "",
-    "⚠️ Mande o arquivo em PDF. Foto ou print da tela não vale como assinatura.",
+    "⚠️ Mande o arquivo em PDF. Foto ou print da tela não vale.",
   ].join("\n");
 }
 
 const versaoOk = () => {
   const [a, b] = (document.documentElement.dataset.passarinho || "0").split(".").map(Number);
-  return a > 10 || (a === 10 && b >= 18);
+  return a > 10 || (a === 10 && b >= 19);
 };
 const emBase64 = (b: Blob) => new Promise<string>((ok, erro) => {
   const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => erro(r.error); r.readAsDataURL(b);
@@ -69,7 +73,7 @@ export function EnviarParaAssinar({ clientes, ativo }: { clientes: ClienteMin[];
     if (resp && resp !== RESPONSAVEL_PADRAO) return naoFoi(`${c.nome} é cliente de ${resp}.`);
     const n = so(c.telefone);
     if (n.length !== 10 && n.length !== 11) return naoFoi(`${c.nome} está sem telefone no cadastro.`);
-    if (!versaoOk()) return naoFoi("Este navegador está sem a Passarinho atualizada (10.18 ou mais nova).");
+    if (!versaoOk()) return naoFoi("Este navegador está sem a Passarinho atualizada (10.19 ou mais nova).");
 
     const legenda = mensagemAssinar(d, c.nome, c !== dono, marca.nome || MARCA_PADRAO.nome);
     const id = `assinar-${Date.now()}`;
