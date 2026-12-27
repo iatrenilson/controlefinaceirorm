@@ -1,6 +1,9 @@
 // Abre no Windows a pasta do cliente (2026-12-26, o usuário pediu um ícone de pasta no card do cliente).
 // O site chama passarinho-pasta:?u=1&n=NOME (endereço registrado no Windows por instalar.ps1). O nome serve só para
 // PROCURAR dentro de "Meu Drive\Clientes": nunca vira caminho nem comando, então outro site não consegue abrir mais nada.
+// Também guarda o PDF recém-gerado (passarinho-pasta:?a=guardar&s=1&f=ARQUIVO.pdf&n=NOME): o site baixa o PDF em Downloads e
+// o programa o leva para a pasta do cliente, em "Assinar" (s=1). Só mexe em PDF com esse nome baixado há menos de 3 minutos
+// e nunca escreve por cima de outro arquivo.
 // As pastas mudam de etapa (CR ENVIAR, CONCLUIDOS...), por isso a procura é feita na hora, a cada clique.
 using System;
 using System.Collections.Generic;
@@ -11,7 +14,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 class Pasta {
     public string Caminho, Nome, Etapa; public List<string> Palavras;
@@ -52,6 +57,8 @@ static class Programa {
     }
 
     static string Raiz() {
+        var teste = Environment.GetEnvironmentVariable("PASSARINHO_RAIZ"); // só nos testes
+        if (teste != null) return teste;
         foreach (var letra in "GHIJKLMNOPQRSTUVWXYZDEF") foreach (var meio in new[] { "Meu Drive", "My Drive" }) {
             var p = letra + @":\" + meio + @"\Clientes";
             try { if (Directory.Exists(p)) return p; } catch { }
@@ -98,17 +105,62 @@ static class Programa {
     }
     static void Abrir(string caminho) { Process.Start("explorer.exe", "\"" + caminho + "\""); }
 
-    static void Escolher(string cliente, List<Achada> achadas, List<Pasta> todas, string raiz) {
+    // PDF que o navegador acabou de baixar (ele pode pôr " (1)" no nome)
+    static string EsperarPdf(string arquivo) {
+        var dir = Environment.GetEnvironmentVariable("PASSARINHO_DOWNLOADS") // só nos testes
+            ?? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}", null) as string
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var re = new Regex("^" + Regex.Escape(Path.GetFileNameWithoutExtension(arquivo)) + @"( ?\(\d+\))?\.pdf$", RegexOptions.IgnoreCase);
+        for (int i = 0; i < 60; i++) {
+            try {
+                var a = new DirectoryInfo(dir).GetFiles("*.pdf").Where(x => re.IsMatch(x.Name.Normalize()) && x.Length > 0 && DateTime.UtcNow - x.LastWriteTimeUtc < TimeSpan.FromMinutes(3))
+                    .OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
+                if (a != null) { using (var f = File.Open(a.FullName, FileMode.Open, FileAccess.Read, FileShare.None)) { var b = new byte[4]; if (f.Read(b, 0, 4) == 4 && Encoding.ASCII.GetString(b) == "%PDF") return a.FullName; } }
+            } catch (IOException) { } // ainda baixando
+            Thread.Sleep(500);
+        }
+        return null;
+    }
+    static string Guardar(string pdf, string arquivo, string pasta, bool assinar) {
+        if (assinar) {
+            var ja = Directory.GetDirectories(pasta).Where(d => Regex.IsMatch(Limpo(Path.GetFileName(d)), @"^(DOCS? )?(PARA )?ASSINAR$")).OrderBy(d => d.Length).FirstOrDefault();
+            pasta = ja ?? Path.Combine(pasta, "Assinar");
+            Directory.CreateDirectory(pasta);
+        }
+        var baseNome = Path.GetFileNameWithoutExtension(arquivo); var destino = Path.Combine(pasta, baseNome + ".pdf");
+        for (int i = 2; File.Exists(destino); i++) destino = Path.Combine(pasta, baseNome + " (" + i + ").pdf");
+        File.Copy(pdf, destino, false);
+        if (new FileInfo(destino).Length == new FileInfo(pdf).Length) try { File.Delete(pdf); } catch { }
+        return destino;
+    }
+    class Aviso : Form { protected override bool ShowWithoutActivation { get { return true; } } }
+    // aviso no canto da tela por alguns segundos; clicar nele abre a pasta com o PDF marcado
+    static void Avisar(string destino, string raiz) {
+        if (Environment.GetEnvironmentVariable("PASSARINHO_DOWNLOADS") != null) return;
+        var f = new Aviso { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual, ClientSize = new Size(430, 86), BackColor = Color.FromArgb(24, 22, 20) };
+        var tela = Screen.PrimaryScreen.WorkingArea; f.Location = new Point(tela.Left + 16, tela.Bottom - f.Height - 16);
+        var t = new Label { Text = "PDF guardado na pasta do cliente  (clique para abrir)", ForeColor = Color.FromArgb(234, 179, 40), Font = new Font("Segoe UI", 10, FontStyle.Bold), Location = new Point(12, 9), Size = new Size(410, 22) };
+        var l = new Label { Text = Path.GetDirectoryName(destino).Substring(raiz.Length + 1).Replace("\\", "  ›  "), ForeColor = Color.White, Font = new Font("Segoe UI", 9), Location = new Point(12, 33), Size = new Size(410, 46) };
+        f.Controls.Add(t); f.Controls.Add(l);
+        EventHandler abrir = (s, e) => { Process.Start("explorer.exe", "/select,\"" + destino + "\""); f.Close(); };
+        f.Click += abrir; t.Click += abrir; l.Click += abrir;
+        var r = new System.Windows.Forms.Timer { Interval = 9000 }; r.Tick += (s, e) => f.Close(); r.Start();
+        Application.Run(f);
+    }
+
+    // usar: o que fazer com a pasta escolhida. Devolve false se a pessoa fechou sem escolher
+    static bool Escolher(string cliente, List<Achada> achadas, List<Pasta> todas, string raiz, bool guardar, Action<string> usar) {
+        bool escolheu = false;
         var f = new Form { Text = "Pasta do cliente", ClientSize = new Size(560, 400), StartPosition = FormStartPosition.CenterScreen, TopMost = true,
             Font = new Font("Segoe UI", 10), MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog, KeyPreview = true };
-        var t = new Label { Text = (achadas.Count > 0 ? "Qual é a pasta de " : "Não achei a pasta de ") + cliente + (achadas.Count > 0 ? "?" : ". Escolha na lista:"),
+        var t = new Label { Text = achadas.Count > 0 ? (guardar ? "Guardar o PDF em qual pasta de " : "Qual é a pasta de ") + cliente + "?" : "Não achei a pasta de " + cliente + (guardar ? ". Onde guardo o PDF?" : ". Escolha na lista:"),
             Location = new Point(14, 12), Size = new Size(532, 42), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
         var lb = new Label { Text = "Procurar outra:", Location = new Point(14, 62), AutoSize = true };
         var busca = new TextBox { Location = new Point(125, 59), Width = 421 };
         var lista = new ListBox { Location = new Point(14, 92), Size = new Size(532, 224), HorizontalScrollbar = true };
-        var lembrar = new CheckBox { Text = "Sempre abrir esta pasta para este cliente", Location = new Point(14, 324), AutoSize = true, Checked = achadas.Count == 0 };
-        var abrir = new Button { Text = "Abrir", Location = new Point(436, 356), Size = new Size(110, 32) };
-        var geral = new Button { Text = "Abrir a pasta Clientes", Location = new Point(14, 356), Size = new Size(190, 32) };
+        var lembrar = new CheckBox { Text = "Usar sempre esta pasta para este cliente", Location = new Point(14, 324), AutoSize = true, Checked = achadas.Count == 0 };
+        var abrir = new Button { Text = guardar ? "Guardar" : "Abrir", Location = new Point(436, 356), Size = new Size(110, 32) };
+        var geral = new Button { Text = "Abrir a pasta Clientes", Location = new Point(14, 356), Size = new Size(190, 32), Visible = !guardar };
         Action encher = () => {
             var q = Limpo(busca.Text).Trim();
             lista.BeginUpdate(); lista.Items.Clear();
@@ -120,11 +172,11 @@ static class Programa {
         Action ir = () => {
             var p = lista.SelectedItem as Pasta; if (p == null) return;
             if (lembrar.Checked) try { File.AppendAllText(ArqLembradas, Chave(cliente) + "\t" + p.Nome + "\r\n", Encoding.UTF8); } catch { }
-            Abrir(p.Caminho); f.Close();
+            escolheu = true; f.Close(); usar(p.Caminho);
         };
         busca.TextChanged += (s, e) => encher();
         abrir.Click += (s, e) => ir(); lista.DoubleClick += (s, e) => ir();
-        geral.Click += (s, e) => { Abrir(raiz); f.Close(); };
+        geral.Click += (s, e) => { escolheu = true; Abrir(raiz); f.Close(); };
         f.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) f.Close(); };
         f.AcceptButton = abrir;
         f.Controls.AddRange(new Control[] { t, lb, busca, lista, lembrar, abrir, geral });
@@ -132,9 +184,14 @@ static class Programa {
         encher();
         if (Environment.GetEnvironmentVariable("PASSARINHO_FOTO") != null) { // teste: salva a imagem da janela, sem mostrar
             f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, -3000); f.Show(); Application.DoEvents();
-            var b = new Bitmap(f.Width, f.Height); f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Environment.GetEnvironmentVariable("PASSARINHO_FOTO")); return;
+            var b = new Bitmap(f.Width, f.Height); f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Environment.GetEnvironmentVariable("PASSARINHO_FOTO")); return true;
         }
         Application.Run(f);
+        return escolheu;
+    }
+    static string Campo(string url, string nome) {
+        var m = Regex.Match(url, "[?&]" + nome + "=([^&]*)");
+        return m.Success ? Uri.UnescapeDataString(m.Groups[1].Value.Replace("+", " ")).Normalize() : "";
     }
 
     [STAThread]
@@ -152,16 +209,25 @@ static class Programa {
                 return;
             }
             var url = args.Length > 0 ? args[0] : "";
-            var m = Regex.Match(url, @"[?&]n=([^&]*)");
-            var cliente = m.Success ? Uri.UnescapeDataString(m.Groups[1].Value.Replace("+", " ")) : "";
+            var cliente = Campo(url, "n");
             cliente = Regex.Replace(cliente, @"[^\p{L}\p{N} .'()-]", " ").Trim();
             if (cliente.Length > 120) cliente = cliente.Substring(0, 120);
+            bool guardar = Campo(url, "a") == "guardar";
+            Action<string> usar = Abrir;
+            if (guardar) {
+                var arquivo = Campo(url, "f");
+                if (cliente == "" || arquivo.Length > 180 || !Regex.IsMatch(arquivo, @"^[\p{L}\p{N}][^\\/:*?""<>|\x00-\x1f]*\.pdf$", RegexOptions.IgnoreCase)) return;
+                var pdf = EsperarPdf(arquivo);
+                if (pdf == null) { MessageBox.Show("Não encontrei em Downloads o PDF \"" + arquivo + "\". Ele não foi levado para a pasta do cliente.", "Pasta do cliente"); return; }
+                bool assinar = Campo(url, "s") == "1";
+                usar = pasta => Avisar(Guardar(pdf, arquivo, pasta, assinar), raiz);
+            }
             if (cliente == "") { Abrir(raiz); return; }
             var lem = Lembrada(cliente, todas);
-            if (lem != null) { Abrir(lem.Caminho); return; }
+            if (lem != null) { usar(lem.Caminho); return; }
             var achadas = Procurar(cliente, Regex.IsMatch(url, @"[?&]u=1(&|$)"), todas);
-            if (achadas.Count == 1 && achadas[0].Certa) Abrir(achadas[0].P.Caminho);
-            else Escolher(cliente, achadas, todas, raiz);
-        } catch (Exception e) { MessageBox.Show("Não consegui abrir a pasta: " + e.Message, "Pasta do cliente"); }
+            if (achadas.Count == 1 && achadas[0].Certa) usar(achadas[0].P.Caminho);
+            else if (!Escolher(cliente, achadas, todas, raiz, guardar, usar) && guardar) MessageBox.Show("O PDF ficou na pasta Downloads.", "Pasta do cliente");
+        } catch (Exception e) { MessageBox.Show("Não consegui usar a pasta do cliente: " + e.Message, "Pasta do cliente"); }
     }
 }

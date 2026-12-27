@@ -16,6 +16,7 @@ import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { BotaoWhatsApp } from "@/components/BotaoWhatsApp";
 import { EnviarParaAssinar } from "@/components/EnviarParaAssinar";
+import { configurarPasta, guardarNaPasta } from "@/lib/pastaCliente";
 import { avisarPdf, type PdfParaAssinar } from "@/lib/pdfGerado";
 import { BotaoPasta, podeAbrirPasta } from "@/components/BotaoPasta";
 import { IconeDocCR } from "@/components/IconeDocCR";
@@ -558,6 +559,13 @@ function writeInlinePara(
 async function salvarPDF(doc: any, filename: string, assinar?: Omit<PdfParaAssinar, "blob" | "arquivo">): Promise<boolean> {
   const blob = doc.output("blob");
   const mandarAssinar = () => { if (assinar) avisarPdf({ ...assinar, blob, arquivo: filename }); };
+  // direto na pasta do cliente, em "Assinar" (2026-12-26). Na de residência a pasta é a do cliente, não a do dono do imóvel
+  const cliente = assinar?.contato?.nome.trim() || assinar?.de.nome || "";
+  if (guardarNaPasta(blob, filename, cliente, true)) {
+    sonnerToast.success("PDF gerado!", { description: `Guardando na pasta de ${cliente.toUpperCase()}, em Assinar.`, duration: 5000 });
+    mandarAssinar();
+    return true;
+  }
   if (typeof (window as any).showSaveFilePicker === "function") {
     try {
       const handle = await (window as any).showSaveFilePicker({
@@ -1226,6 +1234,7 @@ async function gerarPDFCraf(nome: string, anexosRaw: Array<{ label: string; data
 
   const pdfBytes = await merged.save();
   const blob = new Blob([pdfBytes], { type: "application/pdf" });
+  if (guardarNaPasta(blob, filename, nome, false)) return true; // não tem assinatura: fica na própria pasta do cliente
   if (typeof (window as any).showSaveFilePicker === "function") {
     try {
       const handle = await (window as any).showSaveFilePicker({
@@ -2118,6 +2127,7 @@ export default function Declaracoes() {
   // cliente em branco é do escritório: só na conta do dono do sistema aparece "PASSARINHO" (2026-12-23, o usuário pediu)
   const [respPadrao, setRespPadrao] = useState("");
   useEffect(() => { ehAdminDeVerdade().then(sim => setRespPadrao(sim ? RESPONSAVEL_PADRAO : "")); }, []);
+  useEffect(() => { configurarPasta(podeAbrirPasta(isAdmin), clientes.map(c => c.nome)); }, [isAdmin, clientes]);
   const respDe = (c: { responsavel?: string }) => limparResponsavel(c.responsavel) || respPadrao;
   const responsaveis = responsaveisDe(clientes.map(c => ({ responsavel: respDe(c) })));
   // o último cliente daquele responsável mudou de nome ou saiu: o filtro não pode esconder a lista toda
@@ -3680,7 +3690,7 @@ export default function Declaracoes() {
                               <Share2 className="h-3.5 w-3.5" />
                             </Button>
                             <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} />
-                            {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} nomes={clientes.map(x => x.nome)} />}
+                            {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} />}
                             <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} />
                             <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} />
                             <Button variant="ghost" size="icon" className="h-7 w-6" title="Editar" onClick={() => abrirEditarCliente(c)}>
@@ -3974,7 +3984,7 @@ export default function Declaracoes() {
                           <Share2 className="h-3 w-3" />
                         </Button>
                         <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} pequeno />
-                        {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} nomes={clientes.map(x => x.nome)} pequeno />}
+                        {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} pequeno />}
                         <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} pequeno />
                         <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} pequeno />
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => abrirEditarCliente(c)}>
