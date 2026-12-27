@@ -21,6 +21,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { getSafeErrorMessage } from "@/lib/safe-error";
 import { casaComBusca } from "@/lib/buscaCliente";
+import { CampoTelefone } from "@/components/CampoTelefone";
 import { AvisosCarlos, CONTA_COBRANCA, telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
 
 type Periodicidade = "mensal" | "quinzenal" | "vinte_dias" | "diario";
@@ -876,7 +877,7 @@ const Emprestimos = () => {
                 </div>
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" /> Telefone <span className="text-muted-foreground text-xs font-normal">(opcional)</span></Label>
-                  <Input placeholder="Ex: (92) 99999-9999" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+                  <CampoTelefone placeholder="Ex: (92) 99999-9999" value={telefone} onChange={setTelefone} />
                 </div>
                 <div className="space-y-2">
                   <Label>Valor do Empréstimo (R$)</Label>
@@ -1047,7 +1048,7 @@ const Emprestimos = () => {
             </div>
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" /> Telefone <span className="text-muted-foreground text-xs font-normal">(opcional)</span></Label>
-              <Input placeholder="Ex: (92) 99999-9999" value={editTelefone} onChange={(e) => setEditTelefone(e.target.value)} />
+              <CampoTelefone placeholder="Ex: (92) 99999-9999" value={editTelefone} onChange={setEditTelefone} />
             </div>
             <div className="space-y-2">
               <Label>Valor do Empréstimo (R$)</Label>

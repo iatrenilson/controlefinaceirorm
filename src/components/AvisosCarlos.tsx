@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CampoTelefone } from "@/components/CampoTelefone";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -74,7 +75,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="tel-carlos">Telefone do Carlos</Label>
-              <Input id="tel-carlos" placeholder="(92) 99999-9999" value={telefone} disabled={!carregou} onChange={(e) => setTelefone(e.target.value)} />
+              <CampoTelefone id="tel-carlos" placeholder="(92) 99999-9999" value={telefone} disabled={!carregou} onChange={setTelefone} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="valor-diaria">Diária dos já inclusos (R$)</Label>

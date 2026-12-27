@@ -33,6 +33,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { situacoesLidas, type SituacaoLida, desistiuDaTaxa } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
+import { CampoTelefone } from "@/components/CampoTelefone";
 import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
 import { cn, norm } from "@/lib/utils";
 import { format, parseISO, differenceInDays } from "date-fns";
@@ -4382,8 +4383,8 @@ export default function Declaracoes() {
                 <div className="space-y-1">
                   <Label className="text-xs">Telefone</Label>
                   <div className="flex gap-1.5">
-                    <Input className="h-9 text-sm" placeholder="(92) 9 0000-0000"
-                      value={formCliente.telefone} onChange={e => setC("telefone", maskTelefone(e.target.value))} />
+                    <CampoTelefone className="h-9 text-sm" placeholder="(92) 9 0000-0000"
+                      value={formCliente.telefone} onChange={v => setC("telefone", maskTelefone(v))} />
                     <CopyButton value={formCliente.telefone} />
                   </div>
                 </div>
