@@ -587,7 +587,7 @@ const Emprestimos = () => {
     const antes = c.periodicidade === "diario" ? 0 : 3;
     const falta = differenceInCalendarDays(parseISO(c.dataPagamento), new Date());
     toast({ title: "Marcado! ✅", description: falta < 0
-      ? "Este já passou do vencimento: a cobrança só sai para o próximo, depois que você lançar o pagamento ou os juros."
+      ? "Este já venceu: a cobrança sai todo dia, às 9h, até você lançar o pagamento ou os juros."
       : falta <= antes
       ? "O vencimento está perto: a cobrança sai no próximo envio, entre 9h e 19h de Manaus. Se já saiu uma para este vencimento, não repete."
       : `A cobrança sai sozinha em ${format(addDays(parseISO(c.dataPagamento), -antes), "dd/MM/yyyy")}, às 9h.` });
