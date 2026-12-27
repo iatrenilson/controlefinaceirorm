@@ -19,7 +19,7 @@ export const CONTA_COBRANCA = "20021508-9edb-4f51-868d-75ebb2ae0215";
 export const vaiParaCarlos = (nome: string) => /^\s*(natanal|erlon)\b.*carlos/i.test(nome);
 export const telefoneOk = (t: string) => /^(55)?\d{10,11}$/.test(t.replace(/\D/g, "").replace(/^0+/, ""));
 
-type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string };
+type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string; hora: number };
 
 export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; onAberto: (v: boolean) => void; userId: string }) {
   const { toast } = useToast();
@@ -67,7 +67,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
       <DialogContent className="w-[94vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><MessageCircle className="h-5 w-5 text-[#25D366]" /> Cobrança no WhatsApp</DialogTitle>
-          <DialogDescription>Sai às 9h, sozinha, só para os clientes que você marcar no ícone do WhatsApp.</DialogDescription>
+          <DialogDescription>Sai sozinha às 9h do dia do vencimento, só para os clientes que você marcar no ícone do WhatsApp. Os avisos do Carlos saem às 15h e às 21h.</DialogDescription>
         </DialogHeader>
         <div className="rounded-lg border p-3 space-y-3">
           <p className="text-sm font-semibold">Avisos do Carlos</p>
@@ -95,7 +95,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
               <details key={i} className="rounded-lg border px-3 py-2 text-sm">
                 <summary className="cursor-pointer">
                   <span className="font-mono">{format(parseISO(p.dia), "dd/MM")}</span> · {p.para}
-                  <span className={p.ja_saiu ? "text-green-500" : p.tem_numero ? "text-muted-foreground" : "text-destructive"}>{" · "}{p.ja_saiu ? "já foi para a fila" : p.tem_numero ? "às 9h" : "falta o telefone"}</span>
+                  <span className={p.ja_saiu ? "text-green-500" : p.tem_numero ? "text-muted-foreground" : "text-destructive"}>{" · "}{p.ja_saiu ? "já foi para a fila" : p.tem_numero ? `às ${p.hora ?? 9}h` : "falta o telefone"}</span>
                 </summary>
                 <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{p.texto}</p>
               </details>

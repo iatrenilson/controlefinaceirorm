@@ -578,7 +578,7 @@ const Emprestimos = () => {
     const { error } = await supabase.from("clientes").update({ cobrar_whats: liga } as any).eq("id", c.id);
     if (error) { muda(!liga); toast({ title: "Não consegui marcar", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
     if (!liga) { toast({ title: "Cobrança automática desligada", description: c.nome }); return; }
-    if (vaiParaCarlos(c.nome)) { toast({ title: "Marcado! ✅", description: "A diária deste cliente vai para o Carlos, todo dia às 9h." }); return; }
+    if (vaiParaCarlos(c.nome)) { toast({ title: "Marcado! ✅", description: "A diária deste cliente vai para o Carlos, todo dia às 15h e às 21h." }); return; }
     if (!telefoneOk(c.telefone)) {
       toast({ title: "Marcado, mas falta o telefone", description: "Coloque o telefone com o DDD e salve, para a cobrança poder sair." });
       openEdit(c);
