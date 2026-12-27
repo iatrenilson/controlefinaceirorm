@@ -33,6 +33,24 @@ export function ListaGrus({ versao }: { versao: number }) {
     finally { setConsultando(false); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar, versao]);
+  // Sozinha, com a tela aberta (2026-12-27, o usuário pagou pelo Portal PF e aqui não mudou): entra a GRU nova e o
+  // pagamento aparece. Ao Tesouro só pergunta das geradas nas últimas 3 horas; as antigas, ao abrir ou em Atualizar.
+  useEffect(() => {
+    let vivo = true, ocupado = false;
+    const ver = async () => {
+      if (ocupado || document.hidden) return;
+      ocupado = true;
+      try {
+        const l = await listarGrus();
+        const novas = await atualizarSituacao(l.filter(g => Date.now() - Date.parse(g.created_at) < 3 * 3600000));
+        if (vivo) setLista(l.map(g => novas.find(n => n.id === g.id) ?? g));
+      } catch { /* sem internet: tenta na próxima */ }
+      ocupado = false;
+    };
+    const t = setInterval(ver, 15000);
+    document.addEventListener("visibilitychange", ver); window.addEventListener("focus", ver);
+    return () => { vivo = false; clearInterval(t); document.removeEventListener("visibilitychange", ver); window.removeEventListener("focus", ver); };
+  }, []);
 
   const pagar = async (g: GruGuardada) => {
     if (!window.confirm(`Marcar a GRU de ${g.nome} como paga?\n\nUse só se ela foi paga de outro jeito (boleto ou outro Pix).`)) return;
