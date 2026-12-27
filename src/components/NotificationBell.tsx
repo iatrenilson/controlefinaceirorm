@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { corDaSituacao, lerResumoConsulta, ResultadoConsultaDialog } from "@/components/ResultadoConsulta";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Bell, CheckCheck, CheckCircle2, FileClock, FileText, MessageCircle, RefreshCw, Search, Send, Trash2, UserPlus, type LucideIcon } from "lucide-react";
+import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,17 +20,6 @@ const ABAS: { id: AbaSino; nome: string; oque: string; vazio: string }[] = [
   { id: "vencimentos", nome: "Vencimentos", oque: "Documentos vencidos ou perto de vencer", vazio: "Nenhum documento vencido ou perto de vencer." },
   { id: "cac", nome: "CAC em Dia", oque: "Clientes novos, documentos enviados e avisos aos clientes", vazio: "Nenhuma novidade do CAC em Dia." },
 ];
-const iconeDoAviso = (t: string): [LucideIcon, string] =>
-  /WhatsApp/.test(t) ? [MessageCircle, "text-amber-500"]
-  : /^⚠️|indeferido/i.test(t) ? [AlertTriangle, "text-destructive"]
-  : /deferido/i.test(t) ? [CheckCircle2, "text-green-600"]
-  : /renovação/.test(t) ? [RefreshCw, "text-amber-500"]
-  : /[Cc]onsult/.test(t) ? [Search, "text-primary"]
-  : /^🆕/.test(t) ? [UserPlus, "text-primary"]
-  : /^📨/.test(t) ? [Send, "text-muted-foreground"]
-  : /^(📤|🗑)/u.test(t) ? [FileText, "text-muted-foreground"]
-  : [Bell, "text-primary"];
-
 // Documentos da Carteira CAC (o link externo do cliente) vencidos ou perto de vencer, calculados na hora a partir das
 // datas (regra e prazos em lib/avisosCarteira, os mesmos do sininho do link externo). Somem sozinhos quando o documento
 // é renovado. "Visto" fica guardado neste navegador (documento + validade + situação: o aviso "vence em breve" já visto
@@ -415,49 +404,54 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
             </div>
           )}
           {aba === "vencimentos" ? [
-            { lista: avisos.filter(a => a.vencido), titulo: "Vencidos", cor: "text-destructive", ponto: "bg-destructive" },
-            { lista: avisos.filter(a => !a.vencido), titulo: "Vencem em breve", cor: "text-amber-500", ponto: "bg-amber-500" },
+            { lista: avisos.filter(a => a.vencido), titulo: "Vencidos", cor: "text-destructive", fundo: "bg-destructive/10", ponto: "bg-destructive" },
+            { lista: avisos.filter(a => !a.vencido), titulo: "Vencem em breve", cor: "text-amber-500", fundo: "bg-amber-500/10", ponto: "bg-amber-500" },
           ].filter(sec => sec.lista.length > 0).map(sec => (
             <div key={sec.titulo}>
               <p className={`px-4 pt-3 pb-1 text-xs font-semibold ${sec.cor}`}>{sec.titulo} ({sec.lista.length})</p>
-              {sec.lista.map(v => (
-                <button key={v.chave} className="w-full text-left px-4 py-2.5 border-b border-border/50 hover:bg-accent/50 transition-colors flex items-start gap-2.5" onClick={() => abrirAviso(v)}>
-                  <FileClock className={`h-4 w-4 mt-0.5 shrink-0 ${sec.cor}`} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold break-words">{v.tipo} — {v.cliente}</span>
-                    <span className="block text-xs text-muted-foreground mt-0.5">{textoPrazo(v.validade, v.dias, v.vencido)}</span>
-                  </span>
-                  {!vistos.includes(v.chave) && <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${sec.ponto}`} />}
-                </button>
-              ))}
+              {sec.lista.map(v => {
+                const visto = vistos.includes(v.chave);
+                return (
+                  <button key={v.chave} className={`w-full text-left px-4 py-2.5 hover:bg-accent/50 transition-colors ${!visto ? sec.fundo : ""}`} onClick={() => abrirAviso(v)}>
+                    <div className="flex items-start gap-2">
+                      {!visto && <span className={`mt-1.5 h-2 w-2 rounded-full ${sec.ponto} shrink-0`} />}
+                      <div className={!visto ? "" : "ml-[16px]"}>
+                        <p className="text-sm font-semibold">{v.tipo} {v.vencido ? "vencido" : "vence em breve"} — {v.cliente}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{textoPrazo(v.validade, v.dias, v.vencido)}</p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )) : agruparSino(daAba(aba)).map(d => (
             <div key={d.dia}>
               <p className={`px-4 pt-3 pb-1 text-xs font-semibold ${d.dia === FALTA_CONSULTAR ? "text-destructive" : "text-muted-foreground"}`}>{d.dia}</p>
-              {d.linhas.map(l => {
-                const n = l.aviso, [Icone, cor] = iconeDoAviso(n.titulo), novo = l.todos.some(x => !x.lida);
-                const consulta = /Consulta feita/.test(n.titulo);
-                return (
-                  <button key={l.chave} className="w-full text-left px-4 py-2.5 border-b border-border/50 hover:bg-accent/50 transition-colors flex items-start gap-2.5"
-                    onClick={() => { marcarLidos(l.todos); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}>
-                    <Icone className={`h-4 w-4 mt-0.5 shrink-0 ${cor}`} />
-                    <div className="flex-1 min-w-0 break-words">
-                      <p className={`text-sm ${novo ? "font-semibold" : "font-medium text-muted-foreground"}`}>{l.titulo}</p>
-                      {ehConsultaGeral(n.titulo)
-                        ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
-                        : consulta && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
-                          ? <ResumoConsulta mensagem={n.mensagem} />
-                          : (consulta || !l.titulo.endsWith("mexeu nos documentos")) && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{motivoSimples(n.titulo, n.mensagem)}</p>}
-                      {l.detalhe && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{l.detalhe}</p>}
-                      {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
-                    </div>
-                    <span className="flex flex-col items-end gap-1.5 shrink-0">
-                      <span className="text-[11px] text-muted-foreground mt-0.5">{format(parseISO(n.created_at), d.dia === FALTA_CONSULTAR ? "dd/MM HH:mm" : "HH:mm")}</span>
-                      {novo && <span className="h-2 w-2 rounded-full bg-primary" />}
-                    </span>
-                  </button>
-                );
-              })}
+              {/* desenho do aviso: o de sempre, com o título inteiro e a data (2026-12-27, o usuário não quis ícone nem resumo) */}
+              <div className="divide-y border-b">
+                {d.linhas.map(l => {
+                  const n = l.aviso, novo = l.todos.some(x => !x.lida);
+                  return (
+                    <button key={l.chave} className={`w-full text-left px-4 py-3 hover:bg-accent/50 transition-colors ${novo ? "bg-accent/20" : ""}`}
+                      onClick={() => { marcarLidos(l.todos); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}>
+                      <div className="flex items-start gap-2">
+                        {novo && <span className="mt-1.5 h-2 w-2 rounded-full bg-primary shrink-0" />}
+                        <div className={`min-w-0 break-words ${novo ? "" : "ml-[16px]"}`}>
+                          <p className="text-sm font-semibold">{n.titulo}</p>
+                          {ehConsultaGeral(n.titulo)
+                            ? <p className="text-xs text-primary mt-0.5 font-medium">Clique para abrir a consulta completa ›</p>
+                            : /Consulta feita/.test(n.titulo) && /(Portal PF|Sinarm CAC): /.test(n.mensagem)
+                              ? <ResumoConsulta mensagem={n.mensagem} />
+                              : <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{motivoSimples(n.titulo, n.mensagem)}</p>}
+                          {l.detalhe && <p className="text-xs text-muted-foreground mt-0.5">{l.detalhe}</p>}
+                          {/(pediu a consulta do processo|Não deu para consultar)/.test(n.titulo) && <ConsultarAgora notifId={n.id} />}
+                          <p className="text-[10px] text-muted-foreground/70 mt-1">{format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}</p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </div>
