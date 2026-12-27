@@ -8,9 +8,9 @@ let ligado = false, nomes: string[] = [];
 // nome; se ele é único na lista, o programa não precisa perguntar.
 export function configurarPasta(ativo: boolean, lista: string[]) { ligado = ativo; nomes = lista; }
 
-export function chamarPasta(nome: string, extra = "") {
+export function chamarPasta(nome: string, extra = "", clientes = nomes) {
   const p = primeiroNome(nome);
-  const unico = nomes.filter(n => primeiroNome(n) === p).length <= 1;
+  const unico = clientes.filter(n => primeiroNome(n) === p).length <= 1;
   window.location.href = `passarinho-pasta:?u=${unico ? 1 : 0}${extra}&n=${encodeURIComponent(nome)}`;
 }
 
