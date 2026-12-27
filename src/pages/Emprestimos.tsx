@@ -21,6 +21,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { getSafeErrorMessage } from "@/lib/safe-error";
 import { casaComBusca } from "@/lib/buscaCliente";
+import { AvisosCarlos, CONTA_COBRANCA, telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
 
 type Periodicidade = "mensal" | "quinzenal" | "vinte_dias" | "diario";
 
@@ -55,6 +56,7 @@ interface Cliente {
   parcelas: number;
   parcelaAtual: number;
   periodicidade: Periodicidade;
+  cobrarWhats?: boolean; // cobrança automática no WhatsApp no dia do vencimento
 }
 
 const Emprestimos = () => {
@@ -222,6 +224,7 @@ const Emprestimos = () => {
         parcelas: Number(d.parcelas) || 1,
         parcelaAtual: Number(d.parcela_atual) || 1,
         periodicidade: (d.periodicidade as Periodicidade) || "mensal",
+        cobrarWhats: !!d.cobrar_whats,
       }));
     setClientes(mapped);
     try { sessionStorage.setItem("emprestimos_cache", JSON.stringify(mapped)); } catch {}
@@ -564,6 +567,35 @@ const Emprestimos = () => {
     setEditParcelas(String(c.parcelas));
     setEditOpen(true);
   };
+
+  // Marcar o cliente liga a cobrança automática (o banco manda às 9h do dia do vencimento)
+  const [avisosAberto, setAvisosAberto] = useState(false);
+  const podeCobrar = user?.id === CONTA_COBRANCA;
+  const marcarCobranca = async (c: Cliente) => {
+    const liga = !c.cobrarWhats;
+    const muda = (v: boolean) => setClientes((l) => l.map((x) => x.id === c.id ? { ...x, cobrarWhats: v } : x));
+    muda(liga);
+    const { error } = await supabase.from("clientes").update({ cobrar_whats: liga } as any).eq("id", c.id);
+    if (error) { muda(!liga); toast({ title: "Não consegui marcar", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
+    if (!liga) { toast({ title: "Cobrança automática desligada", description: c.nome }); return; }
+    if (vaiParaCarlos(c.nome)) { toast({ title: "Marcado! ✅", description: "A diária deste cliente vai para o Carlos, todo dia às 9h." }); return; }
+    if (!telefoneOk(c.telefone)) {
+      toast({ title: "Marcado, mas falta o telefone", description: "Coloque o telefone com o DDD e salve, para a cobrança poder sair." });
+      openEdit(c);
+      return;
+    }
+    const falta = differenceInCalendarDays(parseISO(c.dataPagamento), new Date());
+    toast({ title: "Marcado! ✅", description: falta < 0
+      ? "Este já passou do vencimento: a cobrança só sai no próximo, depois que você lançar o pagamento ou os juros."
+      : `A cobrança sai sozinha em ${format(parseISO(c.dataPagamento), "dd/MM/yyyy")}, às 9h.` });
+  };
+  const botaoCobranca = (c: Cliente, tamanho: string, icone: string) => podeCobrar && (
+    <Button variant="ghost" size="icon" aria-pressed={!!c.cobrarWhats} onClick={() => marcarCobranca(c)}
+      className={cn(tamanho, c.cobrarWhats ? "bg-[#25D366] text-white hover:bg-[#1fb457] hover:text-white" : "text-muted-foreground hover:text-[#25D366]")}
+      title={c.cobrarWhats ? "Cobrança automática ligada (clique para desligar)" : "Cobrar sozinho no WhatsApp no dia do vencimento"}>
+      <MessageCircle className={icone} />
+    </Button>
+  );
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -947,6 +979,8 @@ const Emprestimos = () => {
         </div>
       </header>
 
+      {podeCobrar && <AvisosCarlos aberto={avisosAberto} onAberto={setAvisosAberto} userId={user!.id} />}
+
       {/* Summary Popup */}
       <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>
         <DialogContent className="w-[92vw] sm:max-w-sm">
@@ -1329,6 +1363,12 @@ const Emprestimos = () => {
                   <Printer className="h-4 w-4" />
                   <span className="text-xs">Print</span>
                 </Button>
+                {podeCobrar && (
+                  <Button variant="outline" size="sm" className="h-9 px-3 gap-1.5" onClick={() => setAvisosAberto(true)}>
+                    <MessageCircle className="h-4 w-4 text-[#25D366]" />
+                    <span className="text-xs">Cobrança</span>
+                  </Button>
+                )}
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -1437,6 +1477,7 @@ const Emprestimos = () => {
                                   </AlertDialogFooter>
                                 </AlertDialogContent>
                               </AlertDialog>
+                              {botaoCobranca(c, "h-7 w-7", "h-3 w-3")}
                               {mostrarCobranca && (
                                 <Button variant="ghost" size="icon" className="h-7 w-7 text-warning hover:text-warning" onClick={() => copiarMensagemCobranca(c)} title="Copiar mensagem de cobrança">
                                   <Copy className="h-3 w-3" />
@@ -1600,6 +1641,7 @@ const Emprestimos = () => {
                                       </AlertDialogFooter>
                                     </AlertDialogContent>
                                   </AlertDialog>
+                                  {botaoCobranca(c, "h-8 w-8", "h-3.5 w-3.5")}
                                   {mostrarCobranca && (
                                     <Button variant="ghost" size="icon" className="h-8 w-8 text-warning hover:text-warning" onClick={() => copiarMensagemCobranca(c)} title="Copiar mensagem de cobrança">
                                       <Copy className="h-3.5 w-3.5" />
