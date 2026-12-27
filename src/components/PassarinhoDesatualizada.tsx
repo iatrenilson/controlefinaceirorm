@@ -3,8 +3,7 @@ import { Download, X } from "lucide-react";
 
 // Passarinho desatualizada no Chrome (2026-11-27, o usuário pediu): o Chrome não deixa extensão fora da loja se
 // atualizar sozinha. A ponte da extensão (site-ponte.js) põe a versão instalada em <html data-passarinho>; a versão
-// nova é a de /passarinho/updates.json (a mesma do Firefox, publicada por publicar-firefox.mjs, que também gera o
-// passarinho-chrome.zip). Firefox se atualiza sozinho pelo updates.json, então a faixa é só para o Chrome.
+// nova é a de /passarinho/chrome.json (publicar-chrome.mjs, que também gera o passarinho-chrome.zip). Firefox se atualiza sozinho pelo updates.json, então a faixa é só para o Chrome.
 const maior = (a: string, b: string) => {
   const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -26,10 +25,8 @@ export default function PassarinhoDesatualizada() {
       const instalada = document.documentElement.dataset.passarinho;
       if (!instalada) { setVersoes(null); return; }
       try {
-        const r = await fetch("/passarinho/updates.json", { cache: "no-store" });
-        const j = await r.json();
-        const lista = Object.values(j?.addons ?? {})[0] as { updates?: { version: string }[] } | undefined;
-        const nova = lista?.updates?.map(u => u.version).sort((a, b) => (maior(a, b) ? -1 : 1))[0];
+        const r = await fetch("/passarinho/chrome.json", { cache: "no-store" });
+        const nova = (await r.json())?.version as string | undefined;
         if (!parar) setVersoes(nova && maior(nova, instalada) ? { instalada, nova } : null);
       } catch { /* sem internet ou arquivo fora do ar: tenta de novo depois */ }
     };

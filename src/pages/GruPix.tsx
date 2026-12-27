@@ -6,8 +6,9 @@ import { CheckCircle2, Clock, Copy, ExternalLink, FileUp, Loader2, QrCode, Rotat
 import { toast } from "sonner";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { ListaGrus, dataHora } from "@/components/ListaGrus";
-import { atualizarSituacao, cobrancaDoPix, guardarGru, procurarGru, type GruGuardada } from "@/lib/gruGuardadas";
+import { atualizarSituacao, guardarGru, procurarGru, type GruGuardada } from "@/lib/gruGuardadas";
 import { lerGru, servicoDaGru, type DadosGru } from "@/lib/lerGru";
+import { bloqueioDaGru, dadosParaTesouro, guardarPix, pedirPix, totalDaGru } from "@/lib/pixDaGru";
 
 const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const cpfBonito = (c: string) => c.length === 11 ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4")
@@ -43,12 +44,6 @@ function Valor({ rotulo, n, mudar, copiavel }: { rotulo: string; n: number; muda
     </label>
   );
 }
-
-// Falha de conexão chega em inglês técnico: o usuário pediu em português claro (2026-12-23)
-const erroClaro = (m: string) =>
-  /^Sem resposta do Tesouro/i.test(m) ? "O site do Tesouro não está respondendo no momento. Nada foi cobrado. Tente de novo daqui a pouco."
-  : /failed to fetch|networkerror|load failed/i.test(m) ? "Sem conexão com a internet. Confira e tente de novo."
-  : m;
 
 export default function GruPix({ aberta = false }: { aberta?: boolean }) {
   const [etapa, setEtapa] = useState<1 | 2 | 3>(1);
@@ -111,19 +106,16 @@ export default function GruPix({ aberta = false }: { aberta?: boolean }) {
     if ("cpf" in m || "referencia" in m) { setAnterior(null); setConferida(""); } // outra GRU: confere de novo ao gerar
   };
   const servico = gru ? servicoDaGru(gru) : null;
-  const total = gru ? gru.principal - gru.desconto - gru.deducoes + gru.mora + gru.juros + gru.acrescimos : 0;
+  const total = gru ? totalDaGru(gru) : 0;
   const vencida = (() => {
     const m = gru?.vencimento.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     return m ? new Date(+m[3], +m[2] - 1, +m[1], 23, 59) < new Date() : false;
   })();
-  const bloqueio = !gru ? "" : !servico ? "Esta GRU ainda não é atendida aqui. Por enquanto: Taxa de Fiscalização de Produtos Controlados do Exército (código 11300-0, UG 167086)."
-    : gru.deducoes || gru.acrescimos ? "Esta GRU tem \"outras deduções ou acréscimos\", que o PagTesouro não aceita neste serviço."
-    : !gru.cpf || !gru.nome.trim() || !gru.referencia || !gru.principal ? "Preencha CPF/CNPJ, nome, número de referência e valor." : "";
+  const bloqueio = gru ? bloqueioDaGru(gru) : "";
 
   const pagar = () => {
     if (!gru || !servico || bloqueio) return;
-    const dados = { servico: servico.servico, cpf: gru.cpf, nome: gru.nome.trim(), referencia: gru.referencia,
-      competencia: gru.competencia, vencimento: gru.vencimento, principal: gru.principal, desconto: gru.desconto, mora: gru.mora, juros: gru.juros };
+    const dados = dadosParaTesouro(gru);
     const url = `https://pagtesouro.tesouro.gov.br/portal-gru/#/pagamento-gru/formulario?servico=${servico.servico}`;
     if (!temPassarinho) { window.open(url, "_blank", "noopener"); setEtapa(3); return; }
     setAbrindo(true);
@@ -138,45 +130,28 @@ export default function GruPix({ aberta = false }: { aberta?: boolean }) {
     window.postMessage({ passarinho: "gruPix", dados }, window.location.origin);
   };
 
-  const dadosParaTesouro = () => gru && servico ? { servico: servico.servico, cpf: gru.cpf, nome: gru.nome.trim(), referencia: gru.referencia,
-    competencia: gru.competencia, vencimento: gru.vencimento, principal: gru.principal, desconto: gru.desconto, mora: gru.mora, juros: gru.juros } : null;
   // igual ao UseCAC: a função gru-pix (servidor do sistema) pede o Pix ao PagTesouro e devolve o QR Code e o copia e cola.
   // Não abre aba nenhuma e não precisa da Passarinho (2026-12-20, o usuário autorizou criar a função).
   const gerarPix = async (mesmoAssim = false) => {
-    const dados = dadosParaTesouro();
-    if (!dados || bloqueio || gerando) return;
+    if (!gru || !servico || bloqueio || gerando) return;
     setGerando(true); setErroPix("");
     try {
       if (!mesmoAssim) {
-        const g = await conferir(gru!);
+        const g = await conferir(gru);
         if (g === "erro") {
           if (!window.confirm("Não consegui conferir se esta GRU já foi paga. Gerar o Pix mesmo assim?")) return;
         } else if (g?.situacao === "paga") return; // o aviso verde aparece na tela
         else if (g) { abrirAnterior(g); return; }
       }
-      const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x));
-      const tok = k ? JSON.parse(localStorage.getItem(k) || "null")?.access_token || "" : "";
-      // página aberta (/gru): sem login vai com a chave pública; a função só aceita pedidos do nosso site
-      const chave = tok || (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string);
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
-      const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/gru-pix`, { method: "POST", signal: ctl.signal,
-        headers: { "Content-Type": "application/json", apikey: chave, ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body: JSON.stringify({ dados }) });
-      clearTimeout(t);
-      const j = await r.json().catch(() => null);
-      if (j?.ok && j.conteudo) {
-        setPix({ conteudo: j.conteudo, imagem: j.imagem || "", validade: j.validade || "" }); setEtapa(3);
-        if (!aberta) {
-          setAnterior(null);
-          try {
-            setAnterior(await guardarGru({ cpf: gru!.cpf, nome: gru!.nome, referencia: gru!.referencia, vencimento: gru!.vencimento, valor: total,
-              cobranca: cobrancaDoPix(j.conteudo), conteudo: j.conteudo, imagem: j.imagem || null, validade: j.validade || null }));
-            setVersao(v => v + 1);
-          } catch { toast.warning("O Pix saiu, mas não consegui guardar na lista. O site não vai avisar quando ele for pago."); }
-        }
+      const p = await pedirPix(gru);
+      setPix(p); setEtapa(3);
+      if (!aberta) {
+        setAnterior(null);
+        try { setAnterior(await guardarPix(gru, p)); setVersao(v => v + 1); }
+        catch { toast.warning("O Pix saiu, mas não consegui guardar na lista. O site não vai avisar quando ele for pago."); }
       }
-      else setErroPix(erroClaro(j?.erro || `Não consegui gerar o Pix agora (${r.status}).`));
     } catch (e) {
-      setErroPix((e as Error)?.name === "AbortError" ? "O Tesouro demorou para responder. Tente de novo ou abra no PagTesouro." : erroClaro(String((e as Error)?.message || e)));
+      setErroPix(String((e as Error)?.message || e));
     } finally { setGerando(false); }
   };
   const marcarJaPaga = async () => {

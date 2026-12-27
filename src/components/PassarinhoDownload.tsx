@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // Botão de baixar a Passarinho ao lado do sino (2026-11-27, o usuário pediu): sempre à mão, em qualquer computador.
-// A versão nova vem de /passarinho/updates.json (escrito por publicar-firefox.mjs, que também gera o zip do Chrome).
+// A versão nova vem de chrome.json (publicar-chrome.mjs) ou, no Firefox, de updates.json (publicar-firefox.mjs).
 // A instalada vem de <html data-passarinho> (site-ponte.js, só a partir da 3.54; antes disso o site não tem como saber).
 const maior = (a: string, b: string) => {
   const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
@@ -25,6 +25,11 @@ export default function PassarinhoDownload() {
     const conferir = async () => {
       setInstalada(document.documentElement.dataset.passarinho || "");
       try {
+        if (!firefox) { // o Chrome sai antes: a Mozilla demora para assinar a do Firefox
+          const v = (await (await fetch("/passarinho/chrome.json", { cache: "no-store" })).json())?.version;
+          if (!parar && v) setNova({ versao: v, xpi: "" });
+          return;
+        }
         const j = await (await fetch("/passarinho/updates.json", { cache: "no-store" })).json();
         const lista = (Object.values(j?.addons ?? {})[0] as { updates?: { version: string; update_link: string }[] })?.updates ?? [];
         const u = [...lista].sort((a, b) => (maior(a.version, b.version) ? -1 : 1))[0];
@@ -34,7 +39,7 @@ export default function PassarinhoDownload() {
     const t = setTimeout(conferir, 2500);
     const i = setInterval(conferir, 60000);
     return () => { parar = true; clearTimeout(t); clearInterval(i); };
-  }, []);
+  }, [firefox]);
 
   const desatualizada = !!(nova && instalada && maior(nova.versao, instalada));
 

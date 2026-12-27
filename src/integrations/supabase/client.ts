@@ -48,6 +48,12 @@ export const supabase = createClient<Database>(
   const blob = await (await fetch(dataUrl)).blob();
   return lerDocumento(new File([blob], nome || "documento", { type: tipo || blob.type }));
 };
+// GRU baixada no Portal PF (2026-12-27): a Passarinho manda o PDF e o site devolve o Pix
+// (null = esta aba é de antes de uma atualização do site; a Passarinho usa outra)
+(window as any).__passarinho_gruPix = async (dataUrl: string) => {
+  const m = await import("@/lib/pixDaGru").catch(() => null);
+  return m ? m.pixDoPdf(dataUrl) : null;
+};
 // Guia de tráfego, CR e CRAF prontos no Portal PF (2026-12-23): a Passarinho entrega o arquivo e o site guarda na carteira
 (window as any).__passarinho_documentosPf = {
   faltando: async (clienteId: string, origem?: "portal" | "sinarm") => (await import("@/lib/documentosPf")).documentosFaltando(clienteId, origem),
