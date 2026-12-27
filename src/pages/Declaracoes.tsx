@@ -3665,7 +3665,7 @@ export default function Declaracoes() {
                             }}>
                               <Share2 className="h-3.5 w-3.5" />
                             </Button>
-                            <BotaoWhatsApp nome={c.nome} telefone={c.telefone} />
+                            <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} />
                             <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} />
                             <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} />
                             <Button variant="ghost" size="icon" className="h-7 w-6" title="Editar" onClick={() => abrirEditarCliente(c)}>
@@ -3958,7 +3958,7 @@ export default function Declaracoes() {
                         }}>
                           <Share2 className="h-3 w-3" />
                         </Button>
-                        <BotaoWhatsApp nome={c.nome} telefone={c.telefone} pequeno />
+                        <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} pequeno />
                         <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} pequeno />
                         <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} pequeno />
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => abrirEditarCliente(c)}>
