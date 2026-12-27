@@ -15,6 +15,8 @@ import { limparResponsavel, RESPONSAVEL_PADRAO, responsaveisDe } from "@/lib/res
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
 import { BotaoWhatsApp } from "@/components/BotaoWhatsApp";
+import { EnviarParaAssinar } from "@/components/EnviarParaAssinar";
+import { avisarPdf, type PdfParaAssinar } from "@/lib/pdfGerado";
 import { BotaoPasta, podeAbrirPasta } from "@/components/BotaoPasta";
 import { IconeDocCR } from "@/components/IconeDocCR";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
@@ -552,8 +554,10 @@ function writeInlinePara(
   return cy;
 }
 
-async function salvarPDF(doc: any, filename: string): Promise<boolean> {
+// assinar: quem assina; depois de salvar, o PDF vai sozinho para o WhatsApp do cliente com o pedido de assinatura (Gov.br)
+async function salvarPDF(doc: any, filename: string, assinar?: Omit<PdfParaAssinar, "blob" | "arquivo">): Promise<boolean> {
   const blob = doc.output("blob");
+  const mandarAssinar = () => { if (assinar) avisarPdf({ ...assinar, blob, arquivo: filename }); };
   if (typeof (window as any).showSaveFilePicker === "function") {
     try {
       const handle = await (window as any).showSaveFilePicker({
@@ -567,6 +571,7 @@ async function salvarPDF(doc: any, filename: string): Promise<boolean> {
         description: "Verifique a pasta que você selecionou.",
         duration: 4000,
       });
+      mandarAssinar();
       return true;
     } catch (e: any) {
       if (e?.name === "AbortError") return false; // usuário cancelou
@@ -577,6 +582,7 @@ async function salvarPDF(doc: any, filename: string): Promise<boolean> {
     description: "Verifique a pasta de Downloads.",
     duration: 4000,
   });
+  mandarAssinar();
   return true;
 }
 
@@ -788,7 +794,8 @@ async function gerarPDF(data: FormData, semLogo = false) {
   const sigLabelW = doc.getTextWidth(sigLabel);
   doc.line(ML + sigLabelW, y - 0.5, W - MR, y - 0.5);
 
-  return await salvarPDF(doc, `10 Declaração de não estar respondendo a inquérito policial ou a processo criminal - ${primeiroNome}.pdf`);
+  return await salvarPDF(doc, `10 Declaração de não estar respondendo a inquérito policial ou a processo criminal - ${primeiroNome}.pdf`,
+    { titulo: "Declaração de não estar respondendo a inquérito policial ou a processo criminal", papel: "requerente", de: data });
 }
 
 async function gerarPDFAcervo(data: FormDataAcervo, semLogo = false) {
@@ -853,7 +860,8 @@ async function gerarPDFAcervo(data: FormDataAcervo, semLogo = false) {
   const sigLabelAcW = doc.getTextWidth(sigLabelAc);
   doc.line(ML + sigLabelAcW, y - 0.5, W - MR, y - 0.5);
 
-  return await salvarPDF(doc, `8 Comprovante de Segundo Endereço de Guarda do Acervo - ${primeiroNome}.pdf`);
+  return await salvarPDF(doc, `8 Comprovante de Segundo Endereço de Guarda do Acervo - ${primeiroNome}.pdf`,
+    { titulo: "Comprovante de Segundo Endereço de Guarda do Acervo", papel: "requerente", de: data });
 }
 
 // ─── DSA — Declaração de Segurança do Acervo ──────────────────────────────
@@ -915,7 +923,8 @@ async function gerarPDFDSA(data: FormDataDSA, tipo: "registro" | "aquisicao" = "
   const sufixo = tipo === "aquisicao"
     ? "10 Declaração de Segurança do Acervo - Aquisição"
     : "10 Declaração de Segurança do Acervo - Concessão";
-  return await salvarPDF(doc, `${sufixo} - ${primeiroNome}.pdf`);
+  return await salvarPDF(doc, `${sufixo} - ${primeiroNome}.pdf`,
+    { titulo: "Declaração de Segurança do Acervo", papel: "requerente", de: data });
 }
 
 // ─── Carrega script CDN dinamicamente ────────────────────────────────────
@@ -1154,7 +1163,9 @@ async function gerarPDFResidencia(data: FormDataResidencia, rgDataUrl: string | 
     doc.addImage(att.dataUrl, "JPEG", dx, dy, dw, dh);
   }
 
-  return await salvarPDF(doc, `6 Comprovante de Residência Fixa - ${primeiroNome}.pdf`);
+  return await salvarPDF(doc, `6 Comprovante de Residência Fixa - ${primeiroNome}.pdf`,
+    { titulo: "Declaração de Residência", papel: "requerente", de: { nome: data.nomeDeclarante, cpf: data.cpfDeclarante },
+      contato: { nome: data.nomeDeclarado, cpf: data.cpfDeclarado } });
 }
 
 // ─── Docs Emissão de CRAF (Nota Fiscal + Autorização de Compra + CNH) ─────
@@ -1583,7 +1594,8 @@ async function gerarPDFContrato(f: FormContrato, ct: DadosContratado, semLogo = 
   // "CR Contrato de Assessoria - Fulano"; com mais de um serviço, "CR + Autorização Contrato de Assessoria - Fulano"
   const nomeArq = titleCase((f.nome || "Cliente").toLowerCase());
   const prefixo = escolhidos.map(s => s.prefixo).join(" + ");
-  return await salvarPDF(doc, `${prefixo ? prefixo + " " : ""}Contrato de Assessoria - ${nomeArq}.pdf`);
+  return await salvarPDF(doc, `${prefixo ? prefixo + " " : ""}Contrato de Assessoria - ${nomeArq}.pdf`,
+    { titulo: "Contrato de Assessoria", papel: "contratante", de: f });
 }
 
 // ─── Procuração do cliente para o despachante (Polícia Federal: Sinarm CAC e Portal PF) ───────────────
@@ -1719,7 +1731,8 @@ async function gerarPDFProcuracao(f: FormProcuracao, ct: DadosContratado, semLog
   doc.setFont("helvetica", "normal"); doc.setFontSize(FS);
   doc.text(`${(f.local || "Manaus/AM").trim()}, ${dataExt}.`, W - layout.MR, y, { align: "right" });
 
-  return await salvarPDF(doc, `Procuração - ${titleCase((f.nome || "Cliente").toLowerCase())}.pdf`);
+  return await salvarPDF(doc, `Procuração - ${titleCase((f.nome || "Cliente").toLowerCase())}.pdf`,
+    { titulo: "Procuração", papel: "outorgante", de: f });
 }
 
 // Botão "Anexar ..." dos anexos de uma declaração: abre o seletor ao clicar e também aceita o arquivo arrastado para ele
@@ -4615,6 +4628,7 @@ export default function Declaracoes() {
       </Dialog>
 
       {/* ── PDF solto no quadradinho do cliente sem nome conhecido: qual documento é? ── */}
+      <EnviarParaAssinar clientes={clientes} ativo={isAdmin} />
       <Dialog open={!!qualDoc} onOpenChange={open => { if (!open) qualDoc?.escolher(null); }}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
