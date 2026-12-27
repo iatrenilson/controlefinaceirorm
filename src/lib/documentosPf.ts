@@ -17,7 +17,7 @@ export interface InfoDoc { tipo: TipoDoc | null; numero: string; serie: string; 
 const so = (s: string) => (s || "").replace(/\D/g, "");
 const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toUpperCase();
 
-const ESPECIES = "PISTOLA|REVOLVER|ESPINGARDA|CARABINA(?:/FUZIL)?|FUZIL|RIFLE|GARRUCHA|MOSQUETAO|SUBMETRALHADORA";
+const ESPECIES = "PISTOLA|REVOLVER|ESPINGARDA|CARABINA(?: ?/ ?FUZIL)?|FUZIL|RIFLE|GARRUCHA|MOSQUETAO|SUBMETRALHADORA";
 const MARCAS = /^(?:FORJAS TAURUS(?: S[./]?A\.?)?|TAURUS ARMAS(?: S[./]?A\.?)?|TAURUS|AMADEO ROSSI|ROSSI|IMBEL|CBC|GLOCK|CZ|BERETTA|SMITH ?& ?WESSON|SIG SAUER|BOITO|CANIK|TISAS|GIRSAN|ARMSCOR)\s+/;
 const CALIBRE = "(?:\\.\\d{2,3}|\\d{1,2}(?:[.,]\\d+)?\\s?X\\s?\\d+|\\d{1,3}\\s?(?:GA|MM|ACP|AUTO|MAG|TPC|WIN|LR)\\b)";
 
@@ -42,9 +42,16 @@ export function lerInfoDoc(texto: string): InfoDoc {
     if (armas.length === 1) serie = armas[0].serie;
     arma = [...new Set(armas.map(a => a.nome.trim()))].join(" + ").slice(0, 80);
   } else if (tipo === "craf") {
-    const m = t.match(new RegExp(`\\b(${ESPECIES}) (.+?) ${CALIBRE}.{0,14}? ([A-Z0-9]{5,14}) (\\d{6,12}) \\d{2}/\\d{2}/\\d{4}`));
-    if (m) escrita = m[0].slice(0, m[0].lastIndexOf(m[3])).trim().slice(0, 80); // "PISTOLA FORJAS TAURUS .38 TPC"
-    if (m) { serie = m[3]; numero = m[4]; arma = `${m[1]} ${m[2]}`.replace(/FORJAS TAURUS|TAURUS ARMAS(?: S[./]?A\.?)?/, "TAURUS").trim().slice(0, 80); }
+    // espécie, marca, calibre, série, nº SIGMA e expedição. O CRAF do Portal PF não tem SIGMA (o nº do registro vem antes da
+    // espécie) e o calibre pode trazer "(RESTRITO)" ou "(PERMITIDO)" (2026-12-27, o CRAF entrava sem a arma)
+    const m = t.match(new RegExp(`(?:\\b(\\d{6,12}) )?\\b(${ESPECIES}) (.{2,90}?) ((?=[A-Z]*\\d)[A-Z0-9]{5,14})(?: (\\d{6,12}))? \\d{2}/\\d{2}/\\d{4}`));
+    if (m) {
+      const descricao = m[3].replace(/\s*\((?:RESTRITO|PERMITIDO)\)/g, "").trim(); // "FORJAS TAURUS .38 TPC"
+      const marca = descricao.replace(/ \.?\d.*$/, ""); // o calibre começa no primeiro número
+      escrita = `${m[2]} ${descricao}`.slice(0, 80);
+      serie = m[4]; numero = m[5] || m[1] || "";
+      arma = `${m[2]} ${marca}`.replace(/FORJAS TAURUS|TAURUS ARMAS(?: S[./]?A\.?)?/, "TAURUS").trim().slice(0, 80);
+    }
   }
   return { tipo, numero, serie, arma, cpfs, escrita };
 }
