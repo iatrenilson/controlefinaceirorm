@@ -8,8 +8,8 @@ export const WHATSAPP_LINK =`https://wa.me/${WHATSAPP_NUMBER}?text=Ol%C3%A1%2C%2
 
 // Monta link do WhatsApp com texto. No PC abre o WhatsApp Web direto (sem redirecionamento),
 // pois o redirect de wa.me/api.whatsapp.com corrompe emojis no WhatsApp Web.
-export function whatsappUrl(phone: string, text: string) {
+export function whatsappUrl(phone: string, text = "") {
   const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   const base = isMobile ? "https://api.whatsapp.com/send" : "https://web.whatsapp.com/send";
-  return `${base}?phone=${phone}&text=${encodeURIComponent(text)}`;
+  return `${base}?phone=${phone}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
 }

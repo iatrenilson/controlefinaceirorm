@@ -14,6 +14,7 @@ import { idadeEmAnos } from "@/lib/idade";
 import { limparResponsavel, RESPONSAVEL_PADRAO, responsaveisDe } from "@/lib/responsavel";
 import { BuscaCliente } from "@/components/BuscaCliente";
 import { BotaoCarteira } from "@/components/BotaoCarteira";
+import { BotaoWhatsApp } from "@/components/BotaoWhatsApp";
 import { IconeDocCR } from "@/components/IconeDocCR";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { JuntarPdfs } from "@/components/JuntarPdfs";
@@ -3664,6 +3665,7 @@ export default function Declaracoes() {
                             }}>
                               <Share2 className="h-3.5 w-3.5" />
                             </Button>
+                            <BotaoWhatsApp nome={c.nome} telefone={c.telefone} />
                             <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} />
                             <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} />
                             <Button variant="ghost" size="icon" className="h-7 w-6" title="Editar" onClick={() => abrirEditarCliente(c)}>
@@ -3835,14 +3837,14 @@ export default function Declaracoes() {
               ) : (
                 /* ── Modo Lista ── */
                 <div className="overflow-x-auto rounded-xl border border-border">
-                <div className="min-w-[640px] divide-y divide-border">
+                <div className="min-w-[720px] divide-y divide-border">
                   {/* Cabeçalho da tabela */}
                   <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 items-center px-3 py-1.5 bg-muted/40">
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Nome</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-32 text-center">CPF / Senha</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-20 text-center">RG</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-14 text-center">Ações</span>
+                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-40 text-center">Ações</span>
                   </div>
                   {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
                     const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
@@ -3949,13 +3951,14 @@ export default function Declaracoes() {
                       </div>
 
                       {/* Ações */}
-                      <div className="w-20 flex items-center gap-0.5 justify-center">
+                      <div className="w-40 flex items-center gap-0.5 justify-center">
                         <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary" title="Compartilhar dados" onClick={() => {
                           navigator.clipboard.writeText(textoCompartilhar(c));
                           sonnerToast.success("Dados copiados!");
                         }}>
                           <Share2 className="h-3 w-3" />
                         </Button>
+                        <BotaoWhatsApp nome={c.nome} telefone={c.telefone} pequeno />
                         <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} pequeno />
                         <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} pequeno />
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => abrirEditarCliente(c)}>
