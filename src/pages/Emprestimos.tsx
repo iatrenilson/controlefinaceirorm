@@ -568,7 +568,7 @@ const Emprestimos = () => {
     setEditOpen(true);
   };
 
-  // Marcar o cliente liga a cobrança automática (o banco manda às 9h do dia do vencimento)
+  // Marcar o cliente liga a cobrança automática (o banco manda às 9h, 3 dias antes do vencimento; no Diário, no dia)
   const [avisosAberto, setAvisosAberto] = useState(false);
   const podeCobrar = user?.id === CONTA_COBRANCA;
   const marcarCobranca = async (c: Cliente) => {
@@ -584,15 +584,18 @@ const Emprestimos = () => {
       openEdit(c);
       return;
     }
+    const antes = c.periodicidade === "diario" ? 0 : 3;
     const falta = differenceInCalendarDays(parseISO(c.dataPagamento), new Date());
     toast({ title: "Marcado! ✅", description: falta < 0
-      ? "Este já passou do vencimento: a cobrança só sai no próximo, depois que você lançar o pagamento ou os juros."
-      : `A cobrança sai sozinha em ${format(parseISO(c.dataPagamento), "dd/MM/yyyy")}, às 9h.` });
+      ? "Este já passou do vencimento: a cobrança só sai para o próximo, depois que você lançar o pagamento ou os juros."
+      : falta <= antes
+      ? "O vencimento está perto: a cobrança sai no próximo envio, entre 9h e 19h de Manaus. Se já saiu uma para este vencimento, não repete."
+      : `A cobrança sai sozinha em ${format(addDays(parseISO(c.dataPagamento), -antes), "dd/MM/yyyy")}, às 9h.` });
   };
   const botaoCobranca = (c: Cliente, tamanho: string, icone: string) => podeCobrar && (
     <Button variant="ghost" size="icon" aria-pressed={!!c.cobrarWhats} onClick={() => marcarCobranca(c)}
       className={cn(tamanho, c.cobrarWhats ? "bg-[#25D366] text-white hover:bg-[#1fb457] hover:text-white" : "text-muted-foreground hover:text-[#25D366]")}
-      title={c.cobrarWhats ? "Cobrança automática ligada (clique para desligar)" : "Cobrar sozinho no WhatsApp no dia do vencimento"}>
+      title={c.cobrarWhats ? "Cobrança automática ligada (clique para desligar)" : "Cobrar sozinho no WhatsApp antes do vencimento"}>
       <MessageCircle className={icone} />
     </Button>
   );

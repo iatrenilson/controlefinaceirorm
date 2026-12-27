@@ -67,7 +67,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
       <DialogContent className="w-[94vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><MessageCircle className="h-5 w-5 text-[#25D366]" /> Cobrança no WhatsApp</DialogTitle>
-          <DialogDescription>Sai sozinha às 9h do dia do vencimento, só para os clientes que você marcar no ícone do WhatsApp. Os avisos do Carlos saem às 15h e às 21h.</DialogDescription>
+          <DialogDescription>Sai sozinha às 9h, 3 dias antes do vencimento, só para os clientes que você marcar no ícone do WhatsApp. Os avisos do Carlos saem às 15h e às 21h.</DialogDescription>
         </DialogHeader>
         <div className="rounded-lg border p-3 space-y-3">
           <p className="text-sm font-semibold">Avisos do Carlos</p>
