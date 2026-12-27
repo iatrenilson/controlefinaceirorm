@@ -9,6 +9,9 @@ const CORES = [
   "bg-amber-700 text-amber-50", "bg-slate-500 text-white",
 ];
 
+// Cor escolhida pelo usuário para um nome
+const COR_FIXA: Record<string, string> = { RICARDO: "bg-sky-300 text-sky-950" }; // azul clarinho (2026-12-27)
+
 export const limparResponsavel = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim().toUpperCase();
 
 // Nomes já usados, com a quantidade de clientes e uma cor para cada um. A cor sai do próprio nome, para não mudar quando
@@ -24,6 +27,7 @@ export function responsaveisDe(clientes: { responsavel?: string }[]): Map<string
   if (doDono) saida.set(RESPONSAVEL_PADRAO, { cor: COR_PADRAO, n: doDono }); // sempre o primeiro
   for (const nome of [...contagem.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"))) {
     if (nome === RESPONSAVEL_PADRAO) continue;
+    if (COR_FIXA[nome]) { saida.set(nome, { cor: COR_FIXA[nome], n: contagem.get(nome)! }); continue; }
     let i = [...nome].reduce((h, l) => (h * 31 + l.charCodeAt(0)) >>> 0, 7) % CORES.length;
     if (usadas.size < CORES.length) while (usadas.has(i)) i = (i + 1) % CORES.length;
     usadas.add(i);
