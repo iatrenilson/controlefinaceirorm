@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { MARCA_PADRAO, useMarca } from "@/lib/marca";
 import { ouvirPdf, type PdfParaAssinar } from "@/lib/pdfGerado";
 import { limparResponsavel, RESPONSAVEL_PADRAO } from "@/lib/responsavel";
 
@@ -11,26 +10,15 @@ const primeiro = (s: string) => { const p = s.replace(/\([^)]*\)/g, " ").trim().
 const achar = (cs: ClienteMin[], p?: { nome: string; cpf: string }) =>
   p && (cs.find(c => so(p.cpf).length === 11 && so(c.cpf) === so(p.cpf)) || cs.find(c => p.nome.trim() && igual(c.nome) === igual(p.nome)));
 
-// mensagem que vai logo depois do PDF: no máximo 1000 letras (a Passarinho corta o resto). O link de assinar vem no
-// começo (o usuário: "aonde que o cliente vai assinar?")
-export function mensagemAssinar(d: PdfParaAssinar, para: string, outro: boolean, empresa: string) {
+// mensagem que vai logo depois do PDF. Curta de propósito: só o link e o pedido para devolver (o usuário achou o passo a
+// passo grande demais, 2026-12-26)
+export function mensagemAssinar(d: PdfParaAssinar, para: string, outro: boolean) {
+  const quem = outro ? `*${d.de.nome.trim().toUpperCase()}* precisa assinar este PDF` : "Assine este PDF";
   return [
-    `Olá, ${primeiro(para) || "tudo bem"}!${empresa ? ` Aqui é da *${empresa}*.` : ""}`,
-    `Preciso da sua assinatura no PDF que enviei acima: *${d.titulo}*.`,
-    ...(outro ? [`⚠️ Quem assina é *${d.de.nome.trim().toUpperCase()}*, com a conta Gov.br dessa pessoa.`] : []),
-    "",
-    "👉 *ASSINE POR AQUI:*",
+    `Olá, ${primeiro(para) || "tudo bem"}! ${quem} pelo Gov.br, na linha *${d.papel}*:`,
     "https://assinador.iti.br",
     "",
-    "✍️ *Passo a passo:*",
-    "1. Salve o PDF no celular.",
-    "2. Abra o link e entre com a conta Gov.br (nível prata ou ouro).",
-    "3. Escolha o PDF salvo.",
-    `4. Coloque a assinatura em cima da linha *"Assinatura digital (...) ${d.papel}"*.`,
-    "5. Toque em assinar e confirme com o código que chega no aplicativo Gov.br.",
-    "6. Baixe o PDF assinado e me envie aqui.",
-    "",
-    "⚠️ Mande o arquivo em PDF. Foto ou print da tela não vale.",
+    "Depois me envie de volta o PDF assinado.",
   ].join("\n");
 }
 
@@ -58,12 +46,11 @@ const SEGUNDOS_PARA_CANCELAR = 5;
 // por alguns segundos. Só na conta do administrador: nas outras contas ninguém pediu mensagem automática.
 // Cliente de outro despachante (MARTINS...) não recebe, como nos outros avisos automáticos.
 export function EnviarParaAssinar({ clientes, ativo }: { clientes: ClienteMin[]; ativo: boolean }) {
-  const marca = useMarca();
-  const atual = useRef({ clientes, marca, ativo });
-  atual.current = { clientes, marca, ativo };
+  const atual = useRef({ clientes, ativo });
+  atual.current = { clientes, ativo };
 
   useEffect(() => ouvirPdf(d => {
-    const { clientes, marca, ativo } = atual.current;
+    const { clientes, ativo } = atual.current;
     if (!ativo) return;
     const dono = achar(clientes, d.de), contato = achar(clientes, d.contato);
     const c = dono?.telefone ? dono : contato ?? dono;
@@ -75,7 +62,7 @@ export function EnviarParaAssinar({ clientes, ativo }: { clientes: ClienteMin[];
     if (n.length !== 10 && n.length !== 11) return naoFoi(`${c.nome} está sem telefone no cadastro.`);
     if (!versaoOk()) return naoFoi("Este navegador está sem a Passarinho atualizada (10.19 ou mais nova).");
 
-    const legenda = mensagemAssinar(d, c.nome, c !== dono, marca.nome || MARCA_PADRAO.nome);
+    const legenda = mensagemAssinar(d, c.nome, c !== dono);
     const id = `assinar-${Date.now()}`;
     const mostrar = (faltam: number) => toast.loading(`Enviando no WhatsApp de ${c.nome}`, {
       id, duration: Infinity, description: `${c.telefone} · sai em ${faltam} s`,
