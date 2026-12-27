@@ -1,0 +1,16 @@
+# Instala o programinha que abre a pasta do cliente (icone de pasta em Clientes Armas). Uma vez por computador:
+#   powershell -ExecutionPolicy Bypass -File "G:\Meu Drive\controlefinaceirorm-fixed\scripts\abrir-pasta\instalar.ps1"
+# Rodar num terminal comum (o registro escrito de dentro do aplicativo do Claude nao vale para o Windows).
+# Desinstalar: apagar HKCU:\Software\Classes\passarinho-pasta e a pasta PassarinhoPasta do usuario.
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:USERPROFILE 'PassarinhoPasta'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$exe = Join-Path $dir 'AbrirPasta.exe'
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$exe" (Join-Path $PSScriptRoot 'AbrirPasta.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Falhou ao montar o programa' }
+$k = 'HKCU:\Software\Classes\passarinho-pasta'
+New-Item -Path "$k\shell\open\command" -Force | Out-Null
+Set-Item -Path $k -Value 'URL:Pasta do cliente (Passarinho)'
+New-ItemProperty -Path $k -Name 'URL Protocol' -Value '' -Force | Out-Null
+Set-Item -Path "$k\shell\open\command" -Value ('"{0}" "%1"' -f $exe)
+Write-Host ('INSTALADO ' + (Get-Item "$k\shell\open\command").GetValue(''))

@@ -1,0 +1,167 @@
+// Abre no Windows a pasta do cliente (2026-12-26, o usuário pediu um ícone de pasta no card do cliente).
+// O site chama passarinho-pasta:?u=1&n=NOME (endereço registrado no Windows por instalar.ps1). O nome serve só para
+// PROCURAR dentro de "Meu Drive\Clientes": nunca vira caminho nem comando, então outro site não consegue abrir mais nada.
+// As pastas mudam de etapa (CR ENVIAR, CONCLUIDOS...), por isso a procura é feita na hora, a cada clique.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+class Pasta {
+    public string Caminho, Nome, Etapa; public List<string> Palavras;
+    public override string ToString() { return Nome + (Etapa == "" ? "" : "      (" + Etapa + ")"); }
+}
+class Achada { public Pasta P; public bool Certa; public int Pontos; }
+
+static class Programa {
+    // palavras que ele escreve na pasta e não são o nome da pessoa
+    static readonly HashSet<string> Ruido = new HashSet<string>(("DE DA DO DOS DAS E CR CRAF GT PM DR AL ALUNO IAT K CTA INSTRUTOR VEREADOR DEPUTADO " +
+        "AUTORIZACAO AURORIZACAO PROVA RENOVACAO").Split(' '));
+
+    static string Limpo(string s) {
+        s = Regex.Replace(s ?? "", @"\([^)]*\)", " ").Normalize(NormalizationForm.FormD);
+        var b = new StringBuilder();
+        foreach (char c in s) if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) b.Append(char.ToUpperInvariant(c));
+        return b.ToString();
+    }
+    static List<string> Palavras(string s) {
+        return Regex.Split(Limpo(s), "[^A-Z]+").Where(w => w != "" && !Ruido.Contains(w)).ToList();
+    }
+    // "5 ELIONEY - RUBEM - WESLEY": só a primeira parte é o cliente; o resto é quem indicou ou o serviço
+    static List<string> PalavrasDaPasta(string nome) {
+        return Palavras(Regex.Split(Regex.Replace(nome, @"^[\d.\s]+", ""), @"\s-|-\s|-$")[0]);
+    }
+    static int Distancia(string a, string b) {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (int j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (int i = 1; i <= a.Length; i++) for (int j = 1; j <= b.Length; j++)
+            d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return d[a.Length, b.Length];
+    }
+    // aceita um erro de digitação (Luceia/Lucelia, Ayres/Aires), menos na primeira letra (Paulo e Saulo são pessoas diferentes)
+    static bool Parecida(string a, string b) {
+        if (a == b) return true;
+        return a[0] == b[0] && Math.Min(a.Length, b.Length) >= 5 && Distancia(a, b) <= 1;
+    }
+
+    static string Raiz() {
+        foreach (var letra in "GHIJKLMNOPQRSTUVWXYZDEF") foreach (var meio in new[] { "Meu Drive", "My Drive" }) {
+            var p = letra + @":\" + meio + @"\Clientes";
+            try { if (Directory.Exists(p)) return p; } catch { }
+        }
+        return null;
+    }
+    static void Juntar(string dir, string etapa, int nivel, List<Pasta> lista) {
+        string[] subs; try { subs = Directory.GetDirectories(dir); } catch { return; }
+        foreach (var s in subs) {
+            var nome = Path.GetFileName(s);
+            if (Regex.IsMatch(Limpo(nome), @"^(PARA )?ASSINAR|^DOCS? (PARA |TERC)|^DOCUMENTOS |^TERCEIRO|^LOGO$|^NOVA PASTA")) continue;
+            lista.Add(new Pasta { Caminho = s, Nome = nome, Etapa = etapa, Palavras = PalavrasDaPasta(nome) });
+            if (nivel < 3) Juntar(s, etapa == "" ? nome : etapa + " / " + nome, nivel + 1, lista);
+        }
+    }
+    static List<Achada> Procurar(string cliente, bool unico, List<Pasta> todas) {
+        var c = Palavras(cliente); var r = new List<Achada>();
+        if (c.Count == 0) return r;
+        foreach (var p in todas) {
+            var w = p.Palavras;
+            if (w.Count == 0 || !Parecida(w[0], c[0])) continue;
+            int iguais = w.Count(x => c.Any(y => Parecida(x, y)));
+            // tudo o que está escrito na pasta tem de estar no nome (ou o cadastro ter só parte do nome da pasta)
+            // apelido na pasta ("PEDRO TATOO"): só se for o único cliente com esse primeiro nome, e sempre perguntando
+            bool apelido = iguais < w.Count && !c.All(y => w.Any(x => Parecida(x, y)));
+            if (apelido && !(unico && w[0] == c[0])) continue;
+            r.Add(new Achada { P = p, Pontos = iguais * 10 + (w[0] == c[0] ? 1 : 0), Certa = !apelido && w[0] == c[0] && (iguais >= 2 || unico) });
+        }
+        // subpasta de uma pasta já achada não conta de novo
+        r = r.Where(a => !r.Any(b => b != a && a.P.Caminho.StartsWith(b.P.Caminho + "\\"))).ToList();
+        return r.OrderByDescending(a => a.Pontos).ThenBy(a => a.P.Etapa).ToList();
+    }
+
+    static string ArqLembradas { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lembradas.txt"); } }
+    static string Chave(string cliente) { return string.Join(" ", Palavras(cliente)); }
+    static Pasta Lembrada(string cliente, List<Pasta> todas) {
+        try {
+            foreach (var l in File.ReadAllLines(ArqLembradas, Encoding.UTF8).Reverse()) {
+                var t = l.Split('\t');
+                if (t.Length == 2 && t[0] == Chave(cliente)) { var a = todas.Where(p => p.Nome == t[1]).ToList(); return a.Count == 1 ? a[0] : null; }
+            }
+        } catch { }
+        return null;
+    }
+    static void Abrir(string caminho) { Process.Start("explorer.exe", "\"" + caminho + "\""); }
+
+    static void Escolher(string cliente, List<Achada> achadas, List<Pasta> todas, string raiz) {
+        var f = new Form { Text = "Pasta do cliente", ClientSize = new Size(560, 400), StartPosition = FormStartPosition.CenterScreen, TopMost = true,
+            Font = new Font("Segoe UI", 10), MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog, KeyPreview = true };
+        var t = new Label { Text = (achadas.Count > 0 ? "Qual é a pasta de " : "Não achei a pasta de ") + cliente + (achadas.Count > 0 ? "?" : ". Escolha na lista:"),
+            Location = new Point(14, 12), Size = new Size(532, 42), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
+        var lb = new Label { Text = "Procurar outra:", Location = new Point(14, 62), AutoSize = true };
+        var busca = new TextBox { Location = new Point(125, 59), Width = 421 };
+        var lista = new ListBox { Location = new Point(14, 92), Size = new Size(532, 224), HorizontalScrollbar = true };
+        var lembrar = new CheckBox { Text = "Sempre abrir esta pasta para este cliente", Location = new Point(14, 324), AutoSize = true, Checked = achadas.Count == 0 };
+        var abrir = new Button { Text = "Abrir", Location = new Point(436, 356), Size = new Size(110, 32) };
+        var geral = new Button { Text = "Abrir a pasta Clientes", Location = new Point(14, 356), Size = new Size(190, 32) };
+        Action encher = () => {
+            var q = Limpo(busca.Text).Trim();
+            lista.BeginUpdate(); lista.Items.Clear();
+            var itens = q != "" ? todas.Where(p => Limpo(p.Nome).Contains(q)) : achadas.Count > 0 ? achadas.Select(a => a.P) : todas.OrderBy(p => Regex.Replace(Limpo(p.Nome), @"^[\d.\s]+", ""));
+            foreach (var p in itens) lista.Items.Add(p);
+            if (lista.Items.Count > 0) lista.SelectedIndex = 0;
+            lista.EndUpdate();
+        };
+        Action ir = () => {
+            var p = lista.SelectedItem as Pasta; if (p == null) return;
+            if (lembrar.Checked) try { File.AppendAllText(ArqLembradas, Chave(cliente) + "\t" + p.Nome + "\r\n", Encoding.UTF8); } catch { }
+            Abrir(p.Caminho); f.Close();
+        };
+        busca.TextChanged += (s, e) => encher();
+        abrir.Click += (s, e) => ir(); lista.DoubleClick += (s, e) => ir();
+        geral.Click += (s, e) => { Abrir(raiz); f.Close(); };
+        f.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) f.Close(); };
+        f.AcceptButton = abrir;
+        f.Controls.AddRange(new Control[] { t, lb, busca, lista, lembrar, abrir, geral });
+        f.Shown += (s, e) => { f.Activate(); if (achadas.Count > 0) lista.Focus(); else busca.Focus(); };
+        encher();
+        if (Environment.GetEnvironmentVariable("PASSARINHO_FOTO") != null) { // teste: salva a imagem da janela, sem mostrar
+            f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, -3000); f.Show(); Application.DoEvents();
+            var b = new Bitmap(f.Width, f.Height); f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Environment.GetEnvironmentVariable("PASSARINHO_FOTO")); return;
+        }
+        Application.Run(f);
+    }
+
+    [STAThread]
+    static void Main(string[] args) {
+        Application.EnableVisualStyles();
+        try {
+            var raiz = Raiz();
+            if (raiz == null) { MessageBox.Show("Não achei a pasta \"Meu Drive\\Clientes\". Confira se o Google Drive está aberto neste computador.", "Pasta do cliente"); return; }
+            var todas = new List<Pasta>(); Juntar(raiz, "", 1, todas);
+            if (args.Length == 3 && args[0] == "--teste") { // lista de "0|1<tab>nome" -> o que faria com cada um, sem abrir nada
+                File.WriteAllLines(args[2], File.ReadAllLines(args[1], Encoding.UTF8).Select(l => {
+                    var x = l.Split('\t'); var a = Procurar(x[1], x[0] == "1", todas);
+                    return (a.Count == 1 && a[0].Certa ? "ABRE " : a.Count > 0 ? "LISTA" : "NADA ") + " " + x[1] + " => " + string.Join(" ## ", a.Select(y => y.P.Etapa + "/" + y.P.Nome));
+                }), Encoding.UTF8);
+                return;
+            }
+            var url = args.Length > 0 ? args[0] : "";
+            var m = Regex.Match(url, @"[?&]n=([^&]*)");
+            var cliente = m.Success ? Uri.UnescapeDataString(m.Groups[1].Value.Replace("+", " ")) : "";
+            cliente = Regex.Replace(cliente, @"[^\p{L}\p{N} .'()-]", " ").Trim();
+            if (cliente.Length > 120) cliente = cliente.Substring(0, 120);
+            if (cliente == "") { Abrir(raiz); return; }
+            var lem = Lembrada(cliente, todas);
+            if (lem != null) { Abrir(lem.Caminho); return; }
+            var achadas = Procurar(cliente, Regex.IsMatch(url, @"[?&]u=1(&|$)"), todas);
+            if (achadas.Count == 1 && achadas[0].Certa) Abrir(achadas[0].P.Caminho);
+            else Escolher(cliente, achadas, todas, raiz);
+        } catch (Exception e) { MessageBox.Show("Não consegui abrir a pasta: " + e.Message, "Pasta do cliente"); }
+    }
+}
