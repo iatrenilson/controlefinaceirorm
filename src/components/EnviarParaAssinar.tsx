@@ -18,9 +18,8 @@ export function mensagemAssinar(d: PdfParaAssinar, para: string, outro: boolean,
     `Olá, ${primeiro(para) || "tudo bem"}! Aqui é da *${empresa}*.`,
     `Segue para ${outro ? `*${d.de.nome.trim().toUpperCase()}* assinar` : "você assinar"}: *${d.titulo}*.`,
     "",
-    // a maioria assina pelo aplicativo, e não existe link que abra o aplicativo: ele vem primeiro, o site é a alternativa
-    'Assine pelo aplicativo *Gov.br*, em "Assinar documentos digitalmente".',
-    "Se não tiver o aplicativo: https://assinador.iti.br",
+    // a maioria assina pelo aplicativo, e não existe link que abra o aplicativo. Uma linha só: ele não quer texto grande
+    "Assine no aplicativo *Gov.br* ou por aqui: https://assinador.iti.br",
     "",
     "Depois me envie de volta o PDF assinado.",
   ].join("\n");
