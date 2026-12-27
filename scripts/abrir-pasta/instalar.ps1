@@ -6,11 +6,19 @@ $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:USERPROFILE 'PassarinhoPasta'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $exe = Join-Path $dir 'AbrirPasta.exe'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$exe" (Join-Path $PSScriptRoot 'AbrirPasta.cs')
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll "/out:$exe" (Join-Path $PSScriptRoot 'AbrirPasta.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Falhou ao montar o programa' }
 $k = 'HKCU:\Software\Classes\passarinho-pasta'
 New-Item -Path "$k\shell\open\command" -Force | Out-Null
 Set-Item -Path $k -Value 'URL:Pasta do cliente (Passarinho)'
 New-ItemProperty -Path $k -Name 'URL Protocol' -Value '' -Force | Out-Null
 Set-Item -Path "$k\shell\open\command" -Value ('"{0}" "%1"' -f $exe)
+# A Passarinho no Chrome entrega o PDF da GRU direto ao programa (so ela pode chamar: allowed_origins)
+$nome = 'br.com.rwinvestimentos.pasta'
+$json = Join-Path $dir "$nome.json"
+$texto = @{ name = $nome; description = 'Pasta do cliente (Passarinho)'; path = $exe; type = 'stdio'; allowed_origins = @('chrome-extension://dgfmpgonggijlojoficbfbpibempepgj/') } | ConvertTo-Json
+[IO.File]::WriteAllText($json, $texto)
+$h = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$nome"
+New-Item -Path $h -Force | Out-Null
+Set-Item -Path $h -Value $json
 Write-Host ('INSTALADO ' + (Get-Item "$k\shell\open\command").GetValue(''))

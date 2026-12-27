@@ -4,6 +4,8 @@
 // Também guarda o PDF recém-gerado (passarinho-pasta:?a=guardar&s=1&f=ARQUIVO.pdf&n=NOME): o site baixa o PDF em Downloads e
 // o programa o leva para a pasta do cliente, em "Assinar" (s=1). Só mexe em PDF com esse nome baixado há menos de 3 minutos
 // e nunca escreve por cima de outro arquivo.
+// Chamado pela Passarinho no Chrome (chrome-extension://...), recebe o PDF da GRU pela entrada padrão e guarda direto na
+// pasta do cliente, sem download nem janela (2026-12-27). Cliente sem pasta: fica em Downloads.
 // As pastas mudam de etapa (CR ENVIAR, CONCLUIDOS...), por isso a procura é feita na hora, a cada clique.
 using System;
 using System.Collections.Generic;
@@ -15,6 +17,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -105,11 +108,58 @@ static class Programa {
     }
     static void Abrir(string caminho) { Process.Start("explorer.exe", "\"" + caminho + "\""); }
 
-    // PDF que o navegador acabou de baixar (ele pode pôr " (1)" no nome)
-    static string EsperarPdf(string arquivo) {
-        var dir = Environment.GetEnvironmentVariable("PASSARINHO_DOWNLOADS") // só nos testes
+    static string Downloads() {
+        return Environment.GetEnvironmentVariable("PASSARINHO_DOWNLOADS") // só nos testes
             ?? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}", null) as string
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
+    static byte[] Ler(Stream s, int n) {
+        var b = new byte[n]; int i = 0, k;
+        while (i < n && (k = s.Read(b, i, n - i)) > 0) i += k;
+        if (i < n) throw new Exception("mensagem incompleta");
+        return b;
+    }
+    // Mensagem do Chrome: 4 bytes com o tamanho + JSON { nome, unico, arquivo, pdf }; a resposta vai do mesmo jeito
+    static Dictionary<string, object> DaPassarinho() {
+        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var ent = Console.OpenStandardInput();
+        int n = BitConverter.ToInt32(Ler(ent, 4), 0);
+        if (n <= 0 || n > 8000000) throw new Exception("tamanho inválido");
+        var m = js.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Ler(ent, n)));
+        var cliente = Regex.Replace(((string)m["nome"]).Normalize(), @"[^\p{L}\p{N} .'()-]", " ").Trim();
+        var arquivo = (string)m["arquivo"]; var pdf = Convert.FromBase64String((string)m["pdf"]);
+        if (cliente == "" || cliente.Length > 120 || !Regex.IsMatch(arquivo, @"^GRU-[\w-]{1,60}\.pdf$", RegexOptions.IgnoreCase) || Encoding.ASCII.GetString(pdf, 0, 4) != "%PDF") throw new Exception("PDF inválido");
+        var raiz = Raiz(); string pasta = null, onde = "semPasta";
+        if (raiz != null) {
+            var todas = new List<Pasta>(); Juntar(raiz, "", 1, todas);
+            bool unico = (bool)m["unico"]; var lem = Lembrada(cliente, todas);
+            var achadas = Procurar(cliente, unico, todas);
+            if (lem != null) pasta = lem.Caminho;
+            else if (achadas.Count == 1 && achadas[0].Certa) pasta = achadas[0].P.Caminho;
+            else if (achadas.Count > 0) { onde = "downloads"; Escolher(cliente, achadas, todas, raiz, true, p => pasta = p); } // dúvida: a pessoa escolhe
+        }
+        var destino = Gravar(pdf, arquivo, pasta ?? Downloads());
+        return new Dictionary<string, object> { { "ok", true }, { "onde", pasta != null ? "pasta" : onde },
+            { "pasta", pasta != null ? Path.GetDirectoryName(destino).Substring(raiz.Length + 1).Replace("\\", " › ") : "" } };
+    }
+    // nunca escreve por cima; se o mesmo PDF já está lá, não faz outra cópia
+    static string Gravar(byte[] pdf, string arquivo, string pasta) {
+        var baseNome = Path.GetFileNameWithoutExtension(arquivo); var destino = Path.Combine(pasta, baseNome + ".pdf");
+        for (int i = 2; File.Exists(destino); i++) {
+            if (new FileInfo(destino).Length == pdf.Length && File.ReadAllBytes(destino).SequenceEqual(pdf)) return destino;
+            destino = Path.Combine(pasta, baseNome + " (" + i + ").pdf");
+        }
+        using (var f = new FileStream(destino, FileMode.CreateNew)) f.Write(pdf, 0, pdf.Length);
+        return destino;
+    }
+    static void Responder(Dictionary<string, object> r) {
+        var b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(r)); var s = Console.OpenStandardOutput();
+        s.Write(BitConverter.GetBytes(b.Length), 0, 4); s.Write(b, 0, b.Length); s.Flush();
+    }
+
+    // PDF que o navegador acabou de baixar (ele pode pôr " (1)" no nome)
+    static string EsperarPdf(string arquivo) {
+        var dir = Downloads();
         var re = new Regex("^" + Regex.Escape(Path.GetFileNameWithoutExtension(arquivo)) + @"( ?\(\d+\))?\.pdf$", RegexOptions.IgnoreCase);
         for (int i = 0; i < 60; i++) {
             try {
@@ -197,6 +247,11 @@ static class Programa {
     [STAThread]
     static void Main(string[] args) {
         Application.EnableVisualStyles();
+        if (args.Length > 0 && args[0].StartsWith("chrome-extension://")) {
+            Dictionary<string, object> r;
+            try { r = DaPassarinho(); } catch (Exception e) { r = new Dictionary<string, object> { { "ok", false }, { "erro", e.Message } }; }
+            Responder(r); return;
+        }
         try {
             var raiz = Raiz();
             if (raiz == null) { MessageBox.Show("Não achei a pasta \"Meu Drive\\Clientes\". Confira se o Google Drive está aberto neste computador.", "Pasta do cliente"); return; }

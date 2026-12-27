@@ -3,7 +3,7 @@
 import { cobrancaDoPix, guardarGru, procurarGru, type GruGuardada } from "@/lib/gruGuardadas";
 import { lerGru, servicoDaGru, type DadosGru } from "@/lib/lerGru";
 import { supabase } from "@/integrations/supabase/client";
-import { chamarPasta } from "@/lib/pastaCliente";
+import { chamarPasta, primeiroNome } from "@/lib/pastaCliente";
 import { ehAdminDeVerdade } from "@/lib/marca";
 
 // Falha de conexão chega em inglês técnico: o usuário pediu em português claro (2026-12-23)
@@ -43,28 +43,34 @@ export async function pedirPix(g: DadosGru): Promise<Pix> {
 export const guardarPix = (g: DadosGru, p: Pix): Promise<GruGuardada> => guardarGru({ cpf: g.cpf, nome: g.nome, referencia: g.referencia,
   vencimento: g.vencimento, valor: totalDaGru(g), cobranca: cobrancaDoPix(p.conteudo), conteudo: p.conteudo, imagem: p.imagem || null, validade: p.validade || null });
 
-// A GRU baixada no Portal PF vai sozinha para a pasta do cliente (2026-12-27, o usuário pediu). Vale o nome do cadastro,
-// achado pelo CPF: é por ele que as pastas são procuradas. Só na conta do administrador, no Windows.
-async function gruParaPasta(g: DadosGru, arquivo: string): Promise<boolean> {
-  if (!/Windows NT/.test(navigator.userAgent) || !/^GRU-[\w-]+\.pdf$/i.test(arquivo) || !(await ehAdminDeVerdade())) return false;
+const lerPdf = async (dataUrl: string) => {
+  const blob = await (await fetch(dataUrl)).blob();
+  return lerGru(new File([blob], "gru.pdf", { type: "application/pdf" })).catch(() => null);
+};
+const SEM_LOGIN = { ok: false, semLogin: true, erro: "Entre no sistema (rwinvestimentos.com.br) e baixe a GRU de novo." };
+const logado = async () => !!(await supabase.auth.getSession()).data.session; // getSession renova o login vencido
+
+// De quem é a GRU baixada no Portal PF, para ela ir sozinha para a pasta do cliente (2026-12-27, o usuário pediu). Vale o
+// nome do cadastro, achado pelo CPF: é por ele que as pastas são procuradas. Só na conta do administrador, no Windows;
+// nas outras volta sem nome e o PDF baixa como sempre. No Chrome quem entrega o PDF à pasta é a Passarinho; no Firefox
+// ele já está em Downloads (arquivo) e daqui se chama o programa que o leva.
+export async function clienteDaGru(dataUrl: string, arquivo = "") {
+  if (!(await logado())) return SEM_LOGIN;
+  if (!/Windows NT/.test(navigator.userAgent) || !(await ehAdminDeVerdade())) return { ok: true, nome: "" };
+  const g = await lerPdf(dataUrl);
   const { data } = await (supabase as any).from("declaracao_clientes").select("nome, cpf");
   const lista = (data ?? []) as { nome: string; cpf: string | null }[];
-  const nome = lista.find(c => (c.cpf ?? "").replace(/\D/g, "") === g.cpf)?.nome || g.nome;
-  if (!nome.trim()) return false;
-  chamarPasta(nome, `&a=guardar&s=0&f=${encodeURIComponent(arquivo)}`, lista.map(c => c.nome));
-  return true;
+  const nome = (g && lista.find(c => (c.cpf ?? "").replace(/\D/g, "") === g.cpf)?.nome) || g?.nome || "";
+  if (nome && arquivo) chamarPasta(nome, `&a=guardar&s=0&f=${encodeURIComponent(arquivo)}`, lista.map(c => c.nome));
+  return { ok: true, nome, unico: lista.filter(c => primeiroNome(c.nome) === primeiroNome(nome)).length <= 1 };
 }
 
 // Tudo de uma vez, para a Passarinho: lê o PDF, confere se já foi paga ou se já tem Pix valendo, e só então gera.
-// arquivo: nome com que a GRU foi baixada; com ele, o PDF sai de Downloads para a pasta do cliente.
-export async function pixDoPdf(dataUrl: string, arquivo = "") {
-  // getSession renova o login vencido antes de usar
-  if (!(await supabase.auth.getSession()).data.session) return { ok: false, semLogin: true, erro: "Entre no sistema (rwinvestimentos.com.br) e baixe a GRU de novo." };
-  const blob = await (await fetch(dataUrl)).blob();
-  const g = await lerGru(new File([blob], "gru.pdf", { type: "application/pdf" })).catch(() => null);
+export async function pixDoPdf(dataUrl: string) {
+  if (!(await logado())) return SEM_LOGIN;
+  const g = await lerPdf(dataUrl);
   if (!g || (!g.cpf && !g.principal && !g.codigo)) return { ok: false, erro: "Não consegui ler esta GRU." };
-  const pasta = arquivo ? await gruParaPasta(g, arquivo).catch(() => false) : false;
-  const dados = { nome: g.nome, valor: totalDaGru(g), vencimento: g.vencimento, pasta };
+  const dados = { nome: g.nome, valor: totalDaGru(g), vencimento: g.vencimento };
   const bloqueio = bloqueioDaGru(g);
   if (bloqueio) return { ok: false, erro: bloqueio, ...dados };
   // sem conseguir conferir, não gera: outro Pix da mesma GRU poderia ser pago duas vezes
