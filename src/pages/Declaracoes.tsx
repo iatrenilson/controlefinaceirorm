@@ -141,6 +141,19 @@ const ETAPAS_TOPO: { id: EtapaTopo | null; nome: string; cor: string; ponto?: st
   { id: "ok", nome: "Concluído", cor: COR_ETAPA.ok, ponto: "bg-green-500", dica: "Deferido ou concluído" },
   { id: "negado", nome: "Pendência", cor: COR_NEGADO, ponto: "bg-red-500", dica: "Precisa de atenção: escolha a nova situação" },
 ];
+// Ordem dos clientes na tela: por situação e, dentro dela, quem está há menos dias primeiro. Concluídos e deferidos ficam
+// juntos, com quem foi concluído por último em cima e os sem data no fim (2026-12-27, o usuário pediu)
+const ORDEM_SITUACAO: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 5 };
+function ordemDosClientes(a: Cliente, b: Cliente): number {
+  const sa = ORDEM_SITUACAO[a.status ?? "doc"] ?? 0, sb = ORDEM_SITUACAO[b.status ?? "doc"] ?? 0;
+  if (sa !== sb) return sa - sb;
+  const nome = a.nome.localeCompare(b.nome, "pt-BR");
+  if (sa === ORDEM_SITUACAO.completo)
+    return (b.dataDeferimento || "").localeCompare(a.dataDeferimento || "") || (b.dataEntradaProcesso || "").localeCompare(a.dataEntradaProcesso || "") || nome;
+  const dias = (c: Cliente) => (c.dataEntradaProcesso ? differenceInDays(new Date(), parseISO(c.dataEntradaProcesso)) : -1);
+  return dias(a) - dias(b) || nome;
+}
+
 // Situação do cliente (2026-12-24, o usuário: "tem muito tipo doc alguma coisa, tinha que simplificar"): o botão mostra só o
 // serviço, na cor da etapa; ao abrir, uma linha por serviço com as etapas, iguais às caixinhas do topo
 // "completo": no quadradinho cabe também a etapa ("CR · Em análise"); na lista vai só o serviço
@@ -3643,20 +3656,7 @@ export default function Declaracoes() {
                 </div>
               ) : viewMode === "grid" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
-                    const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
-                    const sa = order[a.status ?? "doc"] ?? 0;
-                    const sb = order[b.status ?? "doc"] ?? 0;
-                    if (sa !== sb) return sa - sb;
-                    const calcDays = (c: typeof a) => {
-                      if (!c.dataEntradaProcesso) return -1;
-                      if ((c.status === "deferido" || c.status === "completo") && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
-                      return differenceInDays(new Date(), parseISO(c.dataEntradaProcesso));
-                    };
-                    const da = calcDays(a); const db = calcDays(b);
-                    if (da !== db) return da - db;
-                    return a.nome.localeCompare(b.nome, "pt-BR");
-                  }).map(c => (
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort(ordemDosClientes).map(c => (
                     <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
                       className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
 
@@ -3872,20 +3872,7 @@ export default function Declaracoes() {
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-28 text-center">Status</span>
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider w-44 text-center">Ações</span>
                   </div>
-                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort((a, b) => {
-                    const order: Record<string, number> = { doc: 0, docaut: 1, analise: 2, craf: 3, autor: 4, deferido: 5, completo: 6 };
-                    const sa = order[a.status ?? "doc"] ?? 0;
-                    const sb = order[b.status ?? "doc"] ?? 0;
-                    if (sa !== sb) return sa - sb;
-                    const calcDays = (c: typeof a) => {
-                      if (!c.dataEntradaProcesso) return -1;
-                      if ((c.status === "deferido" || c.status === "completo") && c.dataDeferimento) return differenceInDays(parseISO(c.dataDeferimento), parseISO(c.dataEntradaProcesso));
-                      return differenceInDays(new Date(), parseISO(c.dataEntradaProcesso));
-                    };
-                    const da = calcDays(a); const db = calcDays(b);
-                    if (da !== db) return da - db;
-                    return a.nome.localeCompare(b.nome, "pt-BR");
-                  }).map(c => (
+                  {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort(ordemDosClientes).map(c => (
                     <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
                       className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 items-center px-3 py-2 hover:bg-muted/20 transition-colors">
                       {/* Nome */}
