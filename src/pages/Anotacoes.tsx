@@ -20,9 +20,10 @@ const listasIniciais = (): Lista[] => LISTAS_PADRAO.map(nome => ({ id: novoId(),
 // assim quem está com a tela desatualizada não apaga o que outra pessoa acabou de fazer
 type Mudanca = (l: Lista) => Lista;
 
-function CartaoLista({ lista, onMudar, onExcluir, onPegar, onMover }: {
+function CartaoLista({ lista, onMudar, onAdicionar, onExcluir, onPegar, onMover }: {
   lista: Lista;
   onMudar: (m: Mudanca) => void;
+  onAdicionar: (texto: string) => void;
   onExcluir: () => void;
   onPegar: (e: React.DragEvent) => void;      // começa a arrastar a lista pela alça
   onMover: (passo: -1 | 1) => void;           // setas (no celular não dá para arrastar)
@@ -48,10 +49,8 @@ function CartaoLista({ lista, onMudar, onExcluir, onPegar, onMover }: {
   const fimArrasto = () => { setItemArrastado(null); setItemSobre(null); };
 
   const adicionar = () => {
-    const t = novo.trim().toUpperCase();
-    if (!t) return;
-    const item: Item = { id: novoId(), texto: t, feito: false, em: new Date().toISOString() };
-    onMudar(l => ({ ...l, itens: [...l.itens, item] }));
+    if (!novo.trim()) return;
+    onAdicionar(novo);
     setNovo("");
   };
   const mudarItem = (id: string, m: Partial<Item>) =>
@@ -255,6 +254,25 @@ export default function Anotacoes() {
     });
   };
 
+  // Adicionar nome: entra na lista; se for a lista de teste PSICOLÓGICO, entra também na de teste de TIRO (o cliente faz os
+  // dois). Excluir continua separado: tirar de uma não tira da outra. (2026-12-26, o usuário)
+  const ehPsico = (nome: string) => /psicol/i.test(nome);
+  const ehTiro = (nome: string) => /tiro/i.test(nome);
+  const adicionarItem = (listaId: string, texto: string) => {
+    const t = texto.trim().toUpperCase();
+    if (!t) return;
+    gravar(ls => {
+      const origem = ls.find(l => l.id === listaId);
+      const novoItem = (): Item => ({ id: novoId(), texto: t, feito: false, em: new Date().toISOString() });
+      let out = ls.map(l => (l.id === listaId ? { ...l, itens: [...l.itens, novoItem()] } : l));
+      if (origem && ehPsico(origem.nome)) {
+        out = out.map(l => (l.id !== listaId && ehTiro(l.nome) && !l.itens.some(i => i.texto.trim().toUpperCase() === t)
+          ? { ...l, itens: [...l.itens, novoItem()] } : l));
+      }
+      return out;
+    });
+  };
+
   const criarLista = () => {
     const nome = novaLista.trim();
     if (!nome || !listas) return;
@@ -317,6 +335,7 @@ export default function Anotacoes() {
             onDrop={e => { if (!arrastada) return; e.preventDefault(); moverPara(arrastada, l.id); setArrastada(null); setSobre(null); }}>
             <CartaoLista lista={l}
               onMudar={m => gravar(ls => ls.map(x => (x.id === l.id ? m(x) : x)))}
+              onAdicionar={texto => adicionarItem(l.id, texto)}
               onExcluir={() => gravar(ls => ls.filter(x => x.id !== l.id))}
               onPegar={e => {
                 e.dataTransfer.effectAllowed = "move";
