@@ -113,7 +113,7 @@ function CartaoLista({ lista, onMudar, onAdicionar, onExcluir, onPegar, onMover 
           <p className="text-xs text-muted-foreground text-center py-3">Nenhum nome ainda.</p>
         ) : (
           <ul className="space-y-1">
-            {lista.itens.map(i => (
+            {lista.itens.map((i, idx) => (
               <li key={i.id}
                 draggable={editando !== i.id}
                 onDragStart={e => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", i.texto); setItemArrastado(i.id); }}
@@ -122,6 +122,7 @@ function CartaoLista({ lista, onMudar, onAdicionar, onExcluir, onPegar, onMover 
                 onDragEnd={e => { e.stopPropagation(); fimArrasto(); }}
                 className={`group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40 ${editando !== i.id ? "cursor-grab active:cursor-grabbing" : ""} ${itemArrastado === i.id ? "opacity-40" : ""} ${itemSobre === i.id && itemArrastado !== i.id ? "ring-2 ring-primary" : ""}`}>
                 <GripVertical className="h-3.5 w-3.5 shrink-0 -ml-1 text-muted-foreground/50 group-hover:text-muted-foreground hidden sm:block" />
+                <span className="shrink-0 w-5 text-right text-sm font-bold text-primary tabular-nums">{idx + 1}</span>
                 <button onClick={() => mudarItem(i.id, { feito: !i.feito })} title={i.feito ? "Desmarcar" : "Marcar como feito"}
                   className={`h-4 w-4 shrink-0 rounded border flex items-center justify-center ${i.feito ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/50"}`}>
                   {i.feito && <Check className="h-3 w-3" />}
