@@ -1,6 +1,6 @@
 // Cobrança e oferta da Carteira CAC pelo WhatsApp (2026-12-21, o usuário: "liga na renovação e liga um contexto de
 // oferecimento da carteira, deixando claro que a carteira é muito eficiente, pois as GTs vencem em 6 meses").
-// Rodado pelo GitHub (.github/workflows/cobranca-carteira.yml) de hora em hora, 9h–21h de Manaus, segunda a sábado.
+// Rodado pelo GitHub (.github/workflows/cobranca-carteira.yml) de hora em hora, 9h–21h de Manaus, todos os dias (domingo desde 2026-12-27).
 // Não manda nada direto: coloca as mensagens na fila (whatsapp_mensagens, status "pendente") e a Passarinho no
 // WhatsApp Web do computador com a chave "Pedidos" ligada envia, espaçadas (criada_em no futuro = espera a vez).
 // - Renovação (carteira já paga alguma vez): 3 dias antes do vencimento, no dia e 3 dias depois, com o Pix copia e cola.
