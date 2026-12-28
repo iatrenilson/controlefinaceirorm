@@ -31,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento } from "@/lib/situacaoProcesso";
+import { situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento, naOrdemDeEntrada } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
@@ -2194,15 +2194,15 @@ export default function Declaracoes() {
     try {
       const { data: procs, error } = await supabase.from("processos_pf" as any).select("cliente_id,status,descricao,gru,data_solicitacao,status_mudou_em,origem,servico,documento_guardado_em,status_desde");
       if (error) throw error;
-      const andamento = new Set(((procs ?? []) as any[])
-        .filter(p => p.status && (!FINAL.test(String(p.status).trim()) || esperandoDocumento(p)) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p))
-        .map(p => p.cliente_id as string));
+      const aConsultar = ((procs ?? []) as any[])
+        .filter(p => p.status && (!FINAL.test(String(p.status).trim()) || esperandoDocumento(p)) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p));
+      const andamento = new Set(aConsultar.map(p => p.cliente_id as string));
       const { data: fila } = await supabase.from("pedidos_atualizacao" as any).select("cliente_id").in("status", ["pendente", "rodando"]);
       for (const f of (fila ?? []) as any[]) andamento.delete(f.cliente_id);
       // etiqueta "Concluído" = nada mais a consultar; só aparece se o próprio cliente pedir pelo app (2026-12-16, o usuário)
       const com = clientes.filter(c => andamento.has(c.id) && c.status !== "completo" && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true }));
       if (!com.length) { sonnerToast.info("Nenhum processo em andamento para consultar (ou já estão na fila)."); return; }
-      const { error: e2 } = await supabase.from("pedidos_atualizacao" as any).insert(com as any);
+      const { error: e2 } = await supabase.from("pedidos_atualizacao" as any).insert(naOrdemDeEntrada(com, aConsultar) as any);
       if (e2) throw e2;
       // o andamento aparece no quadro "Consulta geral" da tela (ConsultaGeralAoVivo); no sino só chega o resumo do fim
       sonnerToast.success(`${com.length} cliente(s) na fila. A Passarinho consulta um por vez (cerca de 1 a 2 minutos cada), com o Chrome e este site abertos. O andamento aparece no quadro do canto da tela.`);

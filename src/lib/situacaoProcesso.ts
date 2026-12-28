@@ -37,6 +37,18 @@ export const esperandoDocumento = (p: { status?: string | null; origem?: string 
   p.origem === "portal" && /^\s*deferid/i.test(p.status || "") && !p.documento_guardado_em && !/aquisi/i.test(p.servico || "")
   && !!p.status_desde && agora - new Date(p.status_desde).getTime() < 15 * 86400000;
 
+// "Consultar todos" (2026-12-28, o usuário pediu): quem deu entrada primeiro é consultado primeiro. A fila segue o
+// pedido_em, então cada cliente leva 1 ms a mais. Só contam os processos que entram na consulta; sem data vai para o fim
+export function naOrdemDeEntrada<T extends { cliente_id: string }>(pedidos: T[], procs: { cliente_id: string; data_solicitacao?: string | null }[], agora = Date.now()) {
+  const entrada = new Map<string, number>();
+  for (const p of procs) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(p.data_solicitacao || "");
+    if (m) entrada.set(p.cliente_id, Math.min(entrada.get(p.cliente_id) ?? Infinity, Date.UTC(+m[3], +m[2] - 1, +m[1])));
+  }
+  const de = (p: T) => entrada.get(p.cliente_id) ?? 9e15;
+  return [...pedidos].sort((a, b) => de(a) - de(b)).map((p, i) => ({ ...p, pedido_em: new Date(agora + i).toISOString() }));
+}
+
 // Taxa (GRU) sem baixa há mais de 15 dias = pedido abandonado, por desistência do cliente ou erro no pedido (2026-12-27, regra do usuário): não entra no
 // "Consultar todos". Conta do pedido ou da última mudança de situação, o que for mais novo.
 export const DIAS_TAXA_SEM_BAIXA = 15;
