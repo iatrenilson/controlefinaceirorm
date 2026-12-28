@@ -47,6 +47,9 @@ export async function extrairDatasDocPDF(file: File): Promise<{ exp: string; val
       if (eTxt) exp = txtToDate(eTxt[1], eTxt[2], eTxt[3]);
     }
 
+    // CR: a data em que saiu vem junto da cidade ("MANAUS/AM, 11/06/2026"); é dela que sai o prazo da habitualidade
+    if (!exp && /CERTIFICADO DE REGISTRO/i.test(fullText) && !/ARMA DE FOGO/i.test(fullText)) exp = fullText.match(/[A-ZÀ-Ú]\s*\/\s*[A-Z]{2},\s*(\d{2}\/\d{2}\/\d{4})/)?.[1] ?? "";
+
     // Validade — detecta intervalo "DD/MM/YYYY [a|à] DD/MM/YYYY" primeiro (formato GT)
     const rangeMatch = fullText.match(/(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4})\s+[aà]\s+(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4})/i);
     if (rangeMatch) {

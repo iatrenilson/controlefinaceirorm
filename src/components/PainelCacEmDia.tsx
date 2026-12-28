@@ -74,22 +74,23 @@ export function PainelPrazos({ docs, whatsapp, nome, idCarteira, url, chave }: {
   const nomeLinha = (p: Prazo & { n: number }) => p.n > 1 ? `${p.n} ${PLURAL[p.tipo] ?? p.nome}` : p.nome;
   const urgentes = lista.filter(p => p.vencido || p.perto);
 
+  // baixinho no celular (2026-12-28, o usuário: a altura consumia a tela)
   return (
-      <div style={{ ...cartao, border: `1px solid ${cor}` }} data-painel="situacao">
-        <p style={{ margin: 0, color: TEXTO, fontSize: 20, fontWeight: 800, lineHeight: 1.25 }}>
-          <span aria-hidden style={{ display: "inline-block", width: 11, height: 11, borderRadius: "50%", background: cor, marginRight: 9, verticalAlign: 1 }} />{frase}
+      <div style={{ ...cartao, borderRadius: 12, padding: "3px 12px 5px", marginBottom: 6, border: `1px solid ${cor}` }} data-painel="situacao">
+        <p style={{ margin: 0, color: TEXTO, fontSize: 13.5, fontWeight: 800, lineHeight: 1.2 }}>
+          <span aria-hidden style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: cor, marginRight: 7, verticalAlign: 1 }} />{frase}
         </p>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
-          <p style={{ margin: 0, flex: 1, minWidth: 0, color: APAGADO, fontSize: 13, lineHeight: 1.5 }}>{apoio}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 0 }}>
+          <p style={{ margin: 0, flex: 1, minWidth: 0, color: APAGADO, fontSize: 11.5, lineHeight: 1.2 }}>{apoio}</p>
           {prazos.length > 0 && (
-            <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ minHeight: 40, margin: "-8px -8px -8px 0", padding: "0 8px", border: "none", background: "none", color: OURO, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer", fontFamily: FONTE }}>
+            <button onClick={() => setAberto(v => !v)} aria-expanded={aberto} style={{ minHeight: 40, margin: "-13px -8px -13px 0", padding: "0 8px", border: "none", background: "none", color: OURO, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer", fontFamily: FONTE }}>
               {aberto ? "Fechar ▴" : prazos.length === 1 ? "Ver prazo ▾" : `Ver ${prazos.length} prazos ▾`}
             </button>
           )}
         </div>
         {prazos.length > 0 && (
-          <div aria-hidden style={{ display: "flex", gap: 4, marginTop: 12 }}>
-            {prazos.map(p => <span key={p.chave} style={{ flex: 1, height: 6, borderRadius: 3, background: p.cor }} />)}
+          <div aria-hidden style={{ display: "flex", gap: 4, marginTop: 3 }}>
+            {prazos.map(p => <span key={p.chave} style={{ flex: 1, height: 3, borderRadius: 2, background: p.cor }} />)}
           </div>
         )}
         {prazos.length > 0 && semData > 0 && (pedir.length > 0 || !faltaData.length) && (

@@ -64,7 +64,7 @@ const SEGUNDA = agoraManaus.find(p => p.type === "weekday")?.value === "Mon";
 const RODADA_DA_MANHA = HORA < 11;
 const emDias = n => n === 0 ? "hoje" : `em ${n} ${n === 1 ? "dia" : "dias"}`;
 
-const docs = await sb("carteira_docs?select=tipo,data_validade,carteira_cliente_id,carteira_clientes(nome,paga_ate)&data_validade=neq.");
+const docs = await sb("carteira_docs?select=tipo,data_expedicao,data_validade,carteira_cliente_id,carteira_clientes(nome,paga_ate)&data_validade=neq.");
 // carteira paga por mês (2026-12-20): o cliente só recebe aviso de vencimento com a carteira paga (o admin continua vendo todos)
 const pagas = new Set(docs.filter(d => d.carteira_clientes?.paga_ate && new Date(d.carteira_clientes.paga_ate) > new Date()).map(d => d.carteira_cliente_id));
 const vencidos = [];
@@ -79,6 +79,29 @@ for (const d of docs) {
   if (dias !== null) proximos.push({ cliente: d.carteira_cliente_id, rotulo: ROTULO[d.tipo] || String(d.tipo).toUpperCase(), dias });
 }
 proximos.sort((a, b) => a.dias - b.dias);
+
+// Habitualidade (2026-12-28, o usuário pediu): cobra os treinos perto de fechar o prazo. MESMA conta de
+// src/lib/habitualidade.ts: CR de antes de 27/12/2023 fecha todo ano em 27/12; depois disso, 12 meses da data do CR.
+const CORTE_HAB = Date.UTC(2023, 11, 27), DIAS_HAB = [90, 60, 30, 15, 7, 3, 1, 0];
+const lerData = s => { const m = /(\d{2})\/(\d{2})\/(\d{4})(?!.*\d{2}\/\d{2}\/\d{4})/.exec(s || ""); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null; };
+const maisAnos = (t, n) => { const d = new Date(t), a = d.getUTCFullYear() + n, m = d.getUTCMonth(); return Math.min(Date.UTC(a, m, d.getUTCDate()), Date.UTC(a, m + 1, 0)); };
+function prazoHabitualidade(crs) {
+  const saidas = crs.flatMap(d => {
+    const exp = lerData(d.data_expedicao), val = lerData(d.data_validade);
+    const t = exp ?? (val === null ? null : maisAnos(val, -3) > HOJE ? 0 : maisAnos(val, -3));
+    return t === null || t > HOJE ? [] : [t];
+  });
+  if (!saidas.length) return null;
+  const saiu = Math.min(...saidas), base = saiu < CORTE_HAB ? CORTE_HAB : saiu;
+  let n = 1; while (maisAnos(base, n) < HOJE) n++;
+  const fim = maisAnos(base, n);
+  const br = t => new Date(t).toISOString().slice(0, 10).split("-").reverse().join("/");
+  return { dias: Math.round((fim - HOJE) / 86400000), data: br(fim), saiu: saiu ? br(saiu) : "" };
+}
+const crsDe = new Map();
+for (const d of docs) if (d.tipo === "cr") crsDe.set(d.carteira_cliente_id, [...(crsDe.get(d.carteira_cliente_id) || []), d]);
+const habitualidade = new Map([...crsDe].map(([id, crs]) => [id, prazoHabitualidade(crs)]).filter(([, h]) => h));
+
 const inscricoes = await sb("push_inscricoes?select=endpoint,p256dh,auth,carteira_cliente_id,user_id");
 
 let enviados = 0, removidas = 0, falhas = 0;
@@ -111,7 +134,14 @@ const marcaDa = carteira => marcaPorDono.get(donoDaCarteira.get(carteira));
 const escritorio = carteira => marcaDa(carteira)?.nome || "Passarinho";
 const admins = new Set((await sb("user_roles?select=user_id&role=eq.admin")).map(r => r.user_id));
 
-let clientesAvisados = 0, adminsAvisados = 0, avisosVencendo = 0;
+let clientesAvisados = 0, adminsAvisados = 0, avisosVencendo = 0, avisosHabitualidade = 0;
+for (const insc of inscricoes) {
+  const h = habitualidade.get(insc.carteira_cliente_id);
+  if (!h || insc.user_id || SO_ADMIN || !RODADA_DA_MANHA || !pagas.has(insc.carteira_cliente_id) || !DIAS_HAB.includes(h.dias)) continue;
+  const falta = h.dias === 0 ? "hoje é o último dia" : h.dias === 1 ? "só até amanhã" : `faltam ${h.dias} dias`;
+  if (await enviar(insc, { titulo: `Habitualidade: ${falta}!`, corpo: `${h.saiu ? `Seu CR é de ${h.saiu}. ` : ""}Já fez seus treinos? Faça até ${h.data} para não ficar irregular.`,
+    url: `/carteira/${insc.carteira_cliente_id}`, tag: "habitualidade", icon: marcaDa(insc.carteira_cliente_id)?.logo_url || undefined })) avisosHabitualidade++;
+}
 for (const insc of inscricoes) {
   if (insc.user_id) {
     // o admin vê todos; as outras contas (sistema alugado) só os clientes delas
@@ -146,6 +176,6 @@ for (const insc of inscricoes) {
   }
 }
 
-console.log(`${SIMULAR ? "[simulação] " : ""}documentos vencidos: ${vencidos.length} | perto de vencer: ${proximos.length} (avisos: ${avisosVencendo}, rodada da manhã: ${RODADA_DA_MANHA ? "sim" : "não"}) | aparelhos inscritos: ${inscricoes.length}` +
+console.log(`${SIMULAR ? "[simulação] " : ""}documentos vencidos: ${vencidos.length} | perto de vencer: ${proximos.length} (avisos: ${avisosVencendo}, rodada da manhã: ${RODADA_DA_MANHA ? "sim" : "não"}) | habitualidade: ${habitualidade.size} (avisos: ${avisosHabitualidade}) | aparelhos inscritos: ${inscricoes.length}` +
   ` | avisados: ${clientesAvisados} cliente(s), ${adminsAvisados} admin | enviados: ${enviados} | inscrições removidas: ${removidas} | falhas: ${falhas}`);
 if (falhas && !enviados) process.exit(1);

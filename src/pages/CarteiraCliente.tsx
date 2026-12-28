@@ -15,6 +15,8 @@ const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // marca do escritório deste cliente (logo, nome e WhatsApp — Configurações → Minha marca, 2026-12-04)
 import { BotaoAbordagem, ModoAbordagem } from "@/components/ModoAbordagem";
 import { PainelPrazos, ProcessosAndamento } from "@/components/PainelCacEmDia";
+import { Habitualidade } from "@/components/Habitualidade";
+import { cicloHabitualidade } from "@/lib/habitualidade";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
 import { MARCA_NEUTRA, marcaDoCliente, usarIconeDaMarca, iconeInstalar, fichaDoParceiro, type Marca } from "@/lib/marca";
@@ -480,7 +482,11 @@ export default function CarteiraCliente() {
     const arma = d.tipo === "craf" || d.tipo === "gt" ? (d.nome_arma || (d.numero_serie ? `nº ${d.numero_serie}` : "")) : "";
     return [{ ...sit, tipo: d.tipo, arma, rotulo: ROTULO_TIPO_CARTEIRA[d.tipo] ?? d.tipo.toUpperCase(),
       validade: ultimaData(d.data_validade || ""), chave: `${d.id ?? d.arquivo_path}|${d.data_validade}${sit.vencido ? "" : "|a"}` }];
-  }).sort(ordemAvisos);
+  });
+  // habitualidade (2026-12-28): entra no sininho faltando 90 dias para fechar o prazo dos treinos
+  const hab = cicloHabitualidade(data.docs ?? []);
+  if (hab && hab.dias <= 90) avisos.push({ dias: hab.dias, vencido: false, tipo: "hab", arma: "faça seus treinos", rotulo: "Habitualidade", validade: hab.fim, chave: `hab|${hab.fim}` });
+  avisos.sort(ordemAvisos);
   const avisosNovos = avisos.filter(a => !avisosVistos.includes(a.chave)).length;
   // o filtro de 2 dias também aqui: a cópia sem internet pode ser de dias atrás
   const deferidos = (data.deferidos ?? []).filter(p => Date.now() - new Date(p.quando).getTime() < 2 * 86400000);
@@ -752,6 +758,7 @@ export default function CarteiraCliente() {
 
           {/* Situação e linha do tempo dos prazos (só carteira paga: sem pagar os documentos nem vêm do banco) */}
           {data.pago !== false && <PainelPrazos docs={data.docs ?? []} whatsapp={marca.whatsapp} nome={data.nome} idCarteira={id!} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
+          {data.pago !== false && <Habitualidade docs={data.docs ?? []} />}
           {(docsMap.cr || docsMap.craf || docsMap.gt) && data.pago !== false && <BotaoAbordagem onClick={() => setAbordagem(true)} />}
           {data.acompanhamento && !salvoEm && <ProcessosAndamento acompanhamento={data.acompanhamento} url={SUPABASE_URL} chave={SUPABASE_ANON} />}
 
