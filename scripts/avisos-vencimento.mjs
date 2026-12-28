@@ -80,9 +80,10 @@ for (const d of docs) {
 }
 proximos.sort((a, b) => a.dias - b.dias);
 
-// Habitualidade (2026-12-28, o usuário pediu): cobra os treinos perto de fechar o prazo. MESMA conta de
+// Habitualidade (2026-12-28, o usuário pediu): um aviso por mês, no mesmo dia do
+// mês em que o prazo fecha (CR de 06/08: todo dia 6), e dois por mês nos 3 últimos meses (mais um 15 dias depois). MESMA conta de
 // src/lib/habitualidade.ts: CR de antes de 27/12/2023 fecha todo ano em 27/12; depois disso, 12 meses da data do CR.
-const CORTE_HAB = Date.UTC(2023, 11, 27), DIAS_HAB = [90, 60, 30, 15, 7, 3, 1, 0];
+const CORTE_HAB = Date.UTC(2023, 11, 27);
 const lerData = s => { const m = /(\d{2})\/(\d{2})\/(\d{4})(?!.*\d{2}\/\d{2}\/\d{4})/.exec(s || ""); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null; };
 const maisAnos = (t, n) => { const d = new Date(t), a = d.getUTCFullYear() + n, m = d.getUTCMonth(); return Math.min(Date.UTC(a, m, d.getUTCDate()), Date.UTC(a, m + 1, 0)); };
 function prazoHabitualidade(crs) {
@@ -96,7 +97,11 @@ function prazoHabitualidade(crs) {
   let n = 1; while (maisAnos(base, n) < HOJE) n++;
   const fim = maisAnos(base, n);
   const br = t => new Date(t).toISOString().slice(0, 10).split("-").reverse().join("/");
-  return { dias: Math.round((fim - HOJE) / 86400000), data: br(fim), saiu: saiu ? br(saiu) : "" };
+  // meses que faltam, só no dia do aviso (mês sem esse dia: vale o último dia do mês); nos outros dias, null
+  const d = new Date(fim), menosMeses = k => Math.min(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k, d.getUTCDate()), Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k + 1, 0));
+  const dias = Math.round((fim - HOJE) / 86400000), meio = [1, 2, 3].some(k => menosMeses(k) + 15 * 86400000 === HOJE);
+  const meses = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find(k => menosMeses(k) === HOJE) ?? null;
+  return { meses, dias, avisar: meses !== null || meio, data: br(fim), saiu: saiu ? br(saiu) : "" };
 }
 const crsDe = new Map();
 for (const d of docs) if (d.tipo === "cr") crsDe.set(d.carteira_cliente_id, [...(crsDe.get(d.carteira_cliente_id) || []), d]);
@@ -137,9 +142,9 @@ const admins = new Set((await sb("user_roles?select=user_id&role=eq.admin")).map
 let clientesAvisados = 0, adminsAvisados = 0, avisosVencendo = 0, avisosHabitualidade = 0;
 for (const insc of inscricoes) {
   const h = habitualidade.get(insc.carteira_cliente_id);
-  if (!h || insc.user_id || SO_ADMIN || !RODADA_DA_MANHA || !pagas.has(insc.carteira_cliente_id) || !DIAS_HAB.includes(h.dias)) continue;
-  const falta = h.dias === 0 ? "hoje é o último dia" : h.dias === 1 ? "só até amanhã" : `faltam ${h.dias} dias`;
-  if (await enviar(insc, { titulo: `Habitualidade: ${falta}!`, corpo: `${h.saiu ? `Seu CR é de ${h.saiu}. ` : ""}Já fez seus treinos? Faça até ${h.data} para não ficar irregular.`,
+  if (!h || insc.user_id || SO_ADMIN || !RODADA_DA_MANHA || !pagas.has(insc.carteira_cliente_id) || !h.avisar) continue;
+  const falta = h.meses === null ? `faltam ${h.dias} dias!` : h.meses === 0 ? "hoje é o último dia!" : h.meses === 1 ? "falta 1 mês!" : h.meses <= 3 ? `faltam ${h.meses} meses!` : `você tem ${h.meses} meses`;
+  if (await enviar(insc, { titulo: `Habitualidade: ${falta}`, corpo: `${h.saiu ? `Seu CR é de ${h.saiu}. ` : ""}Já fez seus treinos? Faça até ${h.data} para não ficar irregular.`,
     url: `/carteira/${insc.carteira_cliente_id}`, tag: "habitualidade", icon: marcaDa(insc.carteira_cliente_id)?.logo_url || undefined })) avisosHabitualidade++;
 }
 for (const insc of inscricoes) {
