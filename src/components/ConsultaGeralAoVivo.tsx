@@ -31,7 +31,10 @@ export default function ConsultaGeralAoVivo() {
         const { data } = await supabase.from("pedidos_atualizacao" as any)
           .select("id,cliente_id,status,mensagem,pedido_em,atualizado_em,maquina")
           .eq("automatico", true).gt("pedido_em", desde).order("pedido_em");
-        const todos = (data ?? []) as unknown as Pedido[];
+        // o quadro abre só no computador que está consultando (2026-12-28, o usuário: "abrindo as coisas em dois cantos");
+        // no outro chega só o resumo no sino. Sem a Passarinho (celular), dá para acompanhar
+        const aqui = document.documentElement.dataset.passarinho ? localStorage.getItem("passarinhoMaquina") : null;
+        const todos = ((data ?? []) as unknown as Pedido[]).filter(p => !aqui || !p.maquina || p.maquina === aqui);
         // "rodando" parado há mais de 10 min é consulta que morreu no meio (Passarinho atualizada, computador desligado):
         // não segura o quadro na tela (2026-12-02: o do ELTON deixava o quadro aparecendo sem parar)
         const ativos = todos.filter(p => p.status === "pendente"
