@@ -31,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { situacoesLidas, type SituacaoLida, desistiuDaTaxa } from "@/lib/situacaoProcesso";
+import { situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
@@ -2192,10 +2192,10 @@ export default function Declaracoes() {
     const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid)/i;
     const tid = sonnerToast.loading("Montando a lista de consultas…");
     try {
-      const { data: procs, error } = await supabase.from("processos_pf" as any).select("cliente_id,status,descricao,gru,data_solicitacao,status_mudou_em");
+      const { data: procs, error } = await supabase.from("processos_pf" as any).select("cliente_id,status,descricao,gru,data_solicitacao,status_mudou_em,origem,servico,documento_guardado_em,status_desde");
       if (error) throw error;
       const andamento = new Set(((procs ?? []) as any[])
-        .filter(p => p.status && !FINAL.test(String(p.status).trim()) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p))
+        .filter(p => p.status && (!FINAL.test(String(p.status).trim()) || esperandoDocumento(p)) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p))
         .map(p => p.cliente_id as string));
       const { data: fila } = await supabase.from("pedidos_atualizacao" as any).select("cliente_id").in("status", ["pendente", "rodando"]);
       for (const f of (fila ?? []) as any[]) andamento.delete(f.cliente_id);

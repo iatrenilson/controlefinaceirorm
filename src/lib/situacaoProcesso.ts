@@ -31,6 +31,12 @@ export function situacoesLidas(procs: { cliente_id: string; servico: string; sta
   return saida;
 }
 
+// Portal PF "Deferida" sem o documento (2026-12-28, guia do Luciel): aprovada, mas a impressora ainda apagada; o documento
+// só sai em "Concluído". Continua no "Consultar todos" por até 15 dias. Mesma regra em criarConsultaGeral (site-funcs.js).
+export const esperandoDocumento = (p: { status?: string | null; origem?: string | null; servico?: string | null; documento_guardado_em?: string | null; status_desde?: string | null }, agora = Date.now()) =>
+  p.origem === "portal" && /^\s*deferid/i.test(p.status || "") && !p.documento_guardado_em && !/aquisi/i.test(p.servico || "")
+  && !!p.status_desde && agora - new Date(p.status_desde).getTime() < 15 * 86400000;
+
 // Taxa (GRU) sem baixa há mais de 15 dias = pedido abandonado, por desistência do cliente ou erro no pedido (2026-12-27, regra do usuário): não entra no
 // "Consultar todos". Conta do pedido ou da última mudança de situação, o que for mais novo.
 export const DIAS_TAXA_SEM_BAIXA = 15;
