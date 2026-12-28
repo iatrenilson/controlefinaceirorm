@@ -52,8 +52,8 @@ export default function ConsultaGeralAoVivo() {
         // ninguém atendendo? (2026-11-29: o notebook desligou e a consulta ficou parada em "Começando…" sem aviso)
         try {
           const { data: pcs } = await supabase.from("passarinho_computadores" as any).select("atende,visto_em");
-          // a consulta geral roda em qualquer computador ligado com a Passarinho (2026-11-29), com ou sem "atender a fila"
-          const online = ((pcs ?? []) as any[]).some(c => Date.now() - +new Date(c.visto_em) < 90000);
+          // a consulta geral só roda onde a chave "Pedidos" está ligada (2026-12-28)
+          const online = ((pcs ?? []) as any[]).some(c => c.atende && Date.now() - +new Date(c.visto_em) < 90000);
           setSemComputador(!online);
         } catch { /* ignora */ }
         const doLote = todos.filter(p => +new Date(p.pedido_em) >= inicioRef.current - 10 * 60 * 1000);
@@ -143,8 +143,8 @@ export default function ConsultaGeralAoVivo() {
         <div className="px-3 py-2 space-y-2">
           {!acabou && semComputador && (
             <div className="text-xs rounded-md bg-red-500/10 border border-red-400/40 px-2 py-1.5 text-red-200">
-              ⚠️ Nenhum computador com a Passarinho está ligado agora. Abra o Chrome com o site logado e a Passarinho
-              ativa (não pausada).
+              ⚠️ Nenhum computador está fazendo as consultas agora. Abra o Chrome do notebook com o site logado, ou ligue a
+              chave Pedidos no topo do site deste computador.
             </div>
           )}
           {rodando && (
