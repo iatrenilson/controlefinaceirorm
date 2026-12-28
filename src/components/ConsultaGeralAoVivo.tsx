@@ -5,7 +5,7 @@ import { LinhasProcessos, ResultadoConsultaDialog, type ProcessoLido } from "@/c
 
 // Consulta geral ao vivo (2026-11-27, o usuário pediu): enquanto a Passarinho consulta os clientes, um quadro na tela
 // mostra quem está sendo consultado e o resultado de cada um. No sino fica só o resumo do fim ("Consulta geral concluída").
-type Pedido = { id: string; cliente_id: string; status: string; mensagem: string | null; pedido_em: string; atualizado_em: string | null };
+type Pedido = { id: string; cliente_id: string; status: string; mensagem: string | null; pedido_em: string; atualizado_em: string | null; maquina?: string | null };
 
 const curto = (s: string) => String(s || "").replace(/\s*\([^)]*\)/g, "").replace(/^Emitir |^Solicitar /i, "").slice(0, 50);
 
@@ -29,7 +29,7 @@ export default function ConsultaGeralAoVivo() {
       try {
         const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
         const { data } = await supabase.from("pedidos_atualizacao" as any)
-          .select("id,cliente_id,status,mensagem,pedido_em,atualizado_em")
+          .select("id,cliente_id,status,mensagem,pedido_em,atualizado_em,maquina")
           .eq("automatico", true).gt("pedido_em", desde).order("pedido_em");
         const todos = (data ?? []) as unknown as Pedido[];
         // "rodando" parado há mais de 10 min é consulta que morreu no meio (Passarinho atualizada, computador desligado):
@@ -51,9 +51,10 @@ export default function ConsultaGeralAoVivo() {
         }
         // ninguém atendendo? (2026-11-29: o notebook desligou e a consulta ficou parada em "Começando…" sem aviso)
         try {
-          const { data: pcs } = await supabase.from("passarinho_computadores" as any).select("atende,visto_em");
-          // a consulta geral só roda onde a chave "Pedidos" está ligada (2026-12-28)
-          const online = ((pcs ?? []) as any[]).some(c => c.atende && Date.now() - +new Date(c.visto_em) < 90000);
+          const { data: pcs } = await supabase.from("passarinho_computadores" as any).select("maquina,atende,visto_em");
+          // consulta o computador onde o botão foi apertado; sem ele marcado, quem está com a chave "Pedidos" ligada (2026-12-28)
+          const donos = ativos.map(p => p.maquina ?? null);
+          const online = ((pcs ?? []) as any[]).some(c => Date.now() - +new Date(c.visto_em) < 90000 && donos.some(m => m ? m === c.maquina : c.atende));
           setSemComputador(!online);
         } catch { /* ignora */ }
         const doLote = todos.filter(p => +new Date(p.pedido_em) >= inicioRef.current - 10 * 60 * 1000);
@@ -143,8 +144,8 @@ export default function ConsultaGeralAoVivo() {
         <div className="px-3 py-2 space-y-2">
           {!acabou && semComputador && (
             <div className="text-xs rounded-md bg-red-500/10 border border-red-400/40 px-2 py-1.5 text-red-200">
-              ⚠️ Nenhum computador está fazendo as consultas agora. Abra o Chrome do notebook com o site logado, ou ligue a
-              chave Pedidos no topo do site deste computador.
+              ⚠️ O computador que ia fazer esta consulta está desligado ou sem o Chrome aberto. Para fazer neste aqui, aperte
+              Consultar todos de novo.
             </div>
           )}
           {rodando && (

@@ -21,8 +21,8 @@ export default function PassarinhoChaveFila() {
   return (
     <button type="button" role="switch" aria-checked={ligado} onClick={trocar}
       title={ligado
-        ? "Este computador FAZ as consultas (pedidos dos clientes e \"Consultar todos\"). Clique para desligar."
-        : "Este computador NÃO faz consultas sozinho: só recebe as notificações. Clique para ligar."}
+        ? "Este computador ATENDE os pedidos dos clientes (celular). Clique para desligar."
+        : "Este computador NÃO atende os pedidos dos clientes (celular). Clique para ligar. O \"Consultar todos\" funciona no computador onde você apertar."}
       className="flex items-center gap-1.5 rounded-full px-1.5 py-1 hover:bg-muted/50">
       <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${ligado ? "bg-emerald-500" : "bg-red-500"}`}>
         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${ligado ? "left-[18px]" : "left-0.5"}`} />

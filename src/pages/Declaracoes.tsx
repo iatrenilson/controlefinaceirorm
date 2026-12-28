@@ -2197,15 +2197,27 @@ export default function Declaracoes() {
       const aConsultar = ((procs ?? []) as any[])
         .filter(p => p.status && (!FINAL.test(String(p.status).trim()) || esperandoDocumento(p)) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p));
       const andamento = new Set(aConsultar.map(p => p.cliente_id as string));
+      // quem consulta é o computador onde o botão foi apertado, e só ele (2026-12-28, o usuário pediu). Sem a Passarinho
+      // aqui (celular), fica sem marca e atende quem está com a chave Pedidos ligada
+      const maquina = (document.documentElement.dataset.passarinho && localStorage.getItem("passarinhoMaquina")) || null;
+      // o que já esperava na fila (ex.: pedido no notebook, que desligou) passa para este computador
+      let passaram = 0;
+      if (maquina) {
+        const { data: vieram, error: e1 } = await supabase.from("pedidos_atualizacao" as any).update({ maquina } as any)
+          .eq("automatico", true).eq("status", "pendente").or(`maquina.is.null,maquina.neq.${maquina}`).in("cliente_id", clientes.map(c => c.id)).select("id");
+        if (e1) throw e1;
+        passaram = vieram?.length ?? 0;
+      }
       const { data: fila } = await supabase.from("pedidos_atualizacao" as any).select("cliente_id").in("status", ["pendente", "rodando"]);
       for (const f of (fila ?? []) as any[]) andamento.delete(f.cliente_id);
       // etiqueta "Concluído" = nada mais a consultar; só aparece se o próprio cliente pedir pelo app (2026-12-16, o usuário)
-      const com = clientes.filter(c => andamento.has(c.id) && c.status !== "completo" && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true }));
+      const com = clientes.filter(c => andamento.has(c.id) && c.status !== "completo" && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true, maquina }));
+      if (!com.length && passaram) { sonnerToast.success(`${passaram} cliente(s) que esperavam em outro computador agora serão consultados neste.`); return; }
       if (!com.length) { sonnerToast.info("Nenhum processo em andamento para consultar (ou já estão na fila)."); return; }
       const { error: e2 } = await supabase.from("pedidos_atualizacao" as any).insert(naOrdemDeEntrada(com, aConsultar) as any);
       if (e2) throw e2;
       // o andamento aparece no quadro "Consulta geral" da tela (ConsultaGeralAoVivo); no sino só chega o resumo do fim
-      sonnerToast.success(`${com.length} cliente(s) na fila. A Passarinho consulta um por vez (cerca de 1 a 2 minutos cada), com o Chrome e este site abertos. O andamento aparece no quadro do canto da tela.`);
+      sonnerToast.success(`${com.length} cliente(s) na fila. ${maquina ? "Este computador" : "O computador com a chave Pedidos ligada"} consulta um por vez (cerca de 1 a 2 minutos cada), com o Chrome e este site abertos. O andamento aparece no quadro do canto da tela.`);
     } catch (e) {
       sonnerToast.error("Não deu para montar a consulta: " + (e instanceof Error ? e.message : String((e as any)?.message ?? e)));
     } finally { sonnerToast.dismiss(tid); }
