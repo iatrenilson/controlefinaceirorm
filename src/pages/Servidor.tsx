@@ -16,13 +16,13 @@ import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, 
 type Detalhe = "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
 // "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
-// Guarda a hora em que limpou; em "Esperando você", a mensagem vista de cada pessoa (mensagem nova aparece de novo).
+// Guarda a hora em que limpou; em "Esperando você", a última mensagem vista de cada pessoa (mensagem nova aparece de novo).
 // Carteiras pagas é fixo e a fila anda sozinha: esses dois não têm o botão.
 const LIMPAVEIS = ["consultas", "problemas", "documentos", "recebidas", "robo", "esperando"] as const;
 type Limpo = Partial<Record<Detalhe, number>> & { vistos?: string[] };
 const LIMPO = "rw_servidor_limpo";
 const lerLimpo = (): Limpo => { try { return JSON.parse(localStorage.getItem(LIMPO) || "{}") || {}; } catch { return {}; } };
-const marcaEsperando = (e: { id: string; mensagem: string | null; desde: string }) => `${e.id}|${e.desde}|${(e.mensagem || "").slice(0, 60)}`;
+const marcaEsperando = (e: { id: string; ultima: string }) => `${e.id}|${e.ultima}`;
 
 const TELA_CHEIA = "rw_servidor_tela_cheia";
 const FUSO = "America/Manaus";

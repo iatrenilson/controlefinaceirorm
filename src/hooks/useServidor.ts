@@ -10,7 +10,7 @@ export type Pedido = ComCliente & { id: string; cliente_id: string; status: stri
 export type Pc = { maquina: string; nome: string; atende: boolean; versao: string; visto_em: string };
 export type Mudanca = ComCliente & { id: string; servico: string; status: string; status_mudou_em: string };
 export type Msg = { id: string; de: string; status: string; criada_em: string; whatsapp_conversas: { nome: string | null } | null };
-export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; mensagem: string | null; tipo: string | null; desde: string };
+export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; mensagem: string | null; tipo: string | null; desde: string; ultima: string };
 export type Geral = {
   dias: { status: string; mensagem: string | null; atualizado_em: string | null }[];
   processos: { status: string; origem: string; consultado_em: string | null }[];
