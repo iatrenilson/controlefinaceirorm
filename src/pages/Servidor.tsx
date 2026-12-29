@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Clock, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
 import { useAppContext } from "@/hooks/useAppContext";
-import { useServidor, type Pedido } from "@/hooks/useServidor";
+import { useServidor, type Geral, type Pedido } from "@/hooks/useServidor";
 import PassarinhoChaveFila from "@/components/PassarinhoChaveFila";
 import Mapa, { type Lado, type Ponto } from "@/components/servidor/Mapa";
 import Colunas from "@/components/servidor/Colunas";
@@ -13,6 +13,11 @@ import { grupoDaSituacao, ordenarProcessos } from "@/components/ResultadoConsult
 import { conferirVersao } from "@/lib/atualizarApp";
 import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento } from "@/lib/telaServidor";
 
+type GrupoProc = "analise" | "aguardando" | "iniciado" | "aprovado" | "negado";
+const NOME_GRUPO: Record<GrupoProc, { nome: string; cor: string }> = {
+  analise: { nome: "Em análise", cor: "#d28e05" }, aguardando: { nome: "Aguardando", cor: "#338ced" }, iniciado: { nome: "Iniciado no Sinarm", cor: "#7c8a94" },
+  aprovado: { nome: "Deferido", cor: "#0aac23" }, negado: { nome: "Indeferido", cor: "#eb6263" },
+};
 type Detalhe = "clientes" | "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
 // "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
@@ -56,6 +61,7 @@ export default function Servidor() {
   const [relogio, setRelogio] = useState(Date.now());
   const [cheia, setCheia] = useState(() => localStorage.getItem(TELA_CHEIA) === "1");
   const [aberto, setAberto] = useState<Detalhe | null>(null);
+  const [verGrupo, setVerGrupo] = useState<GrupoProc | null>(null);
   const [limpo, setLimpo] = useState<Limpo>(lerLimpo);
   const guardarLimpo = (l: Limpo) => { setLimpo(l); try { localStorage.setItem(LIMPO, JSON.stringify(l)); } catch { /* sem espaço: vale até fechar a tela */ } };
   const agora = relogio + dif.current;
@@ -120,9 +126,11 @@ export default function Servidor() {
       ultima: Math.max(0, ...l.map(m => quando(m.criada_em))) };
   }, [msgs, minuto, limpo.recebidas, limpo.robo]);
   const dias = useMemo(() => porDia(geral?.dias ?? [], minuto * 60000), [geral, minuto]);
+  // "Iniciado" do Sinarm à parte (2026-12-29): somado em "Em análise" dava 32 onde a PF analisa 26, e parecia dado falso
   const grupos = useMemo(() => {
-    const n = { analise: 0, aguardando: 0, aprovado: 0, negado: 0 };
-    for (const p of geral?.processos ?? []) n[grupoDaSituacao(p.status)]++;
+    const n: Record<GrupoProc, Geral["processos"]> = { analise: [], aguardando: [], iniciado: [], aprovado: [], negado: [] };
+    for (const p of geral?.processos ?? []) n[/^\s*iniciad/i.test(p.status) ? "iniciado" : grupoDaSituacao(p.status)].push(p);
+    for (const l of Object.values(n)) l.sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), "pt-BR") || a.servico.localeCompare(b.servico, "pt-BR"));
     return n;
   }, [geral]);
   const registro = useMemo(() => juntarEventos([
@@ -259,12 +267,14 @@ export default function Servidor() {
         <Quadro titulo="Consultas por dia">
           <Colunas dados={dias} nomes={["Consultados", "Não consultados"]} cores={["#00a888", "#eb6263"]} rotulo={dia} marcas={[0, 6, 13]} altura="min-h-24" />
         </Quadro>
-        <Quadro titulo="Processos" lado={geral && `${geral.clientes} clientes`}>
-          <ul className="flex flex-1 flex-col justify-around gap-2">
-            {(["analise", "aguardando", "aprovado", "negado"] as const).map(g => (
+        <Quadro titulo="Processos" lado={geral && `${new Set(geral.processos.map(p => p.cliente_id)).size} clientes`}>
+          <ul className="flex flex-1 flex-col justify-around gap-1">
+            {(Object.keys(NOME_GRUPO) as GrupoProc[]).filter(g => g !== "iniciado" || grupos.iniciado.length > 0).map(g => (
               <li key={g}>
-                <div className="flex justify-between text-sm"><span className="text-[#cfd7dc]">{SELO[g].nome}</span><b className="tabular-nums">{geral ? grupos[g] : "–"}</b></div>
-                <div className="mt-1 h-1.5 rounded-full bg-[#1a2329]"><div className="h-full rounded-full transition-all duration-700" style={{ width: `${(grupos[g] / Math.max(1, ...Object.values(grupos))) * 100}%`, background: SELO[g].cor }} /></div>
+                <button type="button" onClick={() => setVerGrupo(g)} title="Clique para ver os clientes" className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md px-1.5 py-0.5 text-left hover:bg-white/5">
+                  <span className="flex justify-between text-sm"><span className="text-[#cfd7dc]">{NOME_GRUPO[g].nome}</span><b className="tabular-nums">{geral ? grupos[g].length : "–"}</b></span>
+                  <span className="mt-1 block h-1.5 rounded-full bg-[#1a2329]"><span className="block h-full rounded-full transition-all duration-700" style={{ width: `${(grupos[g].length / Math.max(1, ...Object.values(grupos).map(l => l.length))) * 100}%`, background: NOME_GRUPO[g].cor }} /></span>
+                </button>
               </li>
             ))}
           </ul>
@@ -302,6 +312,19 @@ export default function Servidor() {
           </Lista>
         </Quadro>
       </div>
+
+      {verGrupo && (
+        <Gaveta titulo={`Processos: ${NOME_GRUPO[verGrupo].nome}`} resumo={`${grupos[verGrupo].length} processos de ${new Set(grupos[verGrupo].map(p => p.cliente_id)).size} clientes, na última consulta de cada um`} onFechar={() => setVerGrupo(null)}>
+          {grupos[verGrupo].length ? <Linhas>{grupos[verGrupo].map(p => (
+            <li key={p.id} className="flex items-start gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{nomeDe(p)}</div>
+                <div className="text-xs text-[#94a1ab]">{p.servico}</div>
+              </div>
+              <div className="shrink-0 text-right text-xs text-[#94a1ab]">{p.origem === "sinarm" ? "Sinarm CAC" : "Portal PF"}{p.consultado_em && <><br />Lido {dia(quando(p.consultado_em))} {hora(quando(p.consultado_em))}</>}</div>
+            </li>))}</Linhas> : <Nada>Nenhum processo nesta situação.</Nada>}
+        </Gaveta>
+      )}
 
       {aberto && user && (() => {
         const d: Record<Detalhe, [string, string, React.ReactNode]> = {

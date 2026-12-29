@@ -13,9 +13,9 @@ export type Msg = { id: string; de: string; status: string; criada_em: string; w
 export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; mensagem: string | null; tipo: string | null; desde: string; ultima: string };
 export type Geral = {
   dias: { status: string; mensagem: string | null; atualizado_em: string | null }[];
-  processos: { status: string; origem: string; consultado_em: string | null }[];
+  processos: (ComCliente & { id: string; cliente_id: string; servico: string; status: string; origem: string; consultado_em: string | null })[];
   docs: { id: string; tipo: string; nome_arma: string | null; arquivo_path: string; created_at: string; carteira_clientes: { nome: string } | null }[];
-  carteiras: number; pagas: number; clientes: number;
+  carteiras: number; pagas: number;
 };
 
 const DIA = 86400000;
@@ -123,17 +123,17 @@ export function useServidor(uid: string | undefined) {
     const resto = async () => {
       const agora = iso(base());
       const contar = (t: string) => tab(t).select("id", { count: "exact", head: true }).eq("owner_id", uid);
-      const [d, p, dc, ct, pg, cl] = await Promise.all([
+      const [d, p, dc, ct, pg] = await Promise.all([
         tab("pedidos_atualizacao").select("status,mensagem,atualizado_em,declaracao_clientes!inner(owner_id)").eq("declaracao_clientes.owner_id", uid)
           .in("status", ["feito", "erro"]).gte("atualizado_em", iso(inicioDoDiaManaus(base()) - 13 * DIA)).order("atualizado_em", { ascending: false }).limit(1000),
-        tab("processos_pf").select("status,origem,descricao,consultado_em,declaracao_clientes!inner(owner_id)").eq("declaracao_clientes.owner_id", uid).is("arquivado_em", null).limit(1000),
+        tab("processos_pf").select("id,cliente_id,servico,status,origem,descricao,consultado_em,declaracao_clientes!inner(nome,owner_id)").eq("declaracao_clientes.owner_id", uid).is("arquivado_em", null).limit(1000),
         tab("carteira_docs").select("id,tipo,nome_arma,arquivo_path,created_at,carteira_clientes!inner(nome,owner_id)").eq("carteira_clientes.owner_id", uid)
           .gte("created_at", iso(inicioDoDiaManaus(base()))).order("created_at", { ascending: false }).limit(200),
-        contar("carteira_clientes"), contar("carteira_clientes").gt("paga_ate", agora), contar("declaracao_clientes"),
+        contar("carteira_clientes"), contar("carteira_clientes").gt("paga_ate", agora),
       ]);
       if (fim) return 0;
-      if ([d, p, dc, ct, pg, cl].some(x => x.error)) return 60000;
-      setGeral({ dias: d.data ?? [], docs: dc.data ?? [], carteiras: ct.count ?? 0, pagas: pg.count ?? 0, clientes: cl.count ?? 0,
+      if ([d, p, dc, ct, pg].some(x => x.error)) return 60000;
+      setGeral({ dias: d.data ?? [], docs: dc.data ?? [], carteiras: ct.count ?? 0, pagas: pg.count ?? 0,
         processos: (p.data ?? []).filter((x: { status: string; descricao: string | null }) => x.status && !/rascunho/i.test(x.descricao || "")) });
       return 5 * 60000;
     };
