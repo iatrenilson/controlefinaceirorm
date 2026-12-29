@@ -10,11 +10,10 @@ const PASTA = "C:/PassarinhoPrints", PERFIL = PASTA + "/perfil";
 const DESTINO = "G:/Meu Drive/Prints do Sistema";
 const GUARDAR = 90; // dias
 const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(f => fs.existsSync(f));
+// só estas (2026-12-29, o usuário escolheu)
 const TELAS = [
-  ["Controle Financeiro", "/financeiro"], ["Contrato Clientes", "/emprestimos"], ["Painel Admin", "/admin"], ["CPA", "/cpa"],
-  ["Delay Esportivo", "/delay-esportivo"], ["Dashboard Delay", "/delay-dashboard"], ["Laudos", "/laudos"], ["Clientes Armas", "/declaracoes"],
-  ["CAC em Dia", "/carteira-digital"], ["Financeiro dos Clientes", "/financeiro-clientes"], ["Anotacoes", "/anotacoes"],
-  ["Atendimento", "/atendimento"], ["WhatsApp", "/whatsapp"], ["Servidor", "/servidor"], ["GRU por Pix", "/gru-pix"],
+  ["Controle Financeiro", "/financeiro"], ["Contrato Clientes", "/emprestimos"], ["CAC em Dia", "/carteira-digital"],
+  ["Anotacoes", "/anotacoes"], ["Servidor", "/servidor"], ["GRU por Pix", "/gru-pix"],
 ];
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const agora = new Date(), dois = n => String(n).padStart(2, "0");
@@ -70,7 +69,6 @@ const ESTICAR = `(() => { for (const e of document.querySelectorAll("body *")) {
 
 // Telas que abrem com parte escondida: mostra tudo antes do print (só filtro e abrir lista, nada que grave)
 const ABRIR_TUDO = {
-  "/delay-esportivo": `(() => { const b = [...document.querySelectorAll("button")].find(x => /^Todos\\s*\\d+$/.test(x.innerText.trim())); b?.click(); return !!b; })()`,
   "/financeiro": `(() => { const l = [...document.querySelectorAll("button, [role=button], .cursor-pointer")].filter(x => /\\d+ ite(m|ns|ms)\\b/.test(x.innerText) && !/Adicionar/.test(x.innerText)); const f = l.filter(x => !l.some(y => y !== x && x.contains(y))); f.forEach(x => x.click()); return f.length; })()`,
 };
 
@@ -100,7 +98,7 @@ async function rodada() {
         if (e.erro) throw new Error("os dados não carregaram");
         if (e.login || e.n <= 40 || (parado < 2 && e.carregando)) throw new Error("a tela não terminou de carregar");
         if (ABRIR_TUDO[rota]) { if (!await js(ABRIR_TUDO[rota])) anotar(`aviso ${nome}: não achei o botão de mostrar tudo`); await espera(4000); }
-        await js(ESTICAR);
+        if (rota !== "/servidor") await js(ESTICAR); // a Central já cabe na tela; esticar põe uma lista por cima da outra
         await espera(500);
         const alto = Math.max(1080, Math.min(120000, await js("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")));
         const PARTE = 6000, partes = Math.ceil(alto / PARTE), fotos = [];
