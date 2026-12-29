@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora } from "./telaServidor";
+import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porConversa, porDia, porHora, textoDaMensagem } from "./telaServidor";
 
 describe("tela Servidor", () => {
   it("o dia vira à meia-noite de Manaus", () => {
@@ -32,6 +32,15 @@ describe("tela Servidor", () => {
   it("registro: ordena, junta repetidos seguidos e ignora o futuro", () => {
     const e = juntarEventos([{ t: 1, tipo: "ok", texto: "A" }, { t: 3, tipo: "cliente", texto: "B" }, { t: 2, tipo: "cliente", texto: "B" }, { t: 1e9, tipo: "robo", texto: "C" }], 10);
     expect(e.map(x => [x.texto, x.vezes])).toEqual([["B", 2], ["A", 1]]);
+  });
+  it("mensagens por pessoa: quem falou por último em cima, na ordem dentro", () => {
+    const m = (id: string, c: string, h: string) => ({ id, tipo: "chat", texto: id, criada_em: `2026-12-29T${h}:00Z`, whatsapp_conversas: { id: c, nome: c === "a" ? "Ana" : null, telefone: "559200000000" } });
+    const r = porConversa([m("1", "a", "10:00"), m("2", "b", "11:00"), m("3", "a", "12:00")]);
+    expect(r.map(c => [c.nome, c.msgs.map(x => x.id).join()])).toEqual([["Ana", "1,3"], ["559200000000", "2"]]);
+  });
+  it("áudio e foto em português", () => {
+    expect([textoDaMensagem("ptt", "[audio]"), textoDaMensagem("image", "olha isso"), textoDaMensagem("chat", " oi "), textoDaMensagem("video:cac-em-dia.mp4", ""), textoDaMensagem(null, null)])
+      .toEqual(["Áudio", "olha isso", "oi", "Vídeo", "Mensagem sem texto"]);
   });
   it("qual site está sendo lido", () => {
     expect(["sinarm", "sinarm: baixando o documento de novo", "sinarm lido", "login gov", null].map(lendoAgora)).toEqual(["sinarm", "sinarm", "portal", "portal", "portal"]);

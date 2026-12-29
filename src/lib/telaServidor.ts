@@ -58,3 +58,22 @@ export function juntarEventos(l: Omit<Evento, "vezes">[], agora: number, max = 4
   }
   return r;
 }
+
+const TIPO_MSG: Record<string, string> = { ptt: "Áudio", audio: "Áudio", image: "Foto", sticker: "Figurinha", video: "Vídeo", document: "Documento", vcard: "Contato", location: "Localização", album: "Fotos", poll: "Enquete" };
+// áudio, foto e afins ficam gravados como "[audio]"; a tela mostra em português
+export function textoDaMensagem(tipo: string | null, texto: string | null): string {
+  const t = String(texto || "").trim(), nome = TIPO_MSG[String(tipo || "").split(":")[0]];
+  return t && !/^\[[^\]]*\]$/.test(t) ? t : nome || t.replace(/^\[|\]$/g, "") || "Mensagem sem texto";
+}
+export type MsgLida = { id: string; tipo: string | null; texto: string | null; criada_em: string; whatsapp_conversas: { id: string; nome: string | null; telefone: string | null } | null };
+export type Conversa = { id: string; nome: string; telefone: string; msgs: MsgLida[] };
+// uma linha por pessoa, quem falou por último em cima; as mensagens de cada uma na ordem em que chegaram
+export function porConversa(msgs: MsgLida[]): Conversa[] {
+  const m = new Map<string, Conversa>();
+  for (const x of [...msgs].sort((a, b) => Date.parse(b.criada_em) - Date.parse(a.criada_em))) {
+    const c = x.whatsapp_conversas, id = c?.id || "?";
+    if (!m.has(id)) m.set(id, { id, nome: c?.nome || c?.telefone || "Sem nome", telefone: c?.telefone || "", msgs: [] });
+    m.get(id)!.msgs.unshift(x);
+  }
+  return [...m.values()];
+}

@@ -2,20 +2,21 @@
 // nessa tela"; depois: "devia ter tudo, mais chique, com cara de servidor"). Só mostra, não consulta nem muda nada: quem
 // consulta é a Passarinho. Sempre escura. Num notebook de 1366 × 768 em tela cheia cabe tudo sem rolar.
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
 import { useAppContext } from "@/hooks/useAppContext";
-import { useServidor } from "@/hooks/useServidor";
+import { useServidor, type Pedido } from "@/hooks/useServidor";
 import PassarinhoChaveFila from "@/components/PassarinhoChaveFila";
 import Mapa, { type Lado, type Ponto } from "@/components/servidor/Mapa";
 import Colunas from "@/components/servidor/Colunas";
+import { dia, Gaveta, hora, Linhas, ListaCarteiras, ListaDocumentos, ListaEsperando, Mensagens, Nada } from "@/components/servidor/Detalhes";
 import { grupoDaSituacao, ordenarProcessos } from "@/components/ResultadoConsulta";
 import { conferirVersao } from "@/lib/atualizarApp";
 import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento } from "@/lib/telaServidor";
 
+type Detalhe = "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
+
 const TELA_CHEIA = "rw_servidor_tela_cheia";
 const FUSO = "America/Manaus";
-const hora = (ms: number, segundos = false) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit", ...(segundos && { second: "2-digit" }) });
-const dia = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit" });
 const nomeDe = (x: { declaracao_clientes: { nome: string } | null }) => x.declaracao_clientes?.nome || "Cliente";
 // "CARLOS EXEMPLO DE ALMEIDA CAVALCANTE" vira "CARLOS CAVALCANTE"
 const nomeCurto = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 2 ? `${p[0]} ${p[p.length - 1]}` : n; };
@@ -45,6 +46,7 @@ export default function Servidor() {
   const { pedidos, pcs, situacoes, mudancas, msgs, esperando, geral, lidoEm, falhou, resposta, dif } = useServidor(user?.id);
   const [relogio, setRelogio] = useState(Date.now());
   const [cheia, setCheia] = useState(() => localStorage.getItem(TELA_CHEIA) === "1");
+  const [aberto, setAberto] = useState<Detalhe | null>(null);
   const agora = relogio + dif.current;
 
   useEffect(() => {
@@ -132,6 +134,28 @@ export default function Servidor() {
     : rodando.length ? { nome: nomePc, grande: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, frase: nomeDe(rodando[0]), estado: "ativo" }
     : { nome: nomePc, grande: "Livre", frase: "Esperando pedidos", estado: "ok" };
   const bom = !semLer && atendendo.length > 0;
+  const linhaConsulta = (p: Pedido) => {
+    const aviso = avisoDaConsulta(p.status, p.mensagem), procs = situacoes[p.cliente_id], erro = p.status === "erro";
+    const contagem = new Map<string, number>();
+    for (const x of ordenarProcessos(procs ?? [])) contagem.set(x.status, (contagem.get(x.status) || 0) + 1);
+    const t = quando(p.atualizado_em);
+    return (
+      <li key={p.id} className="flex items-start gap-2.5 py-2 animate-in fade-in slide-in-from-top-2 duration-500">
+        <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${erro ? "bg-[#eb6263]/20 text-[#ff9c9c]" : "bg-[#0aac23]/20 text-[#6fdc80]"}`}>
+          {erro ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold">{nomeDe(p)}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+            {!erro && [...contagem].slice(0, 4).map(([st, n]) => <Selo key={st} status={st} n={n} />)}
+            {!erro && procs && !procs.length && <span className="text-[#94a1ab]">Nenhum processo</span>}
+            {aviso && <span className={`flex items-center gap-1 ${erro ? "text-[#ffb3b3]" : "text-[#f5cd74]"}`}>{!erro && <AlertTriangle className="h-3 w-3" />}{aviso}</span>}
+          </div>
+        </div>
+        <span className="shrink-0 pt-0.5 text-xs tabular-nums text-[#94a1ab]">{t < inicioHoje && `${dia(t)} `}{hora(t)}</span>
+      </li>
+    );
+  };
   const v = (n: number | null | undefined) => pedidos === null || n == null ? "–" : n.toLocaleString("pt-BR");
 
   return (
@@ -164,14 +188,14 @@ export default function Servidor() {
       </header>
 
       <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#1d262d] bg-[#1d262d] sm:grid-cols-4 lg:grid-cols-8">
-        <Numero rotulo="Consultas hoje" valor={v(hoje.length - comProblema)} />
-        <Numero rotulo="Na fila" valor={v(fila.length)} />
-        <Numero rotulo="Não consultados" valor={v(comProblema)} alerta={comProblema > 0} />
-        <Numero rotulo="Documentos hoje" valor={v(geral?.docs.length)} />
-        <Numero rotulo="Mensagens recebidas" valor={v(msgs && zap.recebidas)} />
-        <Numero rotulo="Respostas do robô" valor={v(msgs && zap.robo)} />
-        <Numero rotulo="Esperando você" valor={v(esperando?.length)} alerta={!!esperando?.length} />
-        <Numero rotulo={`Carteiras pagas de ${geral?.carteiras ?? "–"}`} valor={v(geral?.pagas)} />
+        <Numero aoClicar={() => setAberto("consultas")} rotulo="Consultas hoje" valor={v(hoje.length - comProblema)} />
+        <Numero aoClicar={() => setAberto("fila")} rotulo="Na fila" valor={v(fila.length)} />
+        <Numero aoClicar={() => setAberto("problemas")} rotulo="Não consultados" valor={v(comProblema)} alerta={comProblema > 0} />
+        <Numero aoClicar={() => setAberto("documentos")} rotulo="Documentos hoje" valor={v(geral?.docs.length)} />
+        <Numero aoClicar={() => setAberto("recebidas")} rotulo="Mensagens recebidas" valor={v(msgs && zap.recebidas)} />
+        <Numero aoClicar={() => setAberto("robo")} rotulo="Respostas do robô" valor={v(msgs && zap.robo)} />
+        <Numero aoClicar={() => setAberto("esperando")} rotulo="Esperando você" valor={v(esperando?.length)} alerta={!!esperando?.length} />
+        <Numero aoClicar={() => setAberto("carteiras")} rotulo={`Carteiras pagas de ${geral?.carteiras ?? "–"}`} valor={v(geral?.pagas)} />
       </section>
 
       <div className="grid flex-[3] grid-cols-1 gap-2.5 lg:min-h-[330px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1.15fr)]">
@@ -204,28 +228,7 @@ export default function Servidor() {
 
         <Quadro titulo="Últimas consultas">
           <Lista vazio={pedidos === null ? "Aguardando os dados." : "Nenhuma consulta nos últimos 3 dias."} tem={terminados.length > 0}>
-            {terminados.slice(0, 14).map(p => {
-              const aviso = avisoDaConsulta(p.status, p.mensagem), procs = situacoes[p.cliente_id], erro = p.status === "erro";
-              const contagem = new Map<string, number>();
-              for (const x of ordenarProcessos(procs ?? [])) contagem.set(x.status, (contagem.get(x.status) || 0) + 1);
-              const t = quando(p.atualizado_em);
-              return (
-                <li key={p.id} className="flex items-start gap-2.5 py-2 animate-in fade-in slide-in-from-top-2 duration-500">
-                  <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${erro ? "bg-[#eb6263]/20 text-[#ff9c9c]" : "bg-[#0aac23]/20 text-[#6fdc80]"}`}>
-                    {erro ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold">{nomeDe(p)}</div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
-                      {!erro && [...contagem].slice(0, 4).map(([st, n]) => <Selo key={st} status={st} n={n} />)}
-                      {!erro && procs && !procs.length && <span className="text-[#94a1ab]">Nenhum processo</span>}
-                      {aviso && <span className={`flex items-center gap-1 ${erro ? "text-[#ffb3b3]" : "text-[#f5cd74]"}`}>{!erro && <AlertTriangle className="h-3 w-3" />}{aviso}</span>}
-                    </div>
-                  </div>
-                  <span className="shrink-0 pt-0.5 text-xs tabular-nums text-[#94a1ab]">{t < inicioHoje && `${dia(t)} `}{hora(t)}</span>
-                </li>
-              );
-            })}
+            {terminados.slice(0, 14).map(linhaConsulta)}
           </Lista>
         </Quadro>
       </div>
@@ -277,6 +280,27 @@ export default function Servidor() {
           </Lista>
         </Quadro>
       </div>
+
+      {aberto && user && (() => {
+        const feitas = hoje.filter(p => p.status === "feito"), erros = hoje.filter(p => p.status === "erro");
+        const d: Record<Detalhe, [string, string, React.ReactNode]> = {
+          consultas: ["Consultas hoje", feitas.length === 1 ? "1 cliente consultado" : `${feitas.length} clientes consultados`, feitas.length ? <Linhas>{feitas.map(linhaConsulta)}</Linhas> : <Nada>Nenhuma consulta hoje.</Nada>],
+          problemas: ["Não consultados hoje", "Clientes que a Passarinho não conseguiu ler, e o motivo", erros.length ? <Linhas>{erros.map(linhaConsulta)}</Linhas> : <Nada>Todos os pedidos de hoje foram consultados.</Nada>],
+          fila: ["Na fila", "Na ordem em que serão consultados", fila.length ? <Linhas>{fila.map((p, i) => (
+            <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
+              <span className="w-5 text-right tabular-nums text-[#94a1ab]">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold">{nomeDe(p)}</span>
+              <span className="shrink-0 text-xs tabular-nums text-[#94a1ab]">{p.automatico ? "Consulta geral" : "Pedido do cliente"} · {hora(quando(p.pedido_em))}</span>
+            </li>))}</Linhas> : <Nada>Fila vazia.</Nada>],
+          documentos: ["Documentos hoje", "Entraram nas carteiras. Clique para abrir", <ListaDocumentos docs={geral?.docs ?? []} />],
+          recebidas: ["Mensagens recebidas hoje", "O que os clientes escreveram", <Mensagens uid={user.id} de="cliente" desde={inicioHoje} />],
+          robo: ["Respostas do robô hoje", "O que o robô escreveu, e para quem", <Mensagens uid={user.id} de="robo" desde={inicioHoje} />],
+          esperando: ["Esperando você", "Só receberam resposta automática. Quem espera há mais tempo em cima", <ListaEsperando lista={esperando ?? []} haQuanto={iso => haQuanto(agora - quando(iso))} />],
+          carteiras: ["Carteiras pagas", "Quem vence primeiro em cima", <ListaCarteiras uid={user.id} />],
+        };
+        const [titulo, resumo, corpo] = d[aberto];
+        return <Gaveta key={aberto} titulo={titulo} resumo={resumo} onFechar={() => setAberto(null)}>{corpo}</Gaveta>;
+      })()}
     </div>
   );
 }
@@ -292,12 +316,12 @@ const CSS = `
 .srv-pisca{animation:srv-pisca 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.srv-ponto,.srv-batida{display:none}.srv-gira,.srv-pisca{animation:none}}`;
 
-function Numero({ rotulo, valor, alerta }: { rotulo: string; valor: string; alerta?: boolean }) {
+function Numero({ rotulo, valor, alerta, aoClicar }: { rotulo: string; valor: string; alerta?: boolean; aoClicar: () => void }) {
   return (
-    <div className="bg-[#0e1418] px-3 py-2">
+    <button type="button" onClick={aoClicar} title="Clique para ver a lista" className="group min-w-0 bg-[#0e1418] px-3 py-2 text-left hover:bg-[#18222a] focus-visible:bg-[#18222a] focus-visible:outline-none">
       <div className={`text-[26px] font-bold leading-tight tabular-nums ${alerta ? "text-[#ff9c9c]" : ""}`}>{valor}</div>
-      <div className="truncate text-xs text-[#94a1ab]" title={rotulo}>{rotulo}</div>
-    </div>
+      <div className="flex items-center gap-1 text-xs text-[#94a1ab] group-hover:text-[#eef2f4]"><span className="truncate">{rotulo}</span><ChevronRight className="h-3 w-3 shrink-0" /></div>
+    </button>
   );
 }
 

@@ -10,11 +10,11 @@ export type Pedido = ComCliente & { id: string; cliente_id: string; status: stri
 export type Pc = { maquina: string; nome: string; atende: boolean; versao: string; visto_em: string };
 export type Mudanca = ComCliente & { id: string; servico: string; status: string; status_mudou_em: string };
 export type Msg = { id: string; de: string; status: string; criada_em: string; whatsapp_conversas: { nome: string | null } | null };
-export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; desde: string };
+export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; mensagem: string | null; tipo: string | null; desde: string };
 export type Geral = {
   dias: { status: string; mensagem: string | null; atualizado_em: string | null }[];
   processos: { status: string; origem: string; consultado_em: string | null }[];
-  docs: { id: string; tipo: string; created_at: string; carteira_clientes: { nome: string } | null }[];
+  docs: { id: string; tipo: string; nome_arma: string | null; arquivo_path: string; created_at: string; carteira_clientes: { nome: string } | null }[];
   carteiras: number; pagas: number; clientes: number;
 };
 
@@ -75,7 +75,7 @@ export function useServidor(uid: string | undefined) {
         if (p.error || c.error) throw p.error || c.error;
         const lista = (p.data ?? []) as Pedido[];
         if (volta++ % 4 === 0) {
-          const ids = [...new Set(lista.filter(x => x.status === "feito").slice(0, 14).map(x => x.cliente_id))];
+          const ids = [...new Set(lista.filter(x => x.status === "feito").slice(0, 80).map(x => x.cliente_id))];
           const [s, m] = await Promise.all([
             ids.length ? tab("processos_pf").select("cliente_id,servico,status,descricao,origem,protocolo").in("cliente_id", ids).is("arquivado_em", null) : { data: [], error: null },
             tab("processos_pf").select("id,servico,status,status_mudou_em,declaracao_clientes!inner(nome,owner_id)")
@@ -127,7 +127,7 @@ export function useServidor(uid: string | undefined) {
         tab("pedidos_atualizacao").select("status,mensagem,atualizado_em,declaracao_clientes!inner(owner_id)").eq("declaracao_clientes.owner_id", uid)
           .in("status", ["feito", "erro"]).gte("atualizado_em", iso(inicioDoDiaManaus(base()) - 13 * DIA)).order("atualizado_em", { ascending: false }).limit(1000),
         tab("processos_pf").select("status,origem,descricao,consultado_em,declaracao_clientes!inner(owner_id)").eq("declaracao_clientes.owner_id", uid).is("arquivado_em", null).limit(1000),
-        tab("carteira_docs").select("id,tipo,created_at,carteira_clientes!inner(nome,owner_id)").eq("carteira_clientes.owner_id", uid)
+        tab("carteira_docs").select("id,tipo,nome_arma,arquivo_path,created_at,carteira_clientes!inner(nome,owner_id)").eq("carteira_clientes.owner_id", uid)
           .gte("created_at", iso(inicioDoDiaManaus(base()))).order("created_at", { ascending: false }).limit(200),
         contar("carteira_clientes"), contar("carteira_clientes").gt("paga_ate", agora), contar("declaracao_clientes"),
       ]);
