@@ -15,6 +15,15 @@ import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, 
 
 type Detalhe = "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
+// "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
+// Guarda a hora em que limpou; em "Esperando você", a mensagem vista de cada pessoa (mensagem nova aparece de novo).
+// Carteiras pagas é fixo e a fila anda sozinha: esses dois não têm o botão.
+const LIMPAVEIS = ["consultas", "problemas", "documentos", "recebidas", "robo", "esperando"] as const;
+type Limpo = Partial<Record<Detalhe, number>> & { vistos?: string[] };
+const LIMPO = "rw_servidor_limpo";
+const lerLimpo = (): Limpo => { try { return JSON.parse(localStorage.getItem(LIMPO) || "{}") || {}; } catch { return {}; } };
+const marcaEsperando = (e: { id: string; mensagem: string | null; desde: string }) => `${e.id}|${e.desde}|${(e.mensagem || "").slice(0, 60)}`;
+
 const TELA_CHEIA = "rw_servidor_tela_cheia";
 const FUSO = "America/Manaus";
 const nomeDe = (x: { declaracao_clientes: { nome: string } | null }) => x.declaracao_clientes?.nome || "Cliente";
@@ -47,6 +56,8 @@ export default function Servidor() {
   const [relogio, setRelogio] = useState(Date.now());
   const [cheia, setCheia] = useState(() => localStorage.getItem(TELA_CHEIA) === "1");
   const [aberto, setAberto] = useState<Detalhe | null>(null);
+  const [limpo, setLimpo] = useState<Limpo>(lerLimpo);
+  const guardarLimpo = (l: Limpo) => { setLimpo(l); try { localStorage.setItem(LIMPO, JSON.stringify(l)); } catch { /* sem espaço: vale até fechar a tela */ } };
   const agora = relogio + dif.current;
 
   useEffect(() => {
@@ -84,7 +95,12 @@ export default function Servidor() {
   const fila = todos.filter(p => p.status === "pendente").sort((a, b) => Number(a.automatico) - Number(b.automatico) || quando(a.pedido_em) - quando(b.pedido_em));
   const terminados = todos.filter(p => p.status === "feito" || (p.status === "erro" && p.mensagem !== "consulta geral parada"));
   const hoje = terminados.filter(p => quando(p.atualizado_em) >= inicioHoje);
-  const comProblema = hoje.filter(p => p.status === "erro").length;
+  // o que aparece nos números de cima: de hoje e depois do último "Limpar"
+  const desde = (k: Detalhe) => Math.max(inicioHoje, (limpo[k] ?? 0) + 1);
+  const feitas = hoje.filter(p => p.status === "feito" && quando(p.atualizado_em) >= desde("consultas"));
+  const erros = hoje.filter(p => p.status === "erro" && quando(p.atualizado_em) >= desde("problemas"));
+  const docsHoje = (geral?.docs ?? []).filter(d => quando(d.created_at) >= desde("documentos"));
+  const esperandoVer = esperando?.filter(e => !limpo.vistos?.includes(marcaEsperando(e))) ?? null;
   const ligado = (p: { visto_em: string }) => agora - quando(p.visto_em) < 90000;
   const atendendo = pcs.filter(p => ligado(p) && p.atende);
   const semLer = falhou || (lidoEm > 0 && relogio - lidoEm > 90000);
@@ -95,9 +111,9 @@ export default function Servidor() {
   const zap = useMemo(() => {
     const t = minuto * 60000 + 59999, l = (msgs ?? []).filter(m => quando(m.criada_em) <= t && m.status !== "pendente" && m.status !== "erro");
     const h = l.filter(m => quando(m.criada_em) >= inicioDoDiaManaus(t));
-    return { horas: porHora(l, t), recebidas: h.filter(m => m.de === "cliente").length, robo: h.filter(m => m.de === "robo").length, voce: h.filter(m => m.de === "eu").length,
+    return { horas: porHora(l, t), recebidas: h.filter(m => m.de === "cliente" && quando(m.criada_em) > (limpo.recebidas ?? 0)).length, robo: h.filter(m => m.de === "robo" && quando(m.criada_em) > (limpo.robo ?? 0)).length, voce: h.filter(m => m.de === "eu").length,
       ultima: Math.max(0, ...l.map(m => quando(m.criada_em))) };
-  }, [msgs, minuto]);
+  }, [msgs, minuto, limpo.recebidas, limpo.robo]);
   const dias = useMemo(() => porDia(geral?.dias ?? [], minuto * 60000), [geral, minuto]);
   const grupos = useMemo(() => {
     const n = { analise: 0, aguardando: 0, aprovado: 0, negado: 0 };
@@ -188,13 +204,13 @@ export default function Servidor() {
       </header>
 
       <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#1d262d] bg-[#1d262d] sm:grid-cols-4 lg:grid-cols-8">
-        <Numero aoClicar={() => setAberto("consultas")} rotulo="Consultas hoje" valor={v(hoje.length - comProblema)} />
+        <Numero aoClicar={() => setAberto("consultas")} rotulo="Consultas hoje" valor={v(feitas.length)} />
         <Numero aoClicar={() => setAberto("fila")} rotulo="Na fila" valor={v(fila.length)} />
-        <Numero aoClicar={() => setAberto("problemas")} rotulo="Não consultados" valor={v(comProblema)} alerta={comProblema > 0} />
-        <Numero aoClicar={() => setAberto("documentos")} rotulo="Documentos hoje" valor={v(geral?.docs.length)} />
+        <Numero aoClicar={() => setAberto("problemas")} rotulo="Não consultados" valor={v(erros.length)} alerta={erros.length > 0} />
+        <Numero aoClicar={() => setAberto("documentos")} rotulo="Documentos hoje" valor={v(geral && docsHoje.length)} />
         <Numero aoClicar={() => setAberto("recebidas")} rotulo="Mensagens recebidas" valor={v(msgs && zap.recebidas)} />
         <Numero aoClicar={() => setAberto("robo")} rotulo="Respostas do robô" valor={v(msgs && zap.robo)} />
-        <Numero aoClicar={() => setAberto("esperando")} rotulo="Esperando você" valor={v(esperando?.length)} alerta={!!esperando?.length} />
+        <Numero aoClicar={() => setAberto("esperando")} rotulo="Esperando você" valor={v(esperandoVer?.length)} alerta={!!esperandoVer?.length} />
         <Numero aoClicar={() => setAberto("carteiras")} rotulo={`Carteiras pagas de ${geral?.carteiras ?? "–"}`} valor={v(geral?.pagas)} />
       </section>
 
@@ -202,8 +218,8 @@ export default function Servidor() {
         <Quadro titulo="WhatsApp em 24 horas" lado={msgs && `Você respondeu ${zap.voce} hoje`}>
           <Colunas dados={zap.horas} nomes={["Recebidas", "Enviadas"]} cores={["#338ced", "#e76624"]} rotulo={t => `${hora(t).slice(0, 2)}h`} marcas={[0, 6, 12, 18, 23]} altura="min-h-20" />
           <h3 className="mb-1 mt-2 text-xs font-semibold text-[#94a1ab]">Esperando sua resposta</h3>
-          <Lista vazio={esperando === null ? "Aguardando os dados." : "Ninguém esperando."} tem={!!esperando?.length} altura="lg:h-[104px] lg:flex-none">
-            {(esperando ?? []).map(e => {
+          <Lista vazio={esperando === null ? "Aguardando os dados." : "Ninguém esperando."} tem={!!esperandoVer?.length} altura="lg:h-[104px] lg:flex-none">
+            {(esperandoVer ?? []).map(e => {
               const t = agora - quando(e.desde);
               return (
                 <li key={e.id} className="flex items-center gap-2 py-1 text-sm">
@@ -282,24 +298,40 @@ export default function Servidor() {
       </div>
 
       {aberto && user && (() => {
-        const feitas = hoje.filter(p => p.status === "feito"), erros = hoje.filter(p => p.status === "erro");
         const d: Record<Detalhe, [string, string, React.ReactNode]> = {
-          consultas: ["Consultas hoje", feitas.length === 1 ? "1 cliente consultado" : `${feitas.length} clientes consultados`, feitas.length ? <Linhas>{feitas.map(linhaConsulta)}</Linhas> : <Nada>Nenhuma consulta hoje.</Nada>],
-          problemas: ["Não consultados hoje", "Clientes que a Passarinho não conseguiu ler, e o motivo", erros.length ? <Linhas>{erros.map(linhaConsulta)}</Linhas> : <Nada>Todos os pedidos de hoje foram consultados.</Nada>],
+          consultas: ["Consultas hoje", feitas.length === 1 ? "1 cliente consultado" : `${feitas.length} clientes consultados`, feitas.length ? <Linhas>{feitas.map(linhaConsulta)}</Linhas> : <Nada>Nenhuma consulta para mostrar.</Nada>],
+          problemas: ["Não consultados hoje", "Clientes que a Passarinho não conseguiu ler, e o motivo", erros.length ? <Linhas>{erros.map(linhaConsulta)}</Linhas> : <Nada>Nenhum cliente sem consulta.</Nada>],
           fila: ["Na fila", "Na ordem em que serão consultados", fila.length ? <Linhas>{fila.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
               <span className="w-5 text-right tabular-nums text-[#94a1ab]">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate font-semibold">{nomeDe(p)}</span>
               <span className="shrink-0 text-xs tabular-nums text-[#94a1ab]">{p.automatico ? "Consulta geral" : "Pedido do cliente"} · {hora(quando(p.pedido_em))}</span>
             </li>))}</Linhas> : <Nada>Fila vazia.</Nada>],
-          documentos: ["Documentos hoje", "Entraram nas carteiras. Clique para abrir", <ListaDocumentos docs={geral?.docs ?? []} />],
-          recebidas: ["Mensagens recebidas hoje", "O que os clientes escreveram", <Mensagens uid={user.id} de="cliente" desde={inicioHoje} />],
-          robo: ["Respostas do robô hoje", "O que o robô escreveu, e para quem", <Mensagens uid={user.id} de="robo" desde={inicioHoje} />],
-          esperando: ["Esperando você", "Só receberam resposta automática. Quem espera há mais tempo em cima", <ListaEsperando lista={esperando ?? []} haQuanto={iso => haQuanto(agora - quando(iso))} />],
+          documentos: ["Documentos hoje", "Entraram nas carteiras. Clique para abrir", <ListaDocumentos docs={docsHoje} />],
+          recebidas: ["Mensagens recebidas hoje", "O que os clientes escreveram", <Mensagens uid={user.id} de="cliente" desde={desde("recebidas")} />],
+          robo: ["Respostas do robô hoje", "O que o robô escreveu, e para quem", <Mensagens uid={user.id} de="robo" desde={desde("robo")} />],
+          esperando: ["Esperando você", "Só receberam resposta automática. Quem espera há mais tempo em cima", <ListaEsperando lista={esperandoVer ?? []} haQuanto={iso => haQuanto(agora - quando(iso))} />],
           carteiras: ["Carteiras pagas", "Quem vence primeiro em cima", <ListaCarteiras uid={user.id} />],
         };
         const [titulo, resumo, corpo] = d[aberto];
-        return <Gaveta key={aberto} titulo={titulo} resumo={resumo} onFechar={() => setAberto(null)}>{corpo}</Gaveta>;
+        const quantos: Partial<Record<Detalhe, number>> = { consultas: feitas.length, problemas: erros.length, documentos: docsHoje.length, recebidas: zap.recebidas, robo: zap.robo, esperando: esperandoVer?.length };
+        const podeLimpar = (LIMPAVEIS as readonly string[]).includes(aberto);
+        const limpouEm = limpo[aberto] ?? 0;
+        // "Mostrar de novo" só enquanto há algo escondido para mostrar
+        const escondido = aberto === "esperando" ? (esperando?.length ?? 0) > (esperandoVer?.length ?? 0) : limpouEm >= inicioHoje;
+        const limpar = () => guardarLimpo({ ...limpo, [aberto]: agora, ...(aberto === "esperando" && { vistos: (esperando ?? []).map(marcaEsperando) }) });
+        const voltar = () => guardarLimpo({ ...limpo, [aberto]: 0, ...(aberto === "esperando" && { vistos: [] }) });
+        return (
+          <Gaveta key={aberto} titulo={titulo} resumo={resumo} onFechar={() => setAberto(null)} onLimpar={podeLimpar && quantos[aberto] ? limpar : undefined}>
+            {podeLimpar && escondido && (
+              <div className="mb-3 flex items-center gap-3 rounded-lg bg-[#172027] px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 text-[#cfd7dc]">Você limpou esta lista{limpouEm ? ` às ${hora(limpouEm)}` : ""}.</span>
+                <button type="button" onClick={voltar} className="shrink-0 font-semibold text-[#7db8f5] hover:underline">Mostrar de novo</button>
+              </div>
+            )}
+            {corpo}
+          </Gaveta>
+        );
       })()}
     </div>
   );

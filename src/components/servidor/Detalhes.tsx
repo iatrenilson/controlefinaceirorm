@@ -1,7 +1,7 @@
 // Lista que abre ao clicar num número da tela Servidor (2026-12-29, o usuário: "eu não consigo clicar para ver o que foi").
 // Fica dentro da própria tela, para funcionar também em tela cheia. O texto das mensagens só é buscado ao abrir.
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ExternalLink, FileText, X } from "lucide-react";
+import { ChevronDown, Eraser, ExternalLink, FileText, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BotaoWhatsApp } from "@/components/BotaoWhatsApp";
 import { MENSAGEM_INTERNA, porConversa, textoDaMensagem, type Conversa, type MsgLida } from "@/lib/telaServidor";
@@ -14,7 +14,7 @@ const semPais = (t: string | null) => { const n = (t || "").replace(/\D/g, ""); 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tab = (t: string) => supabase.from(t as any) as any;
 
-export function Gaveta({ titulo, resumo, onFechar, children }: { titulo: string; resumo?: string; onFechar: () => void; children: React.ReactNode }) {
+export function Gaveta({ titulo, resumo, onFechar, onLimpar, children }: { titulo: string; resumo?: string; onFechar: () => void; onLimpar?: () => void; children: React.ReactNode }) {
   const fechar = useRef(onFechar), caixa = useRef<HTMLDivElement>(null);
   fechar.current = onFechar;
   useEffect(() => {
@@ -30,6 +30,7 @@ export function Gaveta({ titulo, resumo, onFechar, children }: { titulo: string;
         className="flex h-full w-full max-w-lg flex-col border-l border-[#26303a] bg-[#0e1418] outline-none animate-in slide-in-from-right-8 duration-200">
         <div className="flex items-start gap-3 border-b border-[#1d262d] p-4">
           <div className="min-w-0 flex-1"><h2 className="text-lg font-bold">{titulo}</h2>{resumo && <p className={`text-sm ${APAGADO}`}>{resumo}</p>}</div>
+          {onLimpar && <button type="button" onClick={onLimpar} title="Tira da tela o que você já viu. Nada é apagado" className="flex items-center gap-1.5 rounded-lg border border-[#26303a] px-3 py-1.5 text-sm font-medium hover:bg-white/5"><Eraser className="h-4 w-4" />Limpar</button>}
           <button type="button" onClick={onFechar} className="flex items-center gap-1.5 rounded-lg border border-[#26303a] px-3 py-1.5 text-sm font-medium hover:bg-white/5"><X className="h-4 w-4" />Fechar</button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
@@ -47,6 +48,7 @@ export function Mensagens({ uid, de, desde }: { uid: string; de: "cliente" | "ro
   const [aberta, setAberta] = useState<string | null>(null);
   useEffect(() => {
     let fim = false;
+    setL(null);
     (async () => {
       const todas: MsgLida[] = [];
       for (let i = 0; i < 5; i++) {
@@ -64,7 +66,7 @@ export function Mensagens({ uid, de, desde }: { uid: string; de: "cliente" | "ro
   }, [uid, de, desde]);
   if (erro) return <Nada>Não consegui buscar as mensagens. Feche e abra de novo.</Nada>;
   if (!l) return <Nada>Buscando as mensagens…</Nada>;
-  if (!l.length) return <Nada>{de === "robo" ? "O robô não respondeu ninguém hoje." : "Nenhuma mensagem hoje."}</Nada>;
+  if (!l.length) return <Nada>{de === "robo" ? "Nenhuma resposta do robô para mostrar." : "Nenhuma mensagem para mostrar."}</Nada>;
   return (
     <>
       <p className={`mb-2 text-sm ${APAGADO}`}>{l.length} {l.length === 1 ? "pessoa" : "pessoas"}. Clique no nome para ler.</p>
@@ -125,7 +127,7 @@ export function ListaEsperando({ lista, haQuanto }: { lista: Esperando[]; haQuan
 
 const TIPO_DOC: Record<string, string> = { cr: "CR", craf: "CRAF", gt: "Guia de tráfego" };
 export function ListaDocumentos({ docs }: { docs: Geral["docs"] }) {
-  if (!docs.length) return <Nada>Nenhum documento entrou nas carteiras hoje.</Nada>;
+  if (!docs.length) return <Nada>Nenhum documento para mostrar.</Nada>;
   return (
     <Linhas>
       {docs.map(d => (
