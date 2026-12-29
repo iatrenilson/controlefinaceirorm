@@ -13,7 +13,7 @@ const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Pro
 // só estas (2026-12-29, o usuário escolheu)
 const TELAS = [
   ["Controle Financeiro", "/financeiro"], ["Contrato Clientes", "/emprestimos"], ["CAC em Dia", "/carteira-digital"],
-  ["Anotacoes", "/anotacoes"], ["Servidor", "/servidor"], ["GRU por Pix", "/gru-pix"],
+  ["Anotacoes", "/anotacoes"], ["Servidor", "/servidor"], ["GRU por Pix", "/gru-pix"], ["Clientes Armas", "/declaracoes"],
 ];
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const agora = new Date(), dois = n => String(n).padStart(2, "0");
