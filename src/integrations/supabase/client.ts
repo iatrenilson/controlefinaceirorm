@@ -64,3 +64,8 @@ export const supabase = createClient<Database>(
   guardar: async (clienteId: string, protocolo: string, dataUrl: string, clubes?: object[]) =>
     (await import("@/lib/documentosPf")).guardarDocumento(clienteId, protocolo, dataUrl, clubes),
 };
+// Comprovante de Pix que chegou no WhatsApp (2026-12-29): a Passarinho entrega a foto ou o PDF e o site lê
+(window as any).__passarinho_lerPix = async (dataUrl: string) => {
+  const m = await import("@/lib/lerPix").catch(() => null);
+  return m ? m.lerComprovantePix(await (await fetch(dataUrl)).blob()) : null;
+};

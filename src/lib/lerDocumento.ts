@@ -2,10 +2,10 @@
 // O documento não sai do computador: só o motor de OCR e o idioma português são baixados da CDN.
 import { profissaoDoTexto } from "@/lib/profissao";
 
-const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+export const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+export const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const PDFLIB = "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js";
-const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+export const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 
 export interface DadosDocumento {
   nome?: string; cpf?: string; rg?: string; rgEhCpf?: boolean; orgaoEmissor?: string; dataExpedicao?: string;
@@ -24,7 +24,7 @@ export interface Conferencia {
 }
 
 const scripts: Record<string, Promise<any>> = {};
-function carregarScript(src: string, global: string): Promise<any> {
+export function carregarScript(src: string, global: string): Promise<any> {
   const w = window as any;
   if (w[global]) return Promise.resolve(w[global]);
   scripts[src] ??= new Promise((resolve, reject) => {
@@ -506,7 +506,7 @@ const completo = (r: DadosDocumento) =>
 
 // ─── Imagens do documento ───────────────────────────────────────────────────
 
-function carregarImagem(src: string): Promise<HTMLImageElement> {
+export function carregarImagem(src: string): Promise<HTMLImageElement> {
   return new Promise((ok, erro) => {
     const img = new Image();
     img.onload = () => ok(img);
@@ -516,7 +516,7 @@ function carregarImagem(src: string): Promise<HTMLImageElement> {
 }
 
 // Largura boa para o OCR (letras pequenas ficam ilegíveis abaixo de ~1500px), ainda colorida
-function escalarParaOCR(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
+export function escalarParaOCR(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
   const escala = Math.max(0.3, Math.min(3, 1900 / img.width, 2400 / Math.max(img.width, img.height)));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
@@ -636,7 +636,7 @@ async function jpegsDoPDF(L: any, bytes: Uint8Array): Promise<Blob[]> {
   return out;
 }
 
-async function textoEPaginasDoPDF(pdfjs: any, bytes: Uint8Array, renderizar: boolean): Promise<{ texto: string; paginas: HTMLCanvasElement[] }> {
+export async function textoEPaginasDoPDF(pdfjs: any, bytes: Uint8Array, renderizar: boolean): Promise<{ texto: string; paginas: HTMLCanvasElement[] }> {
   const pdf = await pdfjs.getDocument({ data: bytes }).promise;
   try {
     let texto = "";

@@ -14,7 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Landmark, Calendar as CalendarIcon, CalendarDays, Banknote, Plus, UserPlus, AlertTriangle, Pencil, Trash2, Search, Percent, Wallet, ArrowUpCircle, ArrowDownCircle, CheckCircle, BarChart3, Copy, MessageCircle, Clock, TrendingUp, Phone, Printer } from "lucide-react";
+import { Landmark, Calendar as CalendarIcon, CalendarDays, Banknote, Plus, UserPlus, AlertTriangle, Pencil, Trash2, Search, Percent, Wallet, ArrowUpCircle, ArrowDownCircle, CheckCircle, BarChart3, Copy, MessageCircle, Clock, TrendingUp, Phone, Printer, ListChecks } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,6 +23,7 @@ import { getSafeErrorMessage } from "@/lib/safe-error";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { AvisosCarlos, CONTA_COBRANCA, telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
+import { ListaDiaria } from "@/components/ListaDiaria";
 
 type Periodicidade = "mensal" | "quinzenal" | "vinte_dias" | "diario";
 
@@ -593,6 +594,13 @@ const Emprestimos = () => {
       ? "O vencimento está perto: a cobrança sai no próximo envio, entre 9h e 19h de Manaus. Se já saiu uma para este vencimento, não repete."
       : `A cobrança sai sozinha em ${format(addDays(parseISO(c.dataPagamento), -antes), "dd/MM/yyyy")}, às 9h.` });
   };
+  // lista dos dias pagos (✅ ❌ ⏳) que vai no WhatsApp: só no Diário
+  const [listaDe, setListaDe] = useState<Cliente | null>(null);
+  const botaoLista = (c: Cliente, tamanho: string, icone: string) => podeCobrar && c.periodicidade === "diario" && c.parcelas > 1 && (
+    <Button variant="ghost" size="icon" onClick={() => setListaDe(c)} className={cn(tamanho, "text-muted-foreground hover:text-primary")} title="Lista dos dias pagos">
+      <ListChecks className={icone} />
+    </Button>
+  );
   const botaoCobranca = (c: Cliente, tamanho: string, icone: string) => podeCobrar && (
     <Button variant="ghost" size="icon" aria-pressed={!!c.cobrarWhats} onClick={() => marcarCobranca(c)}
       className={cn(tamanho, c.cobrarWhats ? "bg-[#25D366] text-white hover:bg-[#1fb457] hover:text-white" : "text-muted-foreground hover:text-[#25D366]")}
@@ -983,6 +991,7 @@ const Emprestimos = () => {
         </div>
       </header>
 
+      {podeCobrar && listaDe && <ListaDiaria cliente={{ id: listaDe.id, nome: listaDe.nome, telefone: listaDe.telefone, dias: listaDe.parcelas, valor: valorPorDia(listaDe), inicio: listaDe.dataEmprestimo }} userId={user!.id} onFechar={() => setListaDe(null)} />}
       {podeCobrar && <AvisosCarlos aberto={avisosAberto} onAberto={setAvisosAberto} userId={user!.id} />}
 
       {/* Summary Popup */}
@@ -1482,6 +1491,7 @@ const Emprestimos = () => {
                                 </AlertDialogContent>
                               </AlertDialog>
                               {botaoCobranca(c, "h-7 w-7", "h-3 w-3")}
+                              {botaoLista(c, "h-7 w-7", "h-3 w-3")}
                               {mostrarCobranca && (
                                 <Button variant="ghost" size="icon" className="h-7 w-7 text-warning hover:text-warning" onClick={() => copiarMensagemCobranca(c)} title="Copiar mensagem de cobrança">
                                   <Copy className="h-3 w-3" />
@@ -1646,6 +1656,7 @@ const Emprestimos = () => {
                                     </AlertDialogContent>
                                   </AlertDialog>
                                   {botaoCobranca(c, "h-8 w-8", "h-3.5 w-3.5")}
+                              {botaoLista(c, "h-8 w-8", "h-3.5 w-3.5")}
                                   {mostrarCobranca && (
                                     <Button variant="ghost" size="icon" className="h-8 w-8 text-warning hover:text-warning" onClick={() => copiarMensagemCobranca(c)} title="Copiar mensagem de cobrança">
                                       <Copy className="h-3.5 w-3.5" />
