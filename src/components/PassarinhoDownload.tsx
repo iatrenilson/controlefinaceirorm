@@ -1,19 +1,13 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import AtualizarPassarinho, { ComoAtualizar } from "@/components/AtualizarPassarinho";
+import { daParaGravar, versaoMaior as maior } from "@/lib/pastaPassarinho";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // Botão de baixar a Passarinho ao lado do sino (2026-11-27, o usuário pediu): sempre à mão, em qualquer computador.
 // A versão nova vem de chrome.json (publicar-chrome.mjs) ou, no Firefox, de updates.json (publicar-firefox.mjs).
 // A instalada vem de <html data-passarinho> (site-ponte.js, só a partir da 3.54; antes disso o site não tem como saber).
-const maior = (a: string, b: string) => {
-  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d > 0;
-  }
-  return false;
-};
 
 export default function PassarinhoDownload() {
   const [nova, setNova] = useState<{ versao: string; xpi: string } | null>(null);
@@ -57,7 +51,7 @@ export default function PassarinhoDownload() {
           <p className="text-xs text-muted-foreground">
             {instalada
               ? desatualizada
-                ? <>Neste computador está a <b className="text-amber-400">{instalada}</b>: baixe a nova.</>
+                ? <>Neste computador está a <b className="text-amber-400">{instalada}</b>: tem uma nova.</>
                 : <>Neste computador já está a {instalada} (em dia).</>
               : "Neste navegador o site não encontrou a Passarinho (ou ela é anterior à 3.54)."}
           </p>
@@ -66,6 +60,12 @@ export default function PassarinhoDownload() {
           <>
             <Button asChild className="w-full gap-2"><a href={nova?.xpi || "/passarinho/updates.json"}><Download className="h-4 w-4" /> Instalar no Firefox</a></Button>
             <p className="text-xs text-muted-foreground">No Firefox ela se atualiza sozinha depois de instalada.</p>
+          </>
+        ) : daParaGravar() ? (
+          <>
+            {nova && (desatualizada || !instalada) && <AtualizarPassarinho versao={nova.versao} temInstalada={!!instalada} />}
+            {(desatualizada || !instalada) && <div className="text-muted-foreground"><ComoAtualizar temInstalada={!!instalada} /></div>}
+            <a className="block text-xs text-muted-foreground underline" href="/passarinho/passarinho-chrome.zip" download={`passarinho-${nova?.versao || "chrome"}.zip`}>Prefiro baixar o arquivo e extrair</a>
           </>
         ) : (
           <>
