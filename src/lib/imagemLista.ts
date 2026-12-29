@@ -1,5 +1,5 @@
 // Imagem da lista dos dias pagos para mandar no WhatsApp (2026-12-29, o usuário: "gostei do design, poderia enviar assim")
-export interface ListaImagem { nome: string; valor: number; primeiro: string; total: number; pagos: string[]; x_ate: string | null; }
+export interface ListaImagem { nome: string; valor: number; primeiro: string; total: number; pagos: string[]; faltou: string[]; }
 const FONTE = '"Space Grotesk", "Segoe UI", sans-serif';
 
 export async function desenharLista(l: ListaImagem): Promise<HTMLCanvasElement> {
@@ -26,7 +26,7 @@ export async function desenharLista(l: ListaImagem): Promise<HTMLCanvasElement> 
   for (let i = 0; i < l.total; i++) {
     const d = new Date(hoje); d.setDate(d.getDate() + i);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const ok = l.pagos.includes(iso), nao = !ok && !!l.x_ate && iso <= l.x_ate;
+    const ok = l.pagos.includes(iso), nao = !ok && l.faltou.includes(iso);
     if (ok) pagos++; else if (nao) faltou++;
     // de cima para baixo: 1 a 8 na esquerda, 9 a 16 na direita
     const px = M + (i < linhas ? 0 : col + 24), py = TOPO + (i % linhas) * LINHA;
@@ -48,9 +48,8 @@ export function listaDoTexto(texto: string, nome: string): ListaImagem | null {
   const topo = texto.match(/^(\d+)x([\d.]+,\d{2})/);
   const dias = [...texto.matchAll(/^\d+°\. (\d{2})\/(\d{2})\/(\d{4})\s+(✅|❌|⏳)/gm)].map(m => ({ iso: `${m[3]}-${m[2]}-${m[1]}`, s: m[4] }));
   if (!topo || !dias.length || dias.length !== Number(topo[1])) return null;
-  const xs = dias.filter(d => d.s === "❌");
   return { nome, valor: Number(topo[2].replace(/\./g, "").replace(",", ".")), primeiro: dias[0].iso, total: dias.length,
-    pagos: dias.filter(d => d.s === "✅").map(d => d.iso), x_ate: xs.length ? xs[xs.length - 1].iso : null };
+    pagos: dias.filter(d => d.s === "✅").map(d => d.iso), faltou: dias.filter(d => d.s === "❌").map(d => d.iso) };
 }
 export async function imagemDaLista(texto: string, nome: string): Promise<string | null> {
   const l = listaDoTexto(texto, nome);

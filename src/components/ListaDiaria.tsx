@@ -16,7 +16,7 @@ import { telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
 import { cn } from "@/lib/utils";
 
 type Modo = "desligado" | "teste" | "ligado";
-interface Lista { cliente_id: string; modo: Modo; telefone: string; recebedor: string; valor: number; primeiro: string; total: number; pagos: string[]; x_ate: string | null; olhado_em: string | null; }
+interface Lista { cliente_id: string; modo: Modo; telefone: string; recebedor: string; valor: number; primeiro: string; total: number; pagos: string[]; x_ate: string | null; conta_de?: string | null; olhado_em: string | null; }
 interface Comprovante { id: string; valor: number | null; pago_em: string | null; motivo: string; criada_em: string; }
 interface Props { cliente: { id: string; nome: string; telefone: string; dias: number; valor: number; inicio: string }; userId: string; onFechar: () => void; }
 
@@ -123,11 +123,12 @@ export function ListaDiaria({ cliente, userId, onFechar }: Props) {
                 <button key={d} type="button" disabled={salvando} onClick={() => tocarDia(d)}
                   className="flex items-center justify-between rounded px-2 py-1 text-sm hover:bg-muted text-left">
                   <span>{i + 1}°. {format(parseISO(d), "dd/MM/yyyy")}</span>
-                  <span>{l.pagos.includes(d) ? "✅" : l.x_ate && d <= l.x_ate ? "❌" : "⏳"}</span>
+                  <span>{l.pagos.includes(d) ? "✅" : l.x_ate && d <= l.x_ate && d >= (l.conta_de || l.primeiro) ? "❌" : "⏳"}</span>
                 </button>
               ))}
             </div>
           </div>
+          {l.conta_de && l.conta_de > l.primeiro && <p className="text-xs text-muted-foreground">O comprovante e o ❌ valem do dia {format(parseISO(l.conta_de), "dd/MM")} em diante. Os dias antes, marque na mão.</p>}
           <div className="space-y-1.5">
             <Label htmlFor="ld-tel">WhatsApp de quem paga</Label>
             <CampoTelefone id="ld-tel" value={l.telefone} onChange={v => setL({ ...l, telefone: v })} />
