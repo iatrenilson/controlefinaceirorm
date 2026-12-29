@@ -96,7 +96,14 @@ jobs:
           git config user.email "backup@rwinvestimentos.com.br"
           git add backups/
           git diff --staged --quiet || git commit -m "backup: dados de $(date +%d/%m/%Y)"
-          git push
+          # outra publicação no mesmo minuto recusa o envio (29/12/2026): pega o que chegou e tenta de novo
+          for T in 1 2 3 4 5; do
+            git push && exit 0
+            sleep $((T * 5))
+            git pull --rebase origin main || { git rebase --abort || true; }
+          done
+          echo "::error::não deu para guardar o backup no repositório"
+          exit 1
 
       # O que deu para salvar já foi salvo; aqui o GitHub avisa por e-mail que faltou algo
       - name: Avisar se ficou incompleto
