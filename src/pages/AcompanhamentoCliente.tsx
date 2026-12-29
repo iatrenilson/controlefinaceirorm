@@ -142,6 +142,28 @@ function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
   );
 }
 
+// Quanto falta para poder consultar de novo; no fim da contagem vira o botão (2026-12-29, o usuário pediu 2 minutos)
+function ProximaConsulta({ liberaEm, aoConsultar }: { liberaEm: number; aoConsultar: () => void }) {
+  const [agora, setAgora] = useState(Date.now);
+  const falta = Math.max(0, Math.ceil((liberaEm - agora) / 1000));
+  useEffect(() => {
+    if (!falta) return;
+    const t = setInterval(() => setAgora(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [!falta]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (falta) return (
+    <span style={{ color: APAGADO, whiteSpace: "nowrap" }}>
+      Próxima consulta em <b style={{ color: TEXTO, fontVariantNumeric: "tabular-nums" }}>{Math.floor(falta / 60)}:{String(falta % 60).padStart(2, "0")}</b>
+    </span>
+  );
+  return (
+    <button onClick={aoConsultar} style={{ background: VERDE_CLARO, color: PRETO, border: "none", borderRadius: 999, padding: "7px 14px",
+      fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>
+      Consultar de novo
+    </button>
+  );
+}
+
 export default function AcompanhamentoCliente() {
   const { id } = useParams();
   const [dados, setDados] = useState<Dados | null>(null);
@@ -228,13 +250,14 @@ export default function AcompanhamentoCliente() {
     };
   }, [id, marcaPronta, marca.nome, marca.logo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Atualizar pelo celular (2026-11-25): abrir a página pede uma atualização (sem trava (folga de 15 s)).
+  // Atualizar pelo celular (2026-11-25): abrir a página pede uma atualização, com 2 minutos de
+  // espera depois da última (2026-12-29, o usuário pediu; quem conta é o banco, em pedir_atualizacao).
   // A Passarinho no computador do escritório entra no Portal PF, lê o status e grava; aqui fica conferindo e recarrega.
   // Deu erro: o cliente pode tentar de novo na hora; depois de mais de 2 erros avisa que o escritório vai consultar, mas
   // continua deixando tentar (o usuário pediu, 2026-11-25)
   // Computador do escritório desligado (2026-11-26): o pedido fica guardado e é atendido quando ele ligar; esperando há mais
   // de 2 minutos, a página para de girar e diz que a consulta ficou marcada (continua conferindo, mais devagar)
-  const [atualizacao, setAtualizacao] = useState<{ status: string; mensagem?: string; atualizado_em?: string; pedido_em?: string; erros?: number; online?: boolean } | null>(null);
+  const [atualizacao, setAtualizacao] = useState<{ status: string; mensagem?: string; atualizado_em?: string; pedido_em?: string; erros?: number; online?: boolean; liberaEm?: number } | null>(null);
   const timerAtualizar = useRef<ReturnType<typeof setTimeout>>();
   const vivoAtualizar = useRef(true);
   const pedirAtualizacao = useCallback(async (soVer: boolean, tentativas = 0) => {
@@ -247,7 +270,7 @@ export default function AcompanhamentoCliente() {
     }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     const r = await chamar("pedir_atualizacao", { p_ref: id, p_so_ver: soVer });
     if (!vivoAtualizar.current || !r?.status) return;
-    setAtualizacao(r);
+    setAtualizacao({ ...r, liberaEm: Date.now() + (r.espera ?? 0) * 1000 });
     if ((r.status === "pendente" || r.status === "rodando") && tentativas < 600) {
       const naFila = r.status === "pendente" && (r.online === false || (r.pedido_em && Date.now() - new Date(r.pedido_em).getTime() > 40 * 1000));
       timerAtualizar.current = setTimeout(() => pedirAtualizacao(true, tentativas + 1), naFila ? 30000 : 6000);
@@ -264,7 +287,7 @@ export default function AcompanhamentoCliente() {
     return () => { parar(); vivoAtualizar.current = false; clearTimeout(timerAtualizar.current); };
   }, [id, estado, pedirAtualizacao]);
 
-  // Puxar para baixo: mostra na hora o que já está guardado e pede a consulta na PF (sem trava (folga de 15 s))
+  // Puxar para baixo: mostra na hora o que já está guardado e pede a consulta na PF (se já passaram os 2 minutos)
   const [atualizando, setAtualizando] = useState(false);
   const puxar = async () => {
     setAtualizando(true);
@@ -531,10 +554,11 @@ export default function AcompanhamentoCliente() {
         )}
 
         {atualizacao && (() => {
-          const recente = atualizacao.atualizado_em && Date.now() - new Date(atualizacao.atualizado_em).getTime() < 15 * 1000;
           const rodando = atualizacao.status === "pendente" || atualizacao.status === "rodando";
           const erro = atualizacao.status === "erro";
-          if (!rodando && !recente && !erro) return null;
+          const feito = atualizacao.status === "feito";
+          if (!rodando && !feito && !erro) return null;
+          const consultarDeNovo = () => { setAtualizacao({ status: "pendente" }); pedirAtualizacao(false); };
           // erros seguidos, contando o deste pedido: mais de 2, avisa que o escritório vai consultar
           const muitosErros = (atualizacao.erros ?? 0) > 2;
           // computador do escritório desligado (sem sinal da Passarinho: online === false) ou ninguém pegou o pedido em 40 s
@@ -544,7 +568,7 @@ export default function AcompanhamentoCliente() {
           const texto = naFila ? "📌 Sua consulta ficou marcada e será feita assim que o escritório abrir. Você recebe o aviso no celular quando o status for atualizado."
             : atualizacao.status === "rodando" ? "Consultando seu processo na Polícia Federal… leva cerca de 1 minuto."
             : rodando ? "Atualizando seu processo com a Polícia Federal…"
-            : atualizacao.status === "feito" ? `✓ Status atualizado agora há pouco (${dataHora(atualizacao.atualizado_em)}).`
+            : feito ? `✓ Status atualizado (${dataHora(atualizacao.atualizado_em)}).`
             // a Passarinho viu o site da PF fora do ar (2026-12-01, o usuário pediu)
             : /fora do ar/i.test(atualizacao.mensagem || "") ? "⚠️ O sistema da Polícia Federal está fora do ar no momento. Não é problema no seu processo. Tente de novo mais tarde."
             : muitosErros ? "Não conseguimos atualizar agora. O escritório vai fazer a consulta e o status aparece aqui. Se quiser, pode tentar de novo."
@@ -556,12 +580,13 @@ export default function AcompanhamentoCliente() {
                 border: `2px solid ${VERDE}`, borderTopColor: "transparent" }} />}
               <span style={{ lineHeight: 1.4, flex: "1 1 180px" }}>{texto}</span>
               {erro && (
-                <button onClick={() => { setAtualizacao({ status: "pendente" }); pedirAtualizacao(false); }}
+                <button onClick={consultarDeNovo}
                   style={{ background: VERDE_CLARO, color: PRETO, border: "none", borderRadius: 999, padding: "7px 14px",
                     fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>
                   Tentar de novo
                 </button>
               )}
+              {feito && <ProximaConsulta key={atualizacao.liberaEm} liberaEm={atualizacao.liberaEm ?? 0} aoConsultar={consultarDeNovo} />}
               <style>{`@keyframes giroAtualizar { to { transform: rotate(360deg) } } .giro-atualizar { animation: giroAtualizar 0.9s linear infinite }`}</style>
             </div>
           );
