@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Clock, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
 import { useAppContext } from "@/hooks/useAppContext";
 import { clienteNaEtapa, processoEmAndamento, type EtapaCliente } from "@/lib/situacaoProcesso";
+import { useSincronizado } from "@/hooks/useSincronizado";
 import { useServidor, type Geral, type Pedido } from "@/hooks/useServidor";
 import PassarinhoChaveFila from "@/components/PassarinhoChaveFila";
 import Mapa, { type Lado, type Ponto } from "@/components/servidor/Mapa";
@@ -26,13 +27,13 @@ const ETAPAS: { id: EtapaCliente; nome: string; cor: string; resumo: string }[] 
 ];
 type Detalhe = "clientes" | "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
-// "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
+// "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto; nada é apagado.
+// Fica guardado no usuário (useSincronizado): o que ele lê ou limpa num aparelho vale em todos.
 // Guarda a hora em que limpou; em "Esperando você", a última mensagem vista de cada pessoa (mensagem nova aparece de novo).
 // Carteiras pagas é fixo e a fila anda sozinha: esses dois não têm o botão.
 const LIMPAVEIS = ["clientes", "consultas", "problemas", "documentos", "recebidas", "robo", "esperando"] as const;
 type Limpo = Partial<Record<Detalhe, number>> & { vistos?: string[]; lidas?: Lidas };
 const LIMPO = "rw_servidor_limpo";
-const lerLimpo = (): Limpo => { try { return JSON.parse(localStorage.getItem(LIMPO) || "{}") || {}; } catch { return {}; } };
 const marcaEsperando = (e: { id: string; ultima: string }) => `${e.id}|${e.ultima}`;
 
 const TELA_CHEIA = "rw_servidor_tela_cheia";
@@ -70,8 +71,7 @@ export default function Servidor() {
   // processo em andamento que as últimas consultas não conseguiram ler
   const leituraAntiga = (p: Geral["processos"][number]) => emAndamentoPf(p) && agora - quando(p.consultado_em) > 24 * 3600000;
   const [verGrupo, setVerGrupo] = useState<EtapaCliente | null>(null);
-  const [limpo, setLimpo] = useState<Limpo>(lerLimpo);
-  const guardarLimpo = (l: Limpo) => { setLimpo(l); try { localStorage.setItem(LIMPO, JSON.stringify(l)); } catch { /* sem espaço: vale até fechar a tela */ } };
+  const [limpo, mudarLimpo] = useSincronizado<Limpo>("servidor", user?.id, LIMPO);
   const [voltas, setVoltas] = useState(0); // "Mostrar de novo" nas mensagens: monta a lista outra vez
   const agora = relogio + dif.current;
 
@@ -122,7 +122,7 @@ export default function Servidor() {
   const docsHoje = (geral?.docs ?? []).filter(d => quando(d.created_at) >= desde("documentos"));
   const esperandoVer = esperando?.filter(e => !limpo.vistos?.includes(marcaEsperando(e))) ?? null;
   // leu a conversa: sai de "Mensagens recebidas" (o que é de outro dia não precisa ficar guardado)
-  const lerConversa = (id: string, ate: number) => guardarLimpo({ ...limpo, lidas: { ...Object.fromEntries(Object.entries(limpo.lidas ?? {}).filter(([, t]) => t >= inicioHoje)), [id]: Math.max(ate, limpo.lidas?.[id] ?? 0) } });
+  const lerConversa = (id: string, ate: number) => mudarLimpo(l => ({ ...l, lidas: { ...Object.fromEntries(Object.entries(l.lidas ?? {}).filter(([, t]) => t >= inicioHoje)), [id]: Math.max(ate, l.lidas?.[id] ?? 0) } }));
   const ligado = (p: { visto_em: string }) => agora - quando(p.visto_em) < 90000;
   const atendendo = pcs.filter(p => ligado(p) && p.atende);
   const semLer = falhou || (lidoEm > 0 && relogio - lidoEm > 90000);
@@ -375,8 +375,8 @@ export default function Servidor() {
         const jaLidas = Object.values(limpo.lidas ?? {}).filter(t => t >= desde("recebidas")).length;
         // "Mostrar de novo" só enquanto há algo escondido para mostrar
         const escondido = aberto === "esperando" ? (esperando?.length ?? 0) > (esperandoVer?.length ?? 0) : limpouEm >= inicioHoje || (aberto === "recebidas" && jaLidas > 0);
-        const limpar = () => guardarLimpo({ ...limpo, [aberto]: agora, ...(aberto === "esperando" && { vistos: (esperando ?? []).map(marcaEsperando) }) });
-        const voltar = () => { setVoltas(n => n + 1); guardarLimpo({ ...limpo, [aberto]: 0, ...(aberto === "esperando" && { vistos: [] }), ...(aberto === "recebidas" && { lidas: {} }) }); };
+        const limpar = () => mudarLimpo(l => ({ ...l, [aberto]: agora, ...(aberto === "esperando" && { vistos: (esperando ?? []).map(marcaEsperando) }) }));
+        const voltar = () => { setVoltas(n => n + 1); mudarLimpo(l => ({ ...l, [aberto]: 0, ...(aberto === "esperando" && { vistos: [] }), ...(aberto === "recebidas" && { lidas: {} }) })); };
         return (
           <Gaveta key={aberto} titulo={titulo} resumo={resumo} onFechar={() => setAberto(null)} onLimpar={podeLimpar && quantos[aberto] ? limpar : undefined}>
             {podeLimpar && escondido && (
