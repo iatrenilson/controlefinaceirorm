@@ -2,7 +2,7 @@
 // nessa tela"; depois: "devia ter tudo, mais chique, com cara de servidor"). Só mostra, não consulta nem muda nada: quem
 // consulta é a Passarinho. Sempre escura. Num notebook de 1366 × 768 em tela cheia cabe tudo sem rolar.
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Clock, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
 import { useAppContext } from "@/hooks/useAppContext";
 import { useServidor, type Pedido } from "@/hooks/useServidor";
 import PassarinhoChaveFila from "@/components/PassarinhoChaveFila";
@@ -13,12 +13,12 @@ import { grupoDaSituacao, ordenarProcessos } from "@/components/ResultadoConsult
 import { conferirVersao } from "@/lib/atualizarApp";
 import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento } from "@/lib/telaServidor";
 
-type Detalhe = "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
+type Detalhe = "clientes" | "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
 // "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
 // Guarda a hora em que limpou; em "Esperando você", a última mensagem vista de cada pessoa (mensagem nova aparece de novo).
 // Carteiras pagas é fixo e a fila anda sozinha: esses dois não têm o botão.
-const LIMPAVEIS = ["consultas", "problemas", "documentos", "recebidas", "robo", "esperando"] as const;
+const LIMPAVEIS = ["clientes", "consultas", "problemas", "documentos", "recebidas", "robo", "esperando"] as const;
 type Limpo = Partial<Record<Detalhe, number>> & { vistos?: string[] };
 const LIMPO = "rw_servidor_limpo";
 const lerLimpo = (): Limpo => { try { return JSON.parse(localStorage.getItem(LIMPO) || "{}") || {}; } catch { return {}; } };
@@ -99,6 +99,11 @@ export default function Servidor() {
   const desde = (k: Detalhe) => Math.max(inicioHoje, (limpo[k] ?? 0) + 1);
   const feitas = hoje.filter(p => p.status === "feito" && quando(p.atualizado_em) >= desde("consultas"));
   const erros = hoje.filter(p => p.status === "erro" && quando(p.atualizado_em) >= desde("problemas"));
+  // pedidos que o próprio cliente fez pelo celular (2026-12-29, o usuário pediu): "automatico" é só a consulta geral do
+  // escritório. Quem ainda está na fila ou sendo consultado aparece sempre, em cima, mesmo pedido ontem ou depois do Limpar
+  const emAndamento = (p: Pedido) => p.status === "pendente" || p.status === "rodando";
+  const doCelular = todos.filter(p => !p.automatico && (emAndamento(p) || (terminados.includes(p) && quando(p.pedido_em) >= desde("clientes"))))
+    .sort((a, b) => Number(emAndamento(b)) - Number(emAndamento(a)) || quando(b.pedido_em) - quando(a.pedido_em));
   const docsHoje = (geral?.docs ?? []).filter(d => quando(d.created_at) >= desde("documentos"));
   const esperandoVer = esperando?.filter(e => !limpo.vistos?.includes(marcaEsperando(e))) ?? null;
   const ligado = (p: { visto_em: string }) => agora - quando(p.visto_em) < 90000;
@@ -136,7 +141,7 @@ export default function Servidor() {
   const lido = (o: string) => { const u = ultimaLeitura(o); return u ? `Lido ${haQuanto(agora - u)}` : "Sem leitura"; };
   const ms = resposta[resposta.length - 1];
   const pontos: Record<Lado, Ponto> = {
-    carteira: { nome: "CAC em Dia", info: `${hoje.filter(p => !p.automatico).length} pedidos hoje`, estado: rodando.some(p => !p.automatico) ? "ativo" : "ok" },
+    carteira: { nome: "CAC em Dia", info: `${todos.filter(p => !p.automatico && quando(p.pedido_em) >= inicioHoje).length} pedidos hoje`, estado: rodando.some(p => !p.automatico) ? "ativo" : "ok" },
     whats: { nome: "WhatsApp", info: zap.ultima ? `Mensagem ${haQuanto(agora - zap.ultima)}` : "Sem mensagens", estado: zap.ultima && agora - zap.ultima < 2 * 60000 ? "ativo" : zap.ultima ? "ok" : "neutro" },
     portal: { nome: "Portal PF", info: lendo === "portal" ? "Consultando" : pfFora ? "Fora do ar" : lido("portal"), estado: lendo === "portal" ? "ativo" : pfFora ? "fora" : ultimaLeitura("portal") ? "ok" : "neutro" },
     sinarm: { nome: "Sinarm CAC", info: lendo === "sinarm" ? "Consultando" : lido("sinarm"), estado: lendo === "sinarm" ? "ativo" : ultimaLeitura("sinarm") ? "ok" : "neutro" },
@@ -203,7 +208,8 @@ export default function Servidor() {
         </div>
       </header>
 
-      <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#1d262d] bg-[#1d262d] sm:grid-cols-4 lg:grid-cols-8">
+      <section className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#1d262d] bg-[#1d262d] sm:grid-cols-3 lg:grid-cols-9">
+        <Numero destaque aoClicar={() => setAberto("clientes")} rotulo="Pedidos dos clientes" valor={v(doCelular.length)} />
         <Numero aoClicar={() => setAberto("consultas")} rotulo="Consultas hoje" valor={v(feitas.length)} />
         <Numero aoClicar={() => setAberto("fila")} rotulo="Na fila" valor={v(fila.length)} />
         <Numero aoClicar={() => setAberto("problemas")} rotulo="Não consultados" valor={v(erros.length)} alerta={erros.length > 0} />
@@ -211,7 +217,7 @@ export default function Servidor() {
         <Numero aoClicar={() => setAberto("recebidas")} rotulo="Mensagens recebidas" valor={v(msgs && zap.recebidas)} />
         <Numero aoClicar={() => setAberto("robo")} rotulo="Respostas do robô" valor={v(msgs && zap.robo)} />
         <Numero aoClicar={() => setAberto("esperando")} rotulo="Esperando você" valor={v(esperandoVer?.length)} alerta={!!esperandoVer?.length} />
-        <Numero aoClicar={() => setAberto("carteiras")} rotulo={`Carteiras pagas de ${geral?.carteiras ?? "–"}`} valor={v(geral?.pagas)} />
+        <Numero aoClicar={() => setAberto("carteiras")} rotulo="Carteiras pagas" valor={geral ? `${v(geral.pagas)} de ${v(geral.carteiras)}` : "–"} />
       </section>
 
       <div className="grid flex-[3] grid-cols-1 gap-2.5 lg:min-h-[330px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1.15fr)]">
@@ -299,6 +305,16 @@ export default function Servidor() {
 
       {aberto && user && (() => {
         const d: Record<Detalhe, [string, string, React.ReactNode]> = {
+          clientes: ["Pedidos dos clientes hoje", `Pediram consulta pelo celular: ${new Set(doCelular.map(p => p.cliente_id)).size === 1 ? "1 cliente" : `${new Set(doCelular.map(p => p.cliente_id)).size} clientes`}`,
+            doCelular.length ? <Linhas>{doCelular.map(p => emAndamento(p) ? (
+              <li key={p.id} className="flex items-start gap-2.5 py-2">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#338ced]/20 text-[#7db8f5]"><Clock className="h-3.5 w-3.5" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{nomeDe(p)}</div>
+                  <div className="mt-1 text-xs text-[#7db8f5]">{p.status === "rodando" ? "Consultando" : `Na fila ${haQuanto(agora - quando(p.pedido_em))}`}</div>
+                </div>
+                <span className="shrink-0 pt-0.5 text-xs tabular-nums text-[#94a1ab]">{quando(p.pedido_em) < inicioHoje && `${dia(quando(p.pedido_em))} `}{hora(quando(p.pedido_em))}</span>
+              </li>) : linhaConsulta(p))}</Linhas> : <Nada>Nenhum cliente pediu consulta hoje.</Nada>],
           consultas: ["Consultas hoje", feitas.length === 1 ? "1 cliente consultado" : `${feitas.length} clientes consultados`, feitas.length ? <Linhas>{feitas.map(linhaConsulta)}</Linhas> : <Nada>Nenhuma consulta para mostrar.</Nada>],
           problemas: ["Não consultados hoje", "Clientes que a Passarinho não conseguiu ler, e o motivo", erros.length ? <Linhas>{erros.map(linhaConsulta)}</Linhas> : <Nada>Nenhum cliente sem consulta.</Nada>],
           fila: ["Na fila", "Na ordem em que serão consultados", fila.length ? <Linhas>{fila.map((p, i) => (
@@ -314,7 +330,7 @@ export default function Servidor() {
           carteiras: ["Carteiras pagas", "Quem vence primeiro em cima", <ListaCarteiras uid={user.id} />],
         };
         const [titulo, resumo, corpo] = d[aberto];
-        const quantos: Partial<Record<Detalhe, number>> = { consultas: feitas.length, problemas: erros.length, documentos: docsHoje.length, recebidas: zap.recebidas, robo: zap.robo, esperando: esperandoVer?.length };
+        const quantos: Partial<Record<Detalhe, number>> = { clientes: doCelular.filter(p => !emAndamento(p)).length, consultas: feitas.length, problemas: erros.length, documentos: docsHoje.length, recebidas: zap.recebidas, robo: zap.robo, esperando: esperandoVer?.length };
         const podeLimpar = (LIMPAVEIS as readonly string[]).includes(aberto);
         const limpouEm = limpo[aberto] ?? 0;
         // "Mostrar de novo" só enquanto há algo escondido para mostrar
@@ -348,11 +364,11 @@ const CSS = `
 .srv-pisca{animation:srv-pisca 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.srv-ponto,.srv-batida{display:none}.srv-gira,.srv-pisca{animation:none}}`;
 
-function Numero({ rotulo, valor, alerta, aoClicar }: { rotulo: string; valor: string; alerta?: boolean; aoClicar: () => void }) {
+function Numero({ rotulo, valor, alerta, destaque, aoClicar }: { rotulo: string; valor: string; alerta?: boolean; destaque?: boolean; aoClicar: () => void }) {
   return (
-    <button type="button" onClick={aoClicar} title="Clique para ver a lista" className="group min-w-0 bg-[#0e1418] px-3 py-2 text-left hover:bg-[#18222a] focus-visible:bg-[#18222a] focus-visible:outline-none">
+    <button type="button" onClick={aoClicar} title="Clique para ver a lista" className={`group min-w-0 bg-[#0e1418] px-3 py-2 lg:px-2 2xl:px-3 text-left hover:bg-[#18222a] focus-visible:bg-[#18222a] focus-visible:outline-none ${destaque ? "col-span-2 sm:col-span-1" : ""}`}>
       <div className={`text-[26px] font-bold leading-tight tabular-nums ${alerta ? "text-[#ff9c9c]" : ""}`}>{valor}</div>
-      <div className="flex items-center gap-1 text-xs text-[#94a1ab] group-hover:text-[#eef2f4]"><span className="truncate">{rotulo}</span><ChevronRight className="h-3 w-3 shrink-0" /></div>
+      <div className="flex items-center gap-1 text-xs text-[#94a1ab] group-hover:text-[#eef2f4]"><span className="truncate">{rotulo}</span><ChevronRight className="h-3 w-3 shrink-0 lg:hidden 2xl:block" /></div>
     </button>
   );
 }
