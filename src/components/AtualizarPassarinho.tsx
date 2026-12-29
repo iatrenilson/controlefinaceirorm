@@ -4,23 +4,37 @@ import { atualizarNaPasta, PASTA_PADRAO, type Resultado } from "@/lib/pastaPassa
 
 // Botão que grava a versão nova na pasta da Passarinho (pastaPassarinho.ts). automatico: tenta sozinho, sem clique,
 // quando o Chrome já deixou o site gravar na pasta. Quem mostra o botão só o mostra enquanto há versão nova.
-export default function AtualizarPassarinho({ versao, automatico, temInstalada }: { versao: string; automatico?: boolean; temInstalada: boolean }) {
+// onPrecisa (2026-12-29, o usuário: "se atualiza sozinho, não era nem para aparecer essa mensagem"): diz à faixa se a
+// pessoa tem algo a fazer. Atualizando sozinho, ela só aparece se 10 minutos depois o Chrome seguir na versão antiga
+const DEMORA_SOZINHO = 10 * 60 * 1000, DEMORA_CLIQUE = 3 * 60 * 1000;
+// quando esta versão foi gravada: guardado para o F5 não recomeçar a contagem
+function gravadaEm(versao: string): number {
+  try {
+    const g = JSON.parse(localStorage.getItem("rw_passarinho_gravada") || "null");
+    if (g?.versao === versao && g.em <= Date.now()) return g.em;
+    localStorage.setItem("rw_passarinho_gravada", JSON.stringify({ versao, em: Date.now() }));
+  } catch { /* sem armazenamento: conta desde agora */ }
+  return Date.now();
+}
+export default function AtualizarPassarinho({ versao, automatico, temInstalada, onPrecisa }: { versao: string; automatico?: boolean; temInstalada: boolean; onPrecisa?: (precisa: boolean) => void }) {
   const [estado, setEstado] = useState<"parado" | "gravando" | "feito">("parado");
   const [res, setRes] = useState<Resultado | null>(null);
   const [erro, setErro] = useState("");
   const [demorou, setDemorou] = useState(false);
+  const [sozinho, setSozinho] = useState(!!automatico); // ainda sem nada para a pessoa fazer
   const tentada = useRef("");
 
   const rodar = async (o: { clique?: boolean; trocar?: boolean }) => {
-    setErro(""); setEstado("gravando");
+    setErro(""); setEstado("gravando"); setSozinho(!o.clique);
     try {
-      // uma aba por vez: duas gravando juntas deixariam arquivo pela metade
-      const r = await navigator.locks.request("passarinho-pasta", { ifAvailable: true }, async l => (l ? atualizarNaPasta(versao, o) : null));
+      // uma aba por vez: duas gravando juntas deixariam arquivo pela metade (sozinha, espera a outra aba terminar)
+      const r = await navigator.locks.request("passarinho-pasta", { ifAvailable: !!o.clique }, async l => (l ? atualizarNaPasta(versao, o) : null));
       setRes(r); setDemorou(false); setEstado(r ? "feito" : "parado");
+      if (!r) setSozinho(false);
       // pede para a extensão conferir a pasta já (Passarinho 10.49 em diante; antes ela confere a cada 30 s)
       if (r) window.postMessage({ passarinho: "conferirVersao" }, location.origin);
     } catch (e) {
-      setEstado("parado");
+      setEstado("parado"); setSozinho(false);
       const x = e as Error;
       // fechou a janela de escolher a pasta: não é erro
       if (x.name !== "AbortError" && o.clique) setErro(x.name === "NotAllowedError" ? "O Chrome não deixou gravar na pasta. Tente de novo e clique em permitir." : `Não deu certo: ${x.message}`);
@@ -34,12 +48,16 @@ export default function AtualizarPassarinho({ versao, automatico, temInstalada }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [automatico, versao]);
 
-  // gravou e, 3 minutos depois, o Chrome continua na antiga: ele usa outra pasta (ou há uma consulta em andamento)
+  // gravou e, minutos depois, o Chrome continua na antiga: ele usa outra pasta (ou há uma consulta em andamento)
   useEffect(() => {
     if (estado !== "feito" || res?.primeira) return;
-    const t = setTimeout(() => setDemorou(true), 180000);
+    const falta = sozinho ? gravadaEm(versao) + DEMORA_SOZINHO - Date.now() : DEMORA_CLIQUE;
+    const t = setTimeout(() => setDemorou(true), Math.max(0, falta));
     return () => clearTimeout(t);
-  }, [estado, res]);
+  }, [estado, res, sozinho, versao]);
+
+  const precisa = !sozinho || demorou;
+  useEffect(() => { onPrecisa?.(precisa); }, [precisa, onPrecisa]);
 
   if (estado === "feito" && res) return (
     <div className="w-full space-y-1.5 text-xs">
@@ -52,7 +70,7 @@ export default function AtualizarPassarinho({ versao, automatico, temInstalada }
           <li>Pronto: é só desta vez. Nas próximas, a atualização vai sozinha para essa pasta.</li>
         </ol>
       ) : demorou ? (
-        <p>O Chrome ainda está na versão antiga. Ele pode estar usando outra pasta: <button type="button" className="font-semibold underline" onClick={() => rodar({ clique: true, trocar: true })}>escolher outra pasta</button>.</p>
+        <p>O Chrome ainda está na versão antiga. <button type="button" className="font-semibold underline" onClick={() => location.reload()}>Aperte F5</button>. Se continuar, ele pode estar usando outra pasta: <button type="button" className="font-semibold underline" onClick={() => rodar({ clique: true, trocar: true })}>escolher outra pasta</button>.</p>
       ) : (
         <p>
           <button type="button" onClick={() => location.reload()} className="mr-1.5 rounded-md bg-amber-500 px-2 py-0.5 font-semibold text-black hover:bg-amber-400">Aperte F5</button>

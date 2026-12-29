@@ -11,6 +11,7 @@ export default function PassarinhoDesatualizada() {
   const [versoes, setVersoes] = useState<{ instalada: string; nova: string } | null>(null);
   const [comoFazer, setComoFazer] = useState(false);
   const [fechada, setFechada] = useState(false);
+  const [precisa, setPrecisa] = useState(!daParaGravar()); // atualizando sozinha, a faixa fica escondida
 
   useEffect(() => {
     if (/Firefox\//.test(navigator.userAgent)) return;
@@ -31,13 +32,13 @@ export default function PassarinhoDesatualizada() {
 
   if (!versoes || fechada) return null;
   return (
-    <div className="border-b border-amber-400/40 bg-amber-500/15 px-3 py-2 text-sm">
+    <div hidden={!precisa} className="border-b border-amber-400/40 bg-amber-500/15 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex-1 min-w-[12rem]">
           🐦 <b>Sua Passarinho está desatualizada</b> (versão {versoes.instalada}). A nova é a <b>{versoes.nova}</b>.
         </span>
         {/* 2026-12-29: grava direto na pasta; navegador sem essa função continua com o zip */}
-        {daParaGravar() ? <AtualizarPassarinho versao={versoes.nova} automatico temInstalada /> : (
+        {daParaGravar() ? <AtualizarPassarinho versao={versoes.nova} automatico temInstalada onPrecisa={setPrecisa} /> : (
           <a href="/passarinho/passarinho-chrome.zip" download={`passarinho-${versoes.nova}.zip`} onClick={() => setComoFazer(true)}
             className="rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400">Baixar atualização</a>
         )}
