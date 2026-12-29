@@ -31,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento, naOrdemDeEntrada } from "@/lib/situacaoProcesso";
+import { clienteNaEtapa, situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento, naOrdemDeEntrada } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
 import { CampoTelefone } from "@/components/CampoTelefone";
 import { FinanceiroDoCliente, salvarLancamentos, type LancPendente } from "@/components/FinanceiroDoCliente";
@@ -2978,9 +2978,7 @@ export default function Declaracoes() {
   // o cliente com dois serviços andando aparece nos dois
   const negadoDe = (c: Cliente) => lidasPf.get(c.id)?.negados.get((c.status ?? "doc") as any); // "Indeferido", "Arquivado"…
   const estaNa = (c: Cliente, val: ClienteStatus) => ((c.status ?? "doc") === val && !negadoDe(c)) || !!lidasPf.get(c.id)?.andando.has(val as any);
-  const naEtapa = (c: Cliente, e: EtapaTopo) => e === "negado"
-    ? !!negadoDe(c)
-    : GRUPOS_STATUS.some(g => g.etapas.some(x => x.cor === COR_ETAPA[e] && estaNa(c, x.status)));
+  const naEtapa = (c: Cliente, e: EtapaTopo) => clienteNaEtapa(c.status, lidasPf.get(c.id), e);
 
   const setC = (field: keyof ClienteForm, value: string) =>
     setFormCliente(prev => ({ ...prev, [field]: value }));

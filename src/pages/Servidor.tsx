@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Clock, FileCheck2, Laptop, Maximize2, MessageCircle, Minimize2, RefreshCw, Smartphone, Bot, X } from "lucide-react";
 import { useAppContext } from "@/hooks/useAppContext";
+import { clienteNaEtapa, processoEmAndamento, type EtapaCliente } from "@/lib/situacaoProcesso";
 import { useServidor, type Geral, type Pedido } from "@/hooks/useServidor";
 import PassarinhoChaveFila from "@/components/PassarinhoChaveFila";
 import Mapa, { type Lado, type Ponto } from "@/components/servidor/Mapa";
@@ -13,11 +14,15 @@ import { grupoDaSituacao, ordenarProcessos } from "@/components/ResultadoConsult
 import { conferirVersao } from "@/lib/atualizarApp";
 import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento } from "@/lib/telaServidor";
 
-type GrupoProc = "analise" | "aguardando" | "iniciado" | "aprovado" | "negado";
-const NOME_GRUPO: Record<GrupoProc, { nome: string; cor: string }> = {
-  analise: { nome: "Em análise", cor: "#d28e05" }, aguardando: { nome: "Aguardando", cor: "#338ced" }, iniciado: { nome: "Iniciado no Sinarm", cor: "#7c8a94" },
-  aprovado: { nome: "Deferido", cor: "#0aac23" }, negado: { nome: "Indeferido", cor: "#eb6263" },
-};
+const frase = (n: number, nome: string) => `${n} ${nome}${n === 1 ? "" : "s"}`;
+// as mesmas etapas e a mesma conta das caixinhas de Clientes Armas (clienteNaEtapa)
+const emAndamentoPf = (p: Geral["processos"][number]) => processoEmAndamento(p.status, "");
+const ETAPAS: { id: EtapaCliente; nome: string; cor: string; resumo: string }[] = [
+  { id: "doc", nome: "Documentação", cor: "#7c8a94", resumo: "Juntando os papéis, ainda sem entrada" },
+  { id: "analise", nome: "Em análise", cor: "#d28e05", resumo: "Já deram entrada na Polícia Federal" },
+  { id: "ok", nome: "Concluído", cor: "#0aac23", resumo: "Deferido ou concluído" },
+  { id: "negado", nome: "Pendência", cor: "#eb6263", resumo: "Indeferido ou arquivado: escolha a nova situação em Clientes Armas" },
+];
 type Detalhe = "clientes" | "consultas" | "fila" | "problemas" | "documentos" | "recebidas" | "robo" | "esperando" | "carteiras";
 
 // "Limpar" de cada lista (2026-12-29, o usuário pediu): esconde o que já foi visto, só neste computador; nada é apagado.
@@ -61,7 +66,9 @@ export default function Servidor() {
   const [relogio, setRelogio] = useState(Date.now());
   const [cheia, setCheia] = useState(() => localStorage.getItem(TELA_CHEIA) === "1");
   const [aberto, setAberto] = useState<Detalhe | null>(null);
-  const [verGrupo, setVerGrupo] = useState<GrupoProc | null>(null);
+  // processo em andamento que as últimas consultas não conseguiram ler
+  const leituraAntiga = (p: Geral["processos"][number]) => emAndamentoPf(p) && agora - quando(p.consultado_em) > 24 * 3600000;
+  const [verGrupo, setVerGrupo] = useState<EtapaCliente | null>(null);
   const [limpo, setLimpo] = useState<Limpo>(lerLimpo);
   const guardarLimpo = (l: Limpo) => { setLimpo(l); try { localStorage.setItem(LIMPO, JSON.stringify(l)); } catch { /* sem espaço: vale até fechar a tela */ } };
   const agora = relogio + dif.current;
@@ -126,13 +133,7 @@ export default function Servidor() {
       ultima: Math.max(0, ...l.map(m => quando(m.criada_em))) };
   }, [msgs, minuto, limpo.recebidas, limpo.robo]);
   const dias = useMemo(() => porDia(geral?.dias ?? [], minuto * 60000), [geral, minuto]);
-  // "Iniciado" do Sinarm à parte (2026-12-29): somado em "Em análise" dava 32 onde a PF analisa 26, e parecia dado falso
-  const grupos = useMemo(() => {
-    const n: Record<GrupoProc, Geral["processos"]> = { analise: [], aguardando: [], iniciado: [], aprovado: [], negado: [] };
-    for (const p of geral?.processos ?? []) n[/^\s*iniciad/i.test(p.status) ? "iniciado" : grupoDaSituacao(p.status)].push(p);
-    for (const l of Object.values(n)) l.sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), "pt-BR") || a.servico.localeCompare(b.servico, "pt-BR"));
-    return n;
-  }, [geral]);
+  const etapas = useMemo(() => Object.fromEntries(ETAPAS.map(e => [e.id, (geral?.clientes ?? []).filter(c => clienteNaEtapa(c.status, geral?.lidas.get(c.id), e.id))])) as Record<EtapaCliente, Geral["clientes"]>, [geral]);
   const registro = useMemo(() => juntarEventos([
     ...todos.map(p => ({ t: quando(p.pedido_em), tipo: "pedido" as const, texto: p.automatico ? "Consulta geral pedida" : `${nomeDe(p)} pediu consulta` })),
     ...terminados.map(p => ({ t: quando(p.atualizado_em), tipo: p.status === "erro" ? "erro" as const : "ok" as const, texto: `${p.status === "erro" ? "Não consultado" : "Consultado"}: ${nomeDe(p)}` })),
@@ -267,13 +268,13 @@ export default function Servidor() {
         <Quadro titulo="Consultas por dia">
           <Colunas dados={dias} nomes={["Consultados", "Não consultados"]} cores={["#00a888", "#eb6263"]} rotulo={dia} marcas={[0, 6, 13]} altura="min-h-24" />
         </Quadro>
-        <Quadro titulo="Processos" lado={geral && `${new Set(geral.processos.map(p => p.cliente_id)).size} clientes`}>
+        <Quadro titulo="Clientes por situação" lado={geral && frase(geral.clientes.length, "cliente")}>
           <ul className="flex flex-1 flex-col justify-around gap-1">
-            {(Object.keys(NOME_GRUPO) as GrupoProc[]).filter(g => g !== "iniciado" || grupos.iniciado.length > 0).map(g => (
-              <li key={g}>
-                <button type="button" onClick={() => setVerGrupo(g)} title="Clique para ver os clientes" className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md px-1.5 py-0.5 text-left hover:bg-white/5">
-                  <span className="flex justify-between text-sm"><span className="text-[#cfd7dc]">{NOME_GRUPO[g].nome}</span><b className="tabular-nums">{geral ? grupos[g].length : "–"}</b></span>
-                  <span className="mt-1 block h-1.5 rounded-full bg-[#1a2329]"><span className="block h-full rounded-full transition-all duration-700" style={{ width: `${(grupos[g].length / Math.max(1, ...Object.values(grupos).map(l => l.length))) * 100}%`, background: NOME_GRUPO[g].cor }} /></span>
+            {ETAPAS.filter(e => e.id !== "negado" || etapas.negado.length > 0).map(e => (
+              <li key={e.id}>
+                <button type="button" onClick={() => setVerGrupo(e.id)} title="Clique para ver os clientes" className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md px-1.5 py-0.5 text-left hover:bg-white/5">
+                  <span className="flex justify-between text-sm"><span className="text-[#cfd7dc]">{e.nome}</span><b className="tabular-nums">{geral ? etapas[e.id].length : "–"}</b></span>
+                  <span className="mt-1 block h-1.5 rounded-full bg-[#1a2329]"><span className="block h-full rounded-full transition-all duration-700" style={{ width: `${(etapas[e.id].length / Math.max(1, ...Object.values(etapas).map(l => l.length))) * 100}%`, background: e.cor }} /></span>
                 </button>
               </li>
             ))}
@@ -313,18 +314,30 @@ export default function Servidor() {
         </Quadro>
       </div>
 
-      {verGrupo && (
-        <Gaveta titulo={`Processos: ${NOME_GRUPO[verGrupo].nome}`} resumo={`${grupos[verGrupo].length} processos de ${new Set(grupos[verGrupo].map(p => p.cliente_id)).size} clientes, na última consulta de cada um`} onFechar={() => setVerGrupo(null)}>
-          {grupos[verGrupo].length ? <Linhas>{grupos[verGrupo].map(p => (
-            <li key={p.id} className="flex items-start gap-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">{nomeDe(p)}</div>
-                <div className="text-xs text-[#94a1ab]">{p.servico}</div>
-              </div>
-              <div className="shrink-0 text-right text-xs text-[#94a1ab]">{p.origem === "sinarm" ? "Sinarm CAC" : "Portal PF"}{p.consultado_em && <><br />Lido {dia(quando(p.consultado_em))} {hora(quando(p.consultado_em))}</>}</div>
-            </li>))}</Linhas> : <Nada>Nenhum processo nesta situação.</Nada>}
-        </Gaveta>
-      )}
+      {verGrupo && (() => {
+        const e = ETAPAS.find(x => x.id === verGrupo)!;
+        const mostra = (p: Geral["processos"][number]) => verGrupo === "analise" ? emAndamentoPf(p) : verGrupo === "negado" ? /^\s*(indeferid|arquivad|cancelad)/i.test(p.status) : verGrupo === "ok" ? /^\s*(deferid|conclu)/i.test(p.status) : false;
+        const linhas = etapas[verGrupo].map(c => { const procs = (geral?.processos ?? []).filter(p => p.cliente_id === c.id && mostra(p)); return { c, procs, antiga: procs.some(leituraAntiga) }; })
+          .sort((a, b) => Number(b.antiga) - Number(a.antiga));
+        const pagar = verGrupo === "analise" ? linhas.filter(l => l.procs.length && l.procs.every(p => /^\s*aguardando/i.test(p.status))).length : 0;
+        return (
+          <Gaveta titulo={`${e.nome}: ${frase(linhas.length, "cliente")}`} resumo={pagar ? `${linhas.length - pagar} em análise na PF e ${pagar} aguardando pagamento` : e.resumo} onFechar={() => setVerGrupo(null)}>
+            {linhas.length ? <Linhas>{linhas.map(({ c, procs, antiga }) => (
+              <li key={c.id} className="py-2.5">
+                <div className="truncate text-sm font-semibold">{c.nome}</div>
+                {procs.slice(0, 4).map(p => (
+                  <div key={p.id} className="mt-1 flex items-start gap-2 text-xs text-[#94a1ab]">
+                    <span className="min-w-0 flex-1">{p.servico}</span><Selo status={p.status} />
+                    <span className="w-20 shrink-0 text-right tabular-nums">{p.consultado_em && `${dia(quando(p.consultado_em))} ${hora(quando(p.consultado_em))}`}</span>
+                  </div>
+                ))}
+                {procs.length > 4 && <div className="mt-1 text-xs text-[#94a1ab]">e mais {procs.length - 4}</div>}
+                {antiga && <div className="mt-1 flex items-center gap-1 text-xs text-[#f5cd74]"><AlertTriangle className="h-3 w-3" />Sem leitura há mais de 1 dia: a situação pode ter mudado</div>}
+                {verGrupo === "analise" && !procs.length && <div className="mt-1 text-xs text-[#94a1ab]">Marcado em Clientes Armas; a Passarinho ainda não leu processo dele</div>}
+              </li>))}</Linhas> : <Nada>Nenhum cliente nesta situação.</Nada>}
+          </Gaveta>
+        );
+      })()}
 
       {aberto && user && (() => {
         const d: Record<Detalhe, [string, string, React.ReactNode]> = {

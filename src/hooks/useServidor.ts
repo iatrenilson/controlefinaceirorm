@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { ProcessoLido } from "@/components/ResultadoConsulta";
 import { inicioDoDiaManaus, MENSAGEM_INTERNA } from "@/lib/telaServidor";
+import { situacoesLidas, type SituacaoLida } from "@/lib/situacaoProcesso";
 
 type ComCliente = { declaracao_clientes: { nome: string } | null };
 export type Pedido = ComCliente & { id: string; cliente_id: string; status: string; mensagem: string | null; pedido_em: string; atualizado_em: string | null; automatico: boolean };
@@ -16,6 +17,7 @@ export type Geral = {
   processos: (ComCliente & { id: string; cliente_id: string; servico: string; status: string; origem: string; consultado_em: string | null })[];
   docs: { id: string; tipo: string; nome_arma: string | null; arquivo_path: string; created_at: string; carteira_clientes: { nome: string } | null }[];
   carteiras: number; pagas: number;
+  clientes: { id: string; nome: string; status: string | null }[]; lidas: Map<string, SituacaoLida>;
 };
 
 const DIA = 86400000;
@@ -123,18 +125,19 @@ export function useServidor(uid: string | undefined) {
     const resto = async () => {
       const agora = iso(base());
       const contar = (t: string) => tab(t).select("id", { count: "exact", head: true }).eq("owner_id", uid);
-      const [d, p, dc, ct, pg] = await Promise.all([
+      const [d, p, dc, ct, pg, cl] = await Promise.all([
         tab("pedidos_atualizacao").select("status,mensagem,atualizado_em,declaracao_clientes!inner(owner_id)").eq("declaracao_clientes.owner_id", uid)
           .in("status", ["feito", "erro"]).gte("atualizado_em", iso(inicioDoDiaManaus(base()) - 13 * DIA)).order("atualizado_em", { ascending: false }).limit(1000),
-        tab("processos_pf").select("id,cliente_id,servico,status,origem,descricao,consultado_em,declaracao_clientes!inner(nome,owner_id)").eq("declaracao_clientes.owner_id", uid).is("arquivado_em", null).limit(1000),
+        tab("processos_pf").select("id,cliente_id,servico,status,origem,descricao,consultado_em,arquivado_em,declaracao_clientes!inner(nome,owner_id)").eq("declaracao_clientes.owner_id", uid).limit(1000),
         tab("carteira_docs").select("id,tipo,nome_arma,arquivo_path,created_at,carteira_clientes!inner(nome,owner_id)").eq("carteira_clientes.owner_id", uid)
           .gte("created_at", iso(inicioDoDiaManaus(base()))).order("created_at", { ascending: false }).limit(200),
         contar("carteira_clientes"), contar("carteira_clientes").gt("paga_ate", agora),
+        tab("declaracao_clientes").select("id,nome,status").eq("owner_id", uid).order("nome").limit(1000),
       ]);
       if (fim) return 0;
-      if ([d, p, dc, ct, pg].some(x => x.error)) return 60000;
-      setGeral({ dias: d.data ?? [], docs: dc.data ?? [], carteiras: ct.count ?? 0, pagas: pg.count ?? 0,
-        processos: (p.data ?? []).filter((x: { status: string; descricao: string | null }) => x.status && !/rascunho/i.test(x.descricao || "")) });
+      if ([d, p, dc, ct, pg, cl].some(x => x.error)) return 60000;
+      setGeral({ dias: d.data ?? [], docs: dc.data ?? [], carteiras: ct.count ?? 0, pagas: pg.count ?? 0, clientes: cl.data ?? [], lidas: situacoesLidas((p.data ?? []).filter((x: { status: string }) => !/^deferid/i.test(x.status || ""))),
+        processos: (p.data ?? []).filter((x: { status: string; descricao: string | null; arquivado_em: string | null }) => x.status && !x.arquivado_em && !/rascunho/i.test(x.descricao || "")) });
       return 5 * 60000;
     };
 

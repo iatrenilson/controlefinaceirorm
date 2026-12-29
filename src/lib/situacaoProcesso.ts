@@ -31,6 +31,18 @@ export function situacoesLidas(procs: { cliente_id: string; servico: string; sta
   return saida;
 }
 
+// Etapa do cliente (as caixinhas no topo de Clientes Armas). A Central Passarinho usa esta mesma conta (2026-12-29, o
+// usuário viu 27 num lugar e 26 no outro). "Em análise" = já deu entrada, contando quem ainda aguarda pagamento
+export type EtapaCliente = "doc" | "analise" | "ok" | "negado";
+const ETAPA_DA_SITUACAO: Record<string, EtapaCliente> = { doc: "doc", docaut: "doc", doccraf: "doc", docrencraf: "doc", gt: "doc",
+  analise: "analise", autor: "analise", craf: "analise", rencraf: "analise", gtanalise: "analise", deferido: "ok", completo: "ok" };
+export function clienteNaEtapa(status: string | null | undefined, lida: SituacaoLida | undefined, etapa: EtapaCliente) {
+  const st = status ?? "doc", negado = !!lida?.negados.get(st as SituacaoEmAnalise);
+  if (etapa === "negado") return negado;
+  // o cliente com dois serviços andando aparece nos dois
+  return (!negado && ETAPA_DA_SITUACAO[st] === etapa) || (etapa === "analise" && !!lida?.andando.size);
+}
+
 // Portal PF "Deferida" sem o documento (2026-12-28, guia do Luciel): aprovada, mas a impressora ainda apagada; o documento
 // só sai em "Concluído". Continua no "Consultar todos" por até 15 dias. Mesma regra em criarConsultaGeral (site-funcs.js).
 export const esperandoDocumento = (p: { status?: string | null; origem?: string | null; servico?: string | null; documento_guardado_em?: string | null; status_desde?: string | null }, agora = Date.now()) =>
