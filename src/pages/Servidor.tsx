@@ -19,7 +19,8 @@ const frase = (n: number, nome: string) => `${n} ${nome}${n === 1 ? "" : "s"}`;
 const emAndamentoPf = (p: Geral["processos"][number]) => processoEmAndamento(p.status, "");
 const ETAPAS: { id: EtapaCliente; nome: string; cor: string; resumo: string }[] = [
   { id: "doc", nome: "Documentação", cor: "#7c8a94", resumo: "Juntando os papéis, ainda sem entrada" },
-  { id: "analise", nome: "Em análise", cor: "#d28e05", resumo: "Já deram entrada na Polícia Federal" },
+  { id: "pagar", nome: "Em compensação", cor: "#338ced", resumo: "Aguardando a compensação do pagamento da taxa" },
+  { id: "analise", nome: "Em análise", cor: "#d28e05", resumo: "Já estão em análise na Polícia Federal" },
   { id: "ok", nome: "Concluído", cor: "#0aac23", resumo: "Deferido ou concluído" },
   { id: "negado", nome: "Pendência", cor: "#eb6263", resumo: "Indeferido ou arquivado: escolha a nova situação em Clientes Armas" },
 ];
@@ -270,7 +271,7 @@ export default function Servidor() {
         </Quadro>
         <Quadro titulo="Clientes por situação" lado={geral && frase(geral.clientes.length, "cliente")}>
           <ul className="flex flex-1 flex-col justify-around gap-1">
-            {ETAPAS.filter(e => e.id !== "negado" || etapas.negado.length > 0).map(e => (
+            {ETAPAS.filter(e => (e.id !== "negado" && e.id !== "pagar") || etapas[e.id].length > 0).map(e => (
               <li key={e.id}>
                 <button type="button" onClick={() => setVerGrupo(e.id)} title="Clique para ver os clientes" className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md px-1.5 py-0.5 text-left hover:bg-white/5">
                   <span className="flex justify-between text-sm"><span className="text-[#cfd7dc]">{e.nome}</span><b className="tabular-nums">{geral ? etapas[e.id].length : "–"}</b></span>
@@ -316,12 +317,11 @@ export default function Servidor() {
 
       {verGrupo && (() => {
         const e = ETAPAS.find(x => x.id === verGrupo)!;
-        const mostra = (p: Geral["processos"][number]) => verGrupo === "analise" ? emAndamentoPf(p) : verGrupo === "negado" ? /^\s*(indeferid|arquivad|cancelad)/i.test(p.status) : verGrupo === "ok" ? /^\s*(deferid|conclu)/i.test(p.status) : false;
+        const mostra = (p: Geral["processos"][number]) => verGrupo === "pagar" ? /^\s*aguardando pag/i.test(p.status) : verGrupo === "analise" ? emAndamentoPf(p) && !/^\s*aguardando pag/i.test(p.status) : verGrupo === "negado" ? /^\s*(indeferid|arquivad|cancelad)/i.test(p.status) : verGrupo === "ok" ? /^\s*(deferid|conclu)/i.test(p.status) : false;
         const linhas = etapas[verGrupo].map(c => { const procs = (geral?.processos ?? []).filter(p => p.cliente_id === c.id && mostra(p)); return { c, procs, antiga: procs.some(leituraAntiga) }; })
           .sort((a, b) => Number(b.antiga) - Number(a.antiga));
-        const pagar = verGrupo === "analise" ? linhas.filter(l => l.procs.length && l.procs.every(p => /^\s*aguardando/i.test(p.status))).length : 0;
         return (
-          <Gaveta titulo={`${e.nome}: ${frase(linhas.length, "cliente")}`} resumo={pagar ? `${linhas.length - pagar} em análise na PF e ${pagar} aguardando pagamento` : e.resumo} onFechar={() => setVerGrupo(null)}>
+          <Gaveta titulo={`${e.nome}: ${frase(linhas.length, "cliente")}`} resumo={e.resumo} onFechar={() => setVerGrupo(null)}>
             {linhas.length ? <Linhas>{linhas.map(({ c, procs, antiga }) => (
               <li key={c.id} className="py-2.5">
                 <div className="truncate text-sm font-semibold">{c.nome}</div>

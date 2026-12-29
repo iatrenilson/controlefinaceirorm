@@ -14,33 +14,37 @@ export function situacaoDoServico(servico: string): SituacaoEmAnalise | null {
 export const processoEmAndamento = (status: string, descricao: string) =>
   /^\s*(em an|pronto para an|aguardando pag|aguardando corre)/i.test(status || "") && !/rascunho/i.test(descricao || "");
 
-export type SituacaoLida = { andando: Set<SituacaoEmAnalise>; negados: Map<SituacaoEmAnalise, string> };
+// pagar: dos que estão andando, os que só esperam o pagamento da taxa
+export type SituacaoLida = { andando: Set<SituacaoEmAnalise>; pagar: Set<SituacaoEmAnalise>; negados: Map<SituacaoEmAnalise, string> };
 
 // Por cliente: serviços em andamento e serviços negados (sem outro pedido igual andando)
 export function situacoesLidas(procs: { cliente_id: string; servico: string; status: string; descricao: string }[]) {
-  const saida = new Map<string, SituacaoLida>();
+  const saida = new Map<string, SituacaoLida>(), pagos = new Set<string>();
   for (const p of procs) {
     const sit = situacaoDoServico(p.servico || "");
     if (!sit) continue;
-    const s = saida.get(p.cliente_id) ?? { andando: new Set(), negados: new Map() };
-    if (processoEmAndamento(p.status, p.descricao)) s.andando.add(sit);
+    const s = saida.get(p.cliente_id) ?? { andando: new Set(), pagar: new Set(), negados: new Map() };
+    if (processoEmAndamento(p.status, p.descricao)) { s.andando.add(sit); if (/^\s*aguardando pag/i.test(p.status)) s.pagar.add(sit); else pagos.add(p.cliente_id + sit); }
     else if (/^\s*(indeferid|arquivad|cancelad)/i.test(p.status || "")) s.negados.set(sit, p.status.trim());
     saida.set(p.cliente_id, s);
   }
-  for (const s of saida.values()) for (const a of s.andando) s.negados.delete(a);
+  for (const [id, s] of saida) for (const a of s.andando) { s.negados.delete(a); if (pagos.has(id + a)) s.pagar.delete(a); }
   return saida;
 }
 
 // Etapa do cliente (as caixinhas no topo de Clientes Armas). A Central Passarinho usa esta mesma conta (2026-12-29, o
-// usuário viu 27 num lugar e 26 no outro). "Em análise" = já deu entrada, contando quem ainda aguarda pagamento
-export type EtapaCliente = "doc" | "analise" | "ok" | "negado";
+// usuário viu 27 num lugar e 26 no outro). Quem só espera o
+// pagamento da taxa fica à parte ("não era para estar em análise")
+export type EtapaCliente = "doc" | "pagar" | "analise" | "ok" | "negado";
 const ETAPA_DA_SITUACAO: Record<string, EtapaCliente> = { doc: "doc", docaut: "doc", doccraf: "doc", docrencraf: "doc", gt: "doc",
   analise: "analise", autor: "analise", craf: "analise", rencraf: "analise", gtanalise: "analise", deferido: "ok", completo: "ok" };
 export function clienteNaEtapa(status: string | null | undefined, lida: SituacaoLida | undefined, etapa: EtapaCliente) {
   const st = status ?? "doc", negado = !!lida?.negados.get(st as SituacaoEmAnalise);
   if (etapa === "negado") return negado;
+  if (etapa === "pagar") return !!lida?.pagar.size;
   // o cliente com dois serviços andando aparece nos dois
-  return (!negado && ETAPA_DA_SITUACAO[st] === etapa) || (etapa === "analise" && !!lida?.andando.size);
+  const soFaltaPagar = !!lida?.pagar.has(st as SituacaoEmAnalise);
+  return (!negado && !soFaltaPagar && ETAPA_DA_SITUACAO[st] === etapa) || (etapa === "analise" && !!lida && [...lida.andando].some(a => !lida.pagar.has(a)));
 }
 
 // Portal PF "Deferida" sem o documento (2026-12-28, guia do Luciel): aprovada, mas a impressora ainda apagada; o documento
