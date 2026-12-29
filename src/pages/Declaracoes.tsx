@@ -3668,10 +3668,11 @@ export default function Declaracoes() {
                   </div>
                 </div>
               ) : viewMode === "grid" ? (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,264px),1fr))] gap-3">
+                /* sempre 5 por linha no computador: a ficha encolhe com a janela (2026-12-29, o usuário mexia no zoom para caber) */
+                <div className="grade-fichas grid gap-3">
                   {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort(ordemDosClientes).map(c => (
                     <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
-                      className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
+                      className="ficha-cliente rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
 
                       {/* Responsável (outro despachante): faixa com o nome, na frente de tudo (2026-12-23, o usuário pediu) */}
                       {respDe(c) && (
@@ -3684,7 +3685,7 @@ export default function Declaracoes() {
                         {/* Linha 1: logo+status juntos (esquerda) | editar/excluir (direita) */}
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-0 min-w-0">
-                            <svg viewBox="0 0 78 36" width="78" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-shrink-0">
+                            <svg viewBox="0 0 78 36" width="78" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" className="ficha-logo flex-shrink-0">
                               <circle cx="18" cy="18" r="16"  stroke="#e5e7eb" strokeWidth="1.5"/>
                               <circle cx="18" cy="18" r="10"  stroke="#e5e7eb" strokeWidth="1.5"/>
                               <circle cx="18" cy="18" r="3.5" fill="#e5e7eb"/>
@@ -3696,7 +3697,7 @@ export default function Declaracoes() {
                               <text x="40" y="29" fontSize="9"  fill="#9ca3af" fontWeight="600" fontFamily="Arial" letterSpacing="1">CAC</text>
                             </svg>
                           </div>
-                          <div className="flex items-center gap-0 flex-shrink-0">
+                          <div className="ficha-icones flex items-center gap-0 flex-shrink-0">
                             <Button variant="ghost" size="icon" className="h-7 w-6 text-muted-foreground hover:text-primary" title="Compartilhar dados" onClick={() => {
                               navigator.clipboard.writeText(textoCompartilhar(c));
                               sonnerToast.success("Dados copiados!");
