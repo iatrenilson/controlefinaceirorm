@@ -22,6 +22,8 @@ export const motivoSimples = (titulo: string, mensagem: string) => {
 export const abaDoAviso = (titulo: string): AbaSino => {
   const t = titulo || "";
   // consulta do gov que falhou ou espera na fila fica na aba Gov ("processos") (2026-12-26, o usuário: "atender e gov separados")
+  // conta bloqueada ou senha recusada também (2026-12-29, o usuário: "não deveria ficar na aba Gov em vez de Atender?")
+  if (/^\S+ (Conta gov\.br bloqueada|Senha do gov\.br errada|Gov\.br não deixou entrar): /.test(t)) return "processos";
   if (consultaParada(t) || /Consulta feita|Consultado:|Consultando:|Consulta geral|Processo (in)?deferido/i.test(t)) return "processos";
   if (/^📤 .+ enviou |^🗑️? .+ apagou |^🆕 Nov[ao] (Carteira CAC|CAC em Dia)|Cliente avisado|Avisos de rotina/i.test(t)) return "cac";
   return "atender";
