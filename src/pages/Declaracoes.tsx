@@ -3415,7 +3415,7 @@ export default function Declaracoes() {
     </Dialog>
     {docsTodos && <DocsTodosModal nomeCliente={docsTodos.nome} docs={docsTodos.docs} onClose={() => setDocsTodos(null)} />}
     <div className="min-h-screen bg-background p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-[1500px] mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -3668,7 +3668,7 @@ export default function Declaracoes() {
                   </div>
                 </div>
               ) : viewMode === "grid" ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,264px),1fr))] gap-3">
                   {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort(ordemDosClientes).map(c => (
                     <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
                       className="rounded-2xl border border-border bg-card overflow-hidden shadow-lg">
