@@ -68,6 +68,12 @@ const ESTICAR = `(() => { for (const e of document.querySelectorAll("body *")) {
   if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 4) { for (let p = e; p && p !== document.body; p = p.parentElement) { p.style.setProperty("height", "auto", "important"); p.style.setProperty("max-height", "none", "important"); } e.style.setProperty("overflow", "visible", "important"); } }
   return 1; })()`;
 
+// Telas que abrem com parte escondida: mostra tudo antes do print (só filtro e abrir lista, nada que grave)
+const ABRIR_TUDO = {
+  "/delay-esportivo": `(() => { const b = [...document.querySelectorAll("button")].find(x => /^Todos\\s*\\d+$/.test(x.innerText.trim())); b?.click(); return !!b; })()`,
+  "/financeiro": `(() => { const l = [...document.querySelectorAll("button, [role=button], .cursor-pointer")].filter(x => /\\d+ ite(m|ns|ms)\\b/.test(x.innerText) && !/Adicionar/.test(x.innerText)); const f = l.filter(x => !l.some(y => y !== x && x.contains(y))); f.forEach(x => x.click()); return f.length; })()`,
+};
+
 async function rodada() {
   const pasta = `${DESTINO}/${DIA}`, falhas = [];
   let feitas = 0;
@@ -77,6 +83,7 @@ async function rodada() {
     await cdp("Page.enable");
     await cdp("Fetch.enable", { patterns: [{ urlPattern: "https://*.supabase.co/*" }] });
     for (const [i, [nome, rota]] of TELAS.entries()) {
+      if (process.argv[3] && !process.argv[3].split(",").includes(rota)) continue;
       const num = dois(i + 1);
       try {
         await cdp("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
@@ -92,6 +99,7 @@ async function rodada() {
         }
         if (e.erro) throw new Error("os dados não carregaram");
         if (e.login || e.n <= 40 || (parado < 2 && e.carregando)) throw new Error("a tela não terminou de carregar");
+        if (ABRIR_TUDO[rota]) { if (!await js(ABRIR_TUDO[rota])) anotar(`aviso ${nome}: não achei o botão de mostrar tudo`); await espera(4000); }
         await js(ESTICAR);
         await espera(500);
         const alto = Math.max(1080, Math.min(120000, await js("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")));

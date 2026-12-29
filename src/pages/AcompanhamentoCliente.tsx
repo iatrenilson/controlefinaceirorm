@@ -260,23 +260,38 @@ export default function AcompanhamentoCliente() {
   const [atualizacao, setAtualizacao] = useState<{ status: string; mensagem?: string; atualizado_em?: string; pedido_em?: string; erros?: number; online?: boolean; liberaEm?: number } | null>(null);
   const timerAtualizar = useRef<ReturnType<typeof setTimeout>>();
   const vivoAtualizar = useRef(true);
-  const pedirAtualizacao = useCallback(async (soVer: boolean, tentativas = 0) => {
+  const rodadaAtualizar = useRef(0);
+  const pedirAtualizacao = useCallback(async (soVer: boolean, tentativas = 0, falhas = 0) => {
     if (!id) return;
     clearTimeout(timerAtualizar.current);
+    const minha = ++rodadaAtualizar.current; // só vale a resposta da última pergunta
+    const vale = () => vivoAtualizar.current && minha === rodadaAtualizar.current;
+    // undefined = a internet falhou (ou travou por 12 s)
     const chamar = (fn: string, corpo: object) => fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` },
       body: JSON.stringify(corpo),
-    }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      signal: AbortSignal.timeout?.(12000),
+    }).then(r => (r.ok ? r.json() : undefined)).catch(() => undefined);
     const r = await chamar("pedir_atualizacao", { p_ref: id, p_so_ver: soVer });
-    if (!vivoAtualizar.current || !r?.status) return;
+    if (!vale()) return;
+    // Uma falha não pode parar a conferência: a tela ficava em "Consultando" até puxar para baixo (2026-12-29)
+    if (r === undefined) {
+      if (falhas < 200) timerAtualizar.current = setTimeout(() => pedirAtualizacao(soVer, tentativas, falhas + 1), falhas < 10 ? 6000 : 30000);
+      return;
+    }
+    if (!r?.status) return;
     setAtualizacao({ ...r, liberaEm: Date.now() + (r.espera ?? 0) * 1000 });
     if ((r.status === "pendente" || r.status === "rodando") && tentativas < 600) {
       const naFila = r.status === "pendente" && (r.online === false || (r.pedido_em && Date.now() - new Date(r.pedido_em).getTime() > 40 * 1000));
       timerAtualizar.current = setTimeout(() => pedirAtualizacao(true, tentativas + 1), naFila ? 30000 : 6000);
     } else if (r.status === "feito") {
-      const j = await chamar("get_acompanhamento_ref", { p_ref: id });
-      if (vivoAtualizar.current && j?.nome) setDados(j);
+      for (let i = 0; i < 6 && vale(); i++) {
+        const j = await chamar("get_acompanhamento_ref", { p_ref: id });
+        if (!vale()) return;
+        if (j?.nome) { setDados(j); return; }
+        await new Promise(ok => setTimeout(ok, 5000));
+      }
     }
   }, [id]);
   useEffect(() => {
