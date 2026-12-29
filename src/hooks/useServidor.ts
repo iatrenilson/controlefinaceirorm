@@ -10,7 +10,7 @@ type ComCliente = { declaracao_clientes: { nome: string } | null };
 export type Pedido = ComCliente & { id: string; cliente_id: string; status: string; mensagem: string | null; pedido_em: string; atualizado_em: string | null; automatico: boolean };
 export type Pc = { maquina: string; nome: string; atende: boolean; versao: string; visto_em: string };
 export type Mudanca = ComCliente & { id: string; servico: string; status: string; status_mudou_em: string };
-export type Msg = { id: string; de: string; status: string; criada_em: string; whatsapp_conversas: { nome: string | null } | null };
+export type Msg = { id: string; de: string; status: string; criada_em: string; whatsapp_conversas: { id: string; nome: string | null } | null };
 export type Esperando = { id: string; telefone: string; nome: string | null; cliente: string | null; mensagem: string | null; tipo: string | null; desde: string; ultima: string };
 export type Geral = {
   dias: { status: string; mensagem: string | null; atualizado_em: string | null }[];
@@ -105,7 +105,7 @@ export function useServidor(uid: string | undefined) {
     const zap = async () => {
       const desde = iso(base() - (guardadas.size ? 10 * 60000 : DIA));
       for (let i = 0; i < 5; i++) {
-        const { data, error } = await tab("whatsapp_mensagens").select("id,de,status,criada_em,whatsapp_conversas(nome)")
+        const { data, error } = await tab("whatsapp_mensagens").select("id,de,status,criada_em,whatsapp_conversas(id,nome)")
           .eq("owner_id", uid).gt("criada_em", desde).not("tipo", "in", `(${MENSAGEM_INTERNA.join(",")})`)
           .order("criada_em", { ascending: false }).order("id").range(i * 1000, i * 1000 + 999);
         if (error) return 30000;

@@ -70,6 +70,9 @@ export function textoDaMensagem(tipo: string | null, texto: string | null): stri
 }
 export type MsgLida = { id: string; tipo: string | null; texto: string | null; criada_em: string; whatsapp_conversas: { id: string; nome: string | null; telefone: string | null } | null };
 export type Conversa = { id: string; nome: string; telefone: string; msgs: MsgLida[] };
+// até que mensagem de cada pessoa o usuário já leu na Central (clicou no nome): id da conversa → hora da última lida
+export type Lidas = Record<string, number>;
+export const naoLida = (m: { criada_em: string; whatsapp_conversas: { id: string } | null }, lidas: Lidas | undefined) => Date.parse(m.criada_em) > (lidas?.[m.whatsapp_conversas?.id || "?"] ?? 0);
 // uma linha por pessoa, quem falou por último em cima; as mensagens de cada uma na ordem em que chegaram
 export function porConversa(msgs: MsgLida[]): Conversa[] {
   const m = new Map<string, Conversa>();

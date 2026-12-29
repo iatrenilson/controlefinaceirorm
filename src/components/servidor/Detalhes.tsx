@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Eraser, ExternalLink, FileText, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BotaoWhatsApp } from "@/components/BotaoWhatsApp";
-import { MENSAGEM_INTERNA, porConversa, textoDaMensagem, type Conversa, type MsgLida } from "@/lib/telaServidor";
+import { MENSAGEM_INTERNA, naoLida, porConversa, textoDaMensagem, type Conversa, type Lidas, type MsgLida } from "@/lib/telaServidor";
 import type { Esperando, Geral } from "@/hooks/useServidor";
 
 export const hora = (ms: number, segundos = false) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Manaus", hour: "2-digit", minute: "2-digit", ...(segundos && { second: "2-digit" }) });
@@ -42,7 +42,10 @@ export const Nada = ({ children }: { children: React.ReactNode }) => <p classNam
 export const Linhas = ({ children }: { children: React.ReactNode }) => <ul className="divide-y divide-[#1d262d]">{children}</ul>;
 
 // mensagens de hoje (recebidas ou do robô), uma linha por pessoa; o clique abre o que foi escrito
-export function Mensagens({ uid, de, desde }: { uid: string; de: "cliente" | "robo"; desde: number }) {
+// lidas/onLer (só nas recebidas, 2026-12-29, o usuário: "eu li, não precisa mais estar ali"): abrir o nome já conta como
+// lida; a pessoa sai da lista quando ele fecha o nome ou abre outro, e volta se mandar mensagem nova
+export function Mensagens({ uid, de, desde, lidas, onLer }: { uid: string; de: "cliente" | "robo"; desde: number; lidas?: Lidas; onLer?: (conversa: string, ate: number) => void }) {
+  const lidasAoAbrir = useRef(lidas);
   const [l, setL] = useState<Conversa[] | null>(null);
   const [erro, setErro] = useState(false);
   const [aberta, setAberta] = useState<string | null>(null);
@@ -60,23 +63,27 @@ export function Mensagens({ uid, de, desde }: { uid: string; de: "cliente" | "ro
         todas.push(...(data ?? []));
         if ((data ?? []).length < 1000) break;
       }
-      setL(porConversa(todas));
+      setL(porConversa(todas.filter(m => naoLida(m, lidasAoAbrir.current))));
     })();
     return () => { fim = true; };
   }, [uid, de, desde]);
   if (erro) return <Nada>Não consegui buscar as mensagens. Feche e abra de novo.</Nada>;
   if (!l) return <Nada>Buscando as mensagens…</Nada>;
   if (!l.length) return <Nada>{de === "robo" ? "Nenhuma resposta do robô para mostrar." : "Nenhuma mensagem para mostrar."}</Nada>;
+  const ultima = (c: Conversa) => c.msgs[c.msgs.length - 1];
+  const ver = l.filter(c => c.id === aberta || naoLida(ultima(c), lidas));
+  const lida = (c: Conversa) => onLer?.(c.id, Date.parse(ultima(c).criada_em));
+  if (!ver.length) return <Nada>Você já leu todas as mensagens.</Nada>;
   return (
     <>
-      <p className={`mb-2 text-sm ${APAGADO}`}>{l.length} {l.length === 1 ? "pessoa" : "pessoas"}. Clique no nome para ler.</p>
+      <p className={`mb-2 text-sm ${APAGADO}`}>{ver.length} {ver.length === 1 ? "pessoa" : "pessoas"}. Clique no nome para ler.{onLer && " Depois de lida, sai da lista."}</p>
       <Linhas>
-        {l.map(c => {
-          const ult = c.msgs[c.msgs.length - 1], sim = aberta === c.id;
+        {ver.map(c => {
+          const ult = ultima(c), sim = aberta === c.id;
           return (
             <li key={c.id} className="py-1">
               <div className="flex items-center gap-1">
-                <button type="button" aria-expanded={sim} onClick={() => setAberta(sim ? null : c.id)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-white/5">
+                <button type="button" aria-expanded={sim} onClick={() => { setAberta(sim ? null : c.id); if (!sim) lida(c); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-white/5">
                   <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${sim ? "" : "-rotate-90"} ${APAGADO}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{c.nome}</span>
@@ -84,7 +91,7 @@ export function Mensagens({ uid, de, desde }: { uid: string; de: "cliente" | "ro
                   </span>
                   <span className={`shrink-0 text-right text-xs tabular-nums ${APAGADO}`}>{hora(Date.parse(ult.criada_em))}<br />{c.msgs.length} {c.msgs.length === 1 ? "mensagem" : "mensagens"}</span>
                 </button>
-                {semPais(c.telefone) && <BotaoWhatsApp nome={c.nome} telefone={semPais(c.telefone)} />}
+                {semPais(c.telefone) && <span onClick={() => lida(c)}><BotaoWhatsApp nome={c.nome} telefone={semPais(c.telefone)} /></span>}
               </div>
               {sim && (
                 <ul className="mb-2 ml-8 space-y-1.5">

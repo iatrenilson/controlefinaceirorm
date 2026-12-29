@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porConversa, porDia, porHora, textoDaMensagem } from "./telaServidor";
+import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porConversa, porDia, porHora, textoDaMensagem, naoLida } from "./telaServidor";
 
 describe("tela Servidor", () => {
   it("o dia vira à meia-noite de Manaus", () => {
@@ -47,5 +47,16 @@ describe("tela Servidor", () => {
   });
   it("qual site está sendo lido", () => {
     expect(["sinarm", "sinarm: baixando o documento de novo", "sinarm lido", "login gov", null].map(lendoAgora)).toEqual(["sinarm", "sinarm", "portal", "portal", "portal"]);
+  });
+});
+
+describe("mensagem lida na Central", () => {
+  const m = (h: string, id = "a") => ({ criada_em: `2026-12-29T${h}:00Z`, whatsapp_conversas: { id } });
+  it("lida some; mensagem nova da mesma pessoa e as de outra pessoa continuam", () => {
+    const lidas = { a: Date.parse(m("10:00").criada_em) };
+    expect(naoLida(m("10:00"), lidas)).toBe(false);
+    expect(naoLida(m("10:01"), lidas)).toBe(true);
+    expect(naoLida(m("09:00", "b"), lidas)).toBe(true);
+    expect(naoLida(m("09:00"), undefined)).toBe(true);
   });
 });
