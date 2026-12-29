@@ -1,4 +1,4 @@
-import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle, MessagesSquare, QrCode } from "lucide-react";
+import { Landmark, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, User, Users, BarChart3, Timer, PieChart, Crown, RefreshCw, Clock, FileText, ClipboardList, Wallet, UserPlus, StickyNote, Coins, PiggyBank, MessageCircle, MessagesSquare, QrCode, Server } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -324,6 +324,15 @@ export function AppSidebar() {
                       <NavLink to="/whatsapp" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
                         <MessageCircle className="h-[18px] w-[18px]" />
                         <span>WhatsApp</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  {/* Servidor (2026-12-29): as consultas ao vivo, para deixar aberta no notebook */}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="Servidor">
+                      <NavLink to="/servidor" end activeClassName="bg-primary/10 text-primary font-medium border-l-2 border-primary">
+                        <Server className="h-[18px] w-[18px]" />
+                        <span>Servidor</span>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

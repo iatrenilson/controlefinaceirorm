@@ -69,6 +69,7 @@ const Anotacoes = pagina(() => import("./pages/Anotacoes"));
 const WhatsAppBot = pagina(() => import("./pages/WhatsAppBot"));
 const GruPix = pagina(() => import("./pages/GruPix"));
 const Atendimento = pagina(() => import("./pages/Atendimento"));
+const Servidor = pagina(() => import("./pages/Servidor"));
 const FinanceiroClientes = pagina(() => import("./pages/FinanceiroClientes"));
 const Cpa = pagina(() => import("./pages/Cpa"));
 const ImageToPdf = pagina(() => import("./pages/ImageToPdf"));
@@ -122,7 +123,8 @@ const AbrirEmAnotacoes = () => {
   useEffect(() => {
     if (loading || aberturaConferida) return;
     aberturaConferida = true;
-    if (!isAdmin || pathname === "/anotacoes" || search || hash) return;
+    // /servidor também não (2026-12-29): o notebook religado tem que voltar na tela dele
+    if (!isAdmin || pathname === "/anotacoes" || pathname === "/servidor" || search || hash) return;
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (nav?.type === "reload") return;
     if (Date.now() - ultimaVisita < 10 * 60000) return;
@@ -135,6 +137,7 @@ const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
   const { user, loading, isAdmin, isModerator, hasAccess, isTrialActive, isTrialExpired, hoursLeft, trialStartedAt } = useAppContext();
+  const { pathname } = useLocation();
   // conta parceira: o site instalado no celular dela leva o nome e a logo dela (2026-12-21)
   const marca = useMarca();
   useEffect(() => { if (user) usarAppDaMarca(marca); }, [user, marca]);
@@ -190,7 +193,8 @@ const ProtectedLayout = () => {
             <NotificationBell />
           </div>
           <PassarinhoDesatualizada />
-          <ConsultaGeralAoVivo />
+          {/* a tela Servidor já mostra a consulta: sem o quadro por cima */}
+          {pathname !== "/servidor" && <ConsultaGeralAoVivo />}
           <AbrirEmAnotacoes />
           <Suspense fallback={<Carregando />}>
           <Routes>
@@ -213,6 +217,7 @@ const ProtectedLayout = () => {
             <Route path="/whatsapp" element={<AdminRoute><WhatsAppBot /></AdminRoute>} />
             <Route path="/gru-pix" element={<GruPix />} />
             <Route path="/atendimento" element={<AdminRoute><Atendimento /></AdminRoute>} />
+            <Route path="/servidor" element={<AdminRoute><Servidor /></AdminRoute>} />
             <Route path="/financeiro-clientes" element={<FinanceiroClientes />} />
             <Route path="/cpa" element={<DelayRoute><Cpa /></DelayRoute>} />
             <Route path="/imagem-para-pdf" element={<ImageToPdf />} />

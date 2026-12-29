@@ -8,7 +8,7 @@ const CHAVE = "app_versao_tentada";
 const versaoAberta = () =>
   [...document.querySelectorAll<HTMLScriptElement>("script[src]")].map(s => s.src.match(ARQUIVO)?.[0]).find(Boolean);
 
-async function conferir() {
+export async function conferirVersao() {
   const aberta = versaoAberta();
   if (!aberta || !navigator.onLine) return;
   const r = await fetch(`${location.origin}/index.html`, { cache: "no-store" });
@@ -37,7 +37,7 @@ export function aoVoltarParaOApp(atualizar: () => void) {
 }
 
 export function manterAtualizado() {
-  const ver = () => { if (document.visibilityState === "visible") conferir().catch(() => {}); };
+  const ver = () => { if (document.visibilityState === "visible") conferirVersao().catch(() => {}); };
   ver();
   document.addEventListener("visibilitychange", ver);
   return () => document.removeEventListener("visibilitychange", ver);
