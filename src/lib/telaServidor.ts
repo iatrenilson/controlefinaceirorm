@@ -14,3 +14,47 @@ export function avisoDaConsulta(status: string, mensagem: string | null): string
   const curta = m.split(/;|\s\(/)[0].trim().slice(0, 90);
   return curta ? curta[0].toUpperCase() + curta.slice(1) : "Não deu certo";
 }
+
+// o que a Passarinho está lendo agora, pela anotação que ela grava no pedido enquanto consulta
+export const lendoAgora = (mensagem: string | null): "sinarm" | "portal" => /^sinarm(?! lido)/i.test(String(mensagem || "").trim()) ? "sinarm" : "portal";
+
+// avisos internos do WhatsApp (criptografia, grupo, apagada) não são mensagem de ninguém
+export const MENSAGEM_INTERNA = ["protocol", "e2e_notification", "notification_template", "gp2", "biz_content_placeholder", "ciphertext"];
+
+export type Coluna = { t: number; a: number; b: number };
+// últimas 24 horas, uma coluna por hora cheia (a última é a hora de agora)
+export function porHora(msgs: { de: string; criada_em: string }[], agora: number): Coluna[] {
+  const H = 3600000, fim = Math.floor(agora / H) * H;
+  const cols = Array.from({ length: 24 }, (_, i) => ({ t: fim - (23 - i) * H, a: 0, b: 0 }));
+  for (const m of msgs) {
+    const t = Date.parse(m.criada_em);
+    if (t > agora) continue; // marcada para depois
+    const c = cols[23 - (fim - Math.floor(t / H) * H) / H];
+    if (c) c[m.de === "cliente" ? "a" : "b"]++;
+  }
+  return cols;
+}
+// últimos 14 dias de Manaus: a = consultados, b = não consultados
+export function porDia(peds: { status: string; mensagem?: string | null; atualizado_em: string | null }[], agora: number): Coluna[] {
+  const D = 86400000, hoje = inicioDoDiaManaus(agora);
+  const cols = Array.from({ length: 14 }, (_, i) => ({ t: hoje - (13 - i) * D, a: 0, b: 0 }));
+  for (const p of peds) {
+    if (p.status !== "feito" && (p.status !== "erro" || p.mensagem === "consulta geral parada")) continue;
+    const c = cols[13 - (hoje - inicioDoDiaManaus(Date.parse(p.atualizado_em || ""))) / D];
+    if (c) c[p.status === "feito" ? "a" : "b"]++;
+  }
+  return cols;
+}
+
+export type Evento = { t: number; tipo: "ok" | "erro" | "pedido" | "cliente" | "robo" | "mudou" | "doc"; texto: string; vezes: number };
+// registro ao vivo: do mais novo para o mais antigo, juntando repetidos seguidos ("Fulano mandou mensagem ×4")
+export function juntarEventos(l: Omit<Evento, "vezes">[], agora: number, max = 40): Evento[] {
+  const r: Evento[] = [];
+  for (const e of l.filter(x => x.t && x.t <= agora + 60000).sort((x, y) => y.t - x.t)) {
+    const u = r[r.length - 1];
+    if (u && u.texto === e.texto) u.vezes++;
+    else if (r.length === max) break;
+    else r.push({ ...e, vezes: 1 });
+  }
+  return r;
+}
