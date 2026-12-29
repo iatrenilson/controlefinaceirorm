@@ -64,6 +64,11 @@ export const supabase = createClient<Database>(
   guardar: async (clienteId: string, protocolo: string, dataUrl: string, clubes?: object[]) =>
     (await import("@/lib/documentosPf")).guardarDocumento(clienteId, protocolo, dataUrl, clubes),
 };
+// Lista dos dias pagos em imagem, para a Passarinho mandar no WhatsApp (2026-12-29)
+(window as any).__passarinho_imagemLista = async (texto: string, nome: string) => {
+  const m = await import("@/lib/imagemLista").catch(() => null);
+  return m ? m.imagemDaLista(texto, nome) : null;
+};
 // Comprovante de Pix que chegou no WhatsApp (2026-12-29): a Passarinho entrega a foto ou o PDF e o site lê
 (window as any).__passarinho_lerPix = async (dataUrl: string) => {
   const m = await import("@/lib/lerPix").catch(() => null);

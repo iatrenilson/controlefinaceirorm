@@ -1,0 +1,11 @@
+import { describe, expect, it } from "vitest";
+import { listaDoTexto } from "./imagemLista";
+
+const T = "3x1.027,50💰\n1°. 31/12/2026   ✅\n2°. 01/01/2027   ❌\n3°. 02/01/2027   ⏳";
+describe("listaDoTexto", () => {
+  it("lê a mensagem feita no banco", () => expect(listaDoTexto(T, "Natanal")).toEqual({ nome: "Natanal", valor: 1027.5, primeiro: "2026-12-31", total: 3, pagos: ["2026-12-31"], x_ate: "2027-01-01" }));
+  it("texto diferente: não desenha (vai em texto)", () => {
+    expect(listaDoTexto("Olá, tudo bem?", "x")).toBeNull();
+    expect(listaDoTexto(T.replace("3x", "4x"), "x")).toBeNull();
+  });
+});
