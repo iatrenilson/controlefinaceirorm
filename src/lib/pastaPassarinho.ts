@@ -106,6 +106,8 @@ export async function atualizarNaPasta(versao: string, { clique = false, trocar 
     if (!clique) return null;
     ({ pasta, primeira } = await pastaCerta(await (window as any).showDirectoryPicker({ id: "passarinho", mode: "readwrite" })));
   }
+  // já gravada (a pessoa apertou F5 antes de a extensão se recarregar): não grava outra vez
+  if (!clique && (await manifestoDa(pasta))?.version === versao) return { pasta: pasta.name, primeira };
   const r = await fetch(`/passarinho/passarinho-chrome.zip?v=${versao}`, { cache: "no-store" });
   if (!r.ok) throw new Error("não consegui baixar a versão nova");
   await gravarArquivos(pasta, await abrirZip(await r.arrayBuffer()), versao);

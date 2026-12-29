@@ -17,6 +17,8 @@ export default function AtualizarPassarinho({ versao, automatico, temInstalada }
       // uma aba por vez: duas gravando juntas deixariam arquivo pela metade
       const r = await navigator.locks.request("passarinho-pasta", { ifAvailable: true }, async l => (l ? atualizarNaPasta(versao, o) : null));
       setRes(r); setDemorou(false); setEstado(r ? "feito" : "parado");
+      // pede para a extensão conferir a pasta já (Passarinho 10.49 em diante; antes ela confere a cada 30 s)
+      if (r) window.postMessage({ passarinho: "conferirVersao" }, location.origin);
     } catch (e) {
       setEstado("parado");
       const x = e as Error;
@@ -51,7 +53,12 @@ export default function AtualizarPassarinho({ versao, automatico, temInstalada }
         </ol>
       ) : demorou ? (
         <p>O Chrome ainda está na versão antiga. Ele pode estar usando outra pasta: <button type="button" className="font-semibold underline" onClick={() => rodar({ clique: true, trocar: true })}>escolher outra pasta</button>.</p>
-      ) : <p>A Passarinho se recarrega sozinha em até 1 minuto. Não precisa fazer nada.</p>}
+      ) : (
+        <p>
+          <button type="button" onClick={() => location.reload()} className="mr-1.5 rounded-md bg-amber-500 px-2 py-0.5 font-semibold text-black hover:bg-amber-400">Aperte F5</button>
+          para terminar. Se este aviso continuar, espere 1 minuto e aperte de novo.
+        </p>
+      )}
     </div>
   );
   return (
