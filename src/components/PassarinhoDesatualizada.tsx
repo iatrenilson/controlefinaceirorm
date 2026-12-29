@@ -54,7 +54,7 @@ export default function PassarinhoDesatualizada() {
           <li>Clique em <b>Baixar atualização</b>.</li>
           <li>Abra a pasta onde a Passarinho está instalada no computador (a mesma que foi escolhida em "Carregar sem compactação").</li>
           <li>Extraia o arquivo baixado <b>dentro dessa pasta</b> e escolha <b>Substituir os arquivos</b>.</li>
-          <li>Em até 1 minuto a Passarinho se atualiza sozinha e esta faixa some. Se não sumir, abra <b>chrome://extensions</b>, clique na setinha ↻ da Passarinho e aperte F5 aqui.</li>
+          <li>Aperte <b>F5</b> e esta faixa some. Se não sumir, espere 1 minuto e aperte de novo. Se continuar, abra <b>chrome://extensions</b>, clique na setinha ↻ da Passarinho e aperte F5 aqui.</li>
         </ol>
       )}
     </div>

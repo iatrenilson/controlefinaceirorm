@@ -75,7 +75,7 @@ export default function PassarinhoDownload() {
             <ol className="ml-4 list-decimal space-y-1 text-xs text-muted-foreground">
               <li>Abra a pasta onde a Passarinho está instalada no computador (a mesma escolhida em "Carregar sem compactação").</li>
               <li>Extraia o arquivo baixado <b>dentro dessa pasta</b> e escolha <b>Substituir os arquivos</b>.</li>
-              <li>Em até 1 minuto ela se atualiza sozinha. Se não, abra <b>chrome://extensions</b> e clique na setinha ↻ da Passarinho.</li>
+              <li>Aperte <b>F5</b> no site para terminar. Se não atualizar em 1 minuto, abra <b>chrome://extensions</b> e clique na setinha ↻ da Passarinho.</li>
               <li>Primeira instalação: extraia numa pasta nova, abra chrome://extensions, ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b> escolhendo essa pasta.</li>
             </ol>
           </>
