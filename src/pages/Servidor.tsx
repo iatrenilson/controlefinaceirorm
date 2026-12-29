@@ -13,7 +13,7 @@ import Colunas from "@/components/servidor/Colunas";
 import { dia, Gaveta, hora, Linhas, ListaCarteiras, ListaDocumentos, ListaEsperando, Mensagens, Nada } from "@/components/servidor/Detalhes";
 import { grupoDaSituacao, ordenarProcessos } from "@/components/ResultadoConsulta";
 import { conferirVersao } from "@/lib/atualizarApp";
-import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento, naoLida, type Lidas } from "@/lib/telaServidor";
+import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porDia, porHora, type Evento, conversasNovas, type Lidas } from "@/lib/telaServidor";
 
 const frase = (n: number, nome: string) => `${n} ${nome}${n === 1 ? "" : "s"}`;
 // as mesmas etapas e a mesma conta das caixinhas de Clientes Armas (clienteNaEtapa)
@@ -64,7 +64,7 @@ const EVENTO: Record<Evento["tipo"], { icone: typeof Check; cor: string }> = {
 
 export default function Servidor() {
   const { user } = useAppContext();
-  const { pedidos, pcs, situacoes, mudancas, msgs, esperando, geral, lidoEm, falhou, resposta, dif } = useServidor(user?.id);
+  const { pedidos, pcs, situacoes, mudancas, msgs, naoAbertas, esperando, geral, lidoEm, falhou, resposta, dif } = useServidor(user?.id);
   const [relogio, setRelogio] = useState(Date.now());
   const [cheia, setCheia] = useState(() => localStorage.getItem(TELA_CHEIA) === "1");
   const [aberto, setAberto] = useState<Detalhe | null>(null);
@@ -121,7 +121,7 @@ export default function Servidor() {
     .sort((a, b) => Number(emAndamento(b)) - Number(emAndamento(a)) || quando(b.pedido_em) - quando(a.pedido_em));
   const docsHoje = (geral?.docs ?? []).filter(d => quando(d.created_at) >= desde("documentos"));
   const esperandoVer = esperando?.filter(e => !limpo.vistos?.includes(marcaEsperando(e))) ?? null;
-  // leu a conversa: sai de "Mensagens recebidas" (o que é de outro dia não precisa ficar guardado)
+  // leu a conversa: sai de "Conversas novas" (o que é de outro dia não precisa ficar guardado)
   const lerConversa = (id: string, ate: number) => mudarLimpo(l => ({ ...l, lidas: { ...Object.fromEntries(Object.entries(l.lidas ?? {}).filter(([, t]) => t >= inicioHoje)), [id]: Math.max(ate, l.lidas?.[id] ?? 0) } }));
   const ligado = (p: { visto_em: string }) => agora - quando(p.visto_em) < 90000;
   const atendendo = pcs.filter(p => ligado(p) && p.atende);
@@ -133,9 +133,9 @@ export default function Servidor() {
   const zap = useMemo(() => {
     const t = minuto * 60000 + 59999, l = (msgs ?? []).filter(m => quando(m.criada_em) <= t && m.status !== "pendente" && m.status !== "erro");
     const h = l.filter(m => quando(m.criada_em) >= inicioDoDiaManaus(t));
-    return { horas: porHora(l, t), recebidas: h.filter(m => m.de === "cliente" && quando(m.criada_em) > (limpo.recebidas ?? 0) && naoLida(m, limpo.lidas)).length, robo: h.filter(m => m.de === "robo" && quando(m.criada_em) > (limpo.robo ?? 0)).length, voce: h.filter(m => m.de === "eu").length,
+    return { horas: porHora(l, t), recebidas: conversasNovas(h, (limpo.recebidas ?? 0) + 1, limpo.lidas, naoAbertas), robo: h.filter(m => m.de === "robo" && quando(m.criada_em) > (limpo.robo ?? 0)).length, voce: h.filter(m => m.de === "eu").length,
       ultima: Math.max(0, ...l.map(m => quando(m.criada_em))) };
-  }, [msgs, minuto, limpo.recebidas, limpo.robo, limpo.lidas]);
+  }, [msgs, naoAbertas, minuto, limpo.recebidas, limpo.robo, limpo.lidas]);
   const dias = useMemo(() => porDia(geral?.dias ?? [], minuto * 60000), [geral, minuto]);
   const etapas = useMemo(() => Object.fromEntries(ETAPAS.map(e => [e.id, (geral?.clientes ?? []).filter(c => clienteNaEtapa(c.status, geral?.lidas.get(c.id), e.id))])) as Record<EtapaCliente, Geral["clientes"]>, [geral]);
   const registro = useMemo(() => juntarEventos([
@@ -227,7 +227,7 @@ export default function Servidor() {
         <Numero aoClicar={() => setAberto("fila")} rotulo="Na fila" valor={v(fila.length)} />
         <Numero aoClicar={() => setAberto("problemas")} rotulo="Não consultados" valor={v(erros.length)} alerta={erros.length > 0} />
         <Numero aoClicar={() => setAberto("documentos")} rotulo="Documentos hoje" valor={v(geral && docsHoje.length)} />
-        <Numero aoClicar={() => setAberto("recebidas")} rotulo="Mensagens recebidas" valor={v(msgs && zap.recebidas)} />
+        <Numero aoClicar={() => setAberto("recebidas")} rotulo="Conversas novas" valor={v(msgs && zap.recebidas)} />
         <Numero aoClicar={() => setAberto("robo")} rotulo="Respostas do robô" valor={v(msgs && zap.robo)} />
         <Numero aoClicar={() => setAberto("esperando")} rotulo="Esperando você" valor={v(esperandoVer?.length)} alerta={!!esperandoVer?.length} />
         <Numero aoClicar={() => setAberto("carteiras")} rotulo="Carteiras pagas" valor={geral ? `${v(geral.pagas)} de ${v(geral.carteiras)}` : "–"} />
@@ -363,7 +363,7 @@ export default function Servidor() {
               <span className="shrink-0 text-xs tabular-nums text-[#94a1ab]">{p.automatico ? "Consulta geral" : "Pedido do cliente"} · {hora(quando(p.pedido_em))}</span>
             </li>))}</Linhas> : <Nada>Fila vazia.</Nada>],
           documentos: ["Documentos hoje", "Entraram nas carteiras. Clique para abrir", <ListaDocumentos docs={docsHoje} />],
-          recebidas: ["Mensagens recebidas hoje", "O que os clientes escreveram", <Mensagens key={voltas} uid={user.id} de="cliente" desde={desde("recebidas")} lidas={limpo.lidas ?? {}} onLer={lerConversa} />],
+          recebidas: ["Conversas novas hoje", "Quem escreveu e você ainda não abriu", <Mensagens key={voltas} uid={user.id} de="cliente" desde={desde("recebidas")} lidas={limpo.lidas ?? {}} naoAbertas={naoAbertas} onLer={lerConversa} />],
           robo: ["Respostas do robô hoje", "O que o robô escreveu, e para quem", <Mensagens uid={user.id} de="robo" desde={desde("robo")} />],
           esperando: ["Esperando você", "Só receberam resposta automática. Quem espera há mais tempo em cima", <ListaEsperando lista={esperandoVer ?? []} haQuanto={iso => haQuanto(agora - quando(iso))} />],
           carteiras: ["Carteiras pagas", "Quem vence primeiro em cima", <ListaCarteiras uid={user.id} />],

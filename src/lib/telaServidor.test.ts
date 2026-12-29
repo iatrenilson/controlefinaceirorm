@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porConversa, porDia, porHora, textoDaMensagem, naoLida } from "./telaServidor";
+import { avisoDaConsulta, inicioDoDiaManaus, juntarEventos, lendoAgora, porConversa, porDia, porHora, textoDaMensagem, naoLida, conversasNovas } from "./telaServidor";
 
 describe("tela Servidor", () => {
   it("o dia vira à meia-noite de Manaus", () => {
@@ -59,4 +59,17 @@ describe("mensagem lida na Central", () => {
     expect(naoLida(m("09:00", "b"), lidas)).toBe(true);
     expect(naoLida(m("09:00"), undefined)).toBe(true);
   });
+});
+
+describe("conversasNovas", () => {
+  const m = (id: string, h: string, de = "cliente") => ({ de, criada_em: `2026-12-29T${h}:00Z`, whatsapp_conversas: { id } });
+  const l = [m("a", "10:00"), m("a", "10:01"), m("a", "10:02"), m("b", "11:00"), m("c", "09:00", "robo")];
+  it("conta uma por pessoa, não por mensagem", () => expect(conversasNovas(l, 0, {}, null)).toBe(2));
+  it("abriu na Central ou no WhatsApp: some uma", () => {
+    expect(conversasNovas(l, 0, { a: Date.parse("2026-12-29T10:02:00Z") }, null)).toBe(1);
+    expect(conversasNovas(l, 0, {}, new Set(["a"]))).toBe(1);
+    expect(conversasNovas(l, 0, {}, new Set())).toBe(0);
+  });
+  it("mensagem nova depois de lida volta a contar", () => expect(conversasNovas(l, 0, { a: Date.parse("2026-12-29T10:01:00Z") }, null)).toBe(2));
+  it("antes do Limpar não conta", () => expect(conversasNovas(l, Date.parse("2026-12-29T10:30:00Z"), {}, null)).toBe(1));
 });

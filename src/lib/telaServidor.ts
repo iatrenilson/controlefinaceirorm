@@ -73,6 +73,12 @@ export type Conversa = { id: string; nome: string; telefone: string; msgs: MsgLi
 // até que mensagem de cada pessoa o usuário já leu na Central (clicou no nome): id da conversa → hora da última lida
 export type Lidas = Record<string, number>;
 export const naoLida = (m: { criada_em: string; whatsapp_conversas: { id: string } | null }, lidas: Lidas | undefined) => Date.parse(m.criada_em) > (lidas?.[m.whatsapp_conversas?.id || "?"] ?? 0);
+// "Conversas novas" (2026-12-29, o usuário: "cada conversa aparece um; abriu a conversa, um some"): uma por pessoa que
+// escreveu depois de "desde" e que ele ainda não abriu, nem na Central (lidas) nem no WhatsApp (fora de naoAbertas)
+export function conversasNovas(msgs: { de: string; criada_em: string; whatsapp_conversas: { id: string } | null }[], desde: number, lidas: Lidas | undefined, naoAbertas: Set<string> | null): number {
+  return new Set(msgs.filter(m => m.de === "cliente" && Date.parse(m.criada_em) >= desde && naoLida(m, lidas)
+    && (!naoAbertas || naoAbertas.has(m.whatsapp_conversas?.id || "?"))).map(m => m.whatsapp_conversas?.id || "?")).size;
+}
 // uma linha por pessoa, quem falou por último em cima; as mensagens de cada uma na ordem em que chegaram
 export function porConversa(msgs: MsgLida[]): Conversa[] {
   const m = new Map<string, Conversa>();

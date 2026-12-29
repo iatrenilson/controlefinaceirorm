@@ -38,6 +38,7 @@ export function useServidor(uid: string | undefined) {
   const [situacoes, setSituacoes] = useState<Record<string, ProcessoLido[]>>({});
   const [mudancas, setMudancas] = useState<Mudanca[] | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
+  const [naoAbertas, setNaoAbertas] = useState<Set<string> | null>(null);
   const [esperando, setEsperando] = useState<Esperando[] | null>(null);
   const [geral, setGeral] = useState<Geral | null>(null);
   const [lidoEm, setLidoEm] = useState(0);
@@ -122,6 +123,14 @@ export function useServidor(uid: string | undefined) {
       return 30000;
     };
 
+    // conversas que ele ainda não abriu (a Passarinho avisa quando ele abre no WhatsApp)
+    const abertas = async () => {
+      const { data, error } = await tab("whatsapp_conversas").select("id").eq("owner_id", uid).gt("nao_lidas", 0)
+        .gte("ultima_em", iso(base() - 2 * DIA)).limit(1000);
+      if (!fim && !error) setNaoAbertas(new Set((data ?? []).map((c: { id: string }) => c.id)));
+      return error ? 30000 : 10000;
+    };
+
     const resto = async () => {
       const agora = iso(base());
       const contar = (t: string) => tab(t).select("id", { count: "exact", head: true }).eq("owner_id", uid);
@@ -141,9 +150,9 @@ export function useServidor(uid: string | undefined) {
       return 5 * 60000;
     };
 
-    const paradas = [fila, zap, resto].map(f => repetir(f, parou));
+    const paradas = [fila, zap, abertas, resto].map(f => repetir(f, parou));
     return () => { fim = true; paradas.forEach(p => p()); };
   }, [uid]);
 
-  return { pedidos, pcs, situacoes, mudancas, msgs, esperando, geral, lidoEm, falhou, resposta, dif };
+  return { pedidos, pcs, situacoes, mudancas, msgs, naoAbertas, esperando, geral, lidoEm, falhou, resposta, dif };
 }

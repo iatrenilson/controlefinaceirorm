@@ -44,7 +44,7 @@ export const Linhas = ({ children }: { children: React.ReactNode }) => <ul class
 // mensagens de hoje (recebidas ou do robô), uma linha por pessoa; o clique abre o que foi escrito
 // lidas/onLer (só nas recebidas, 2026-12-29, o usuário: "eu li, não precisa mais estar ali"): abrir o nome já conta como
 // lida; a pessoa sai da lista quando ele fecha o nome ou abre outro, e volta se mandar mensagem nova
-export function Mensagens({ uid, de, desde, lidas, onLer }: { uid: string; de: "cliente" | "robo"; desde: number; lidas?: Lidas; onLer?: (conversa: string, ate: number) => void }) {
+export function Mensagens({ uid, de, desde, lidas, naoAbertas, onLer }: { uid: string; de: "cliente" | "robo"; desde: number; lidas?: Lidas; naoAbertas?: Set<string> | null; onLer?: (conversa: string, ate: number) => void }) {
   const lidasAoAbrir = useRef(lidas);
   const [l, setL] = useState<Conversa[] | null>(null);
   const [erro, setErro] = useState(false);
@@ -71,9 +71,9 @@ export function Mensagens({ uid, de, desde, lidas, onLer }: { uid: string; de: "
   if (!l) return <Nada>Buscando as mensagens…</Nada>;
   if (!l.length) return <Nada>{de === "robo" ? "Nenhuma resposta do robô para mostrar." : "Nenhuma mensagem para mostrar."}</Nada>;
   const ultima = (c: Conversa) => c.msgs[c.msgs.length - 1];
-  const ver = l.filter(c => c.id === aberta || naoLida(ultima(c), lidas));
+  const ver = l.filter(c => c.id === aberta || (naoLida(ultima(c), lidas) && (!naoAbertas || naoAbertas.has(c.id))));
   const lida = (c: Conversa) => onLer?.(c.id, Date.parse(ultima(c).criada_em));
-  if (!ver.length) return <Nada>Você já leu todas as mensagens.</Nada>;
+  if (!ver.length) return <Nada>Você já abriu todas as conversas.</Nada>;
   return (
     <>
       <p className={`mb-2 text-sm ${APAGADO}`}>{ver.length} {ver.length === 1 ? "pessoa" : "pessoas"}. Clique no nome para ler.{onLer && " Depois de lida, sai da lista."}</p>
