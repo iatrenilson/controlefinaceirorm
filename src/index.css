@@ -182,9 +182,9 @@
   }
 }
 
-/* Fichas de Clientes Armas (2026-12-29): no máximo 5 por linha e, no computador, sempre 5: a ficha encolhe junto com a
+/* Fichas de Clientes Armas (2026-12-29): no máximo 4 por linha e, no computador, sempre 4 (eram 5; ele preferiu 4): a ficha encolhe junto com a
    janela. Ficha estreita esconde a logo do Sinarm e aperta os ícones, para caberem os 7. */
-.grade-fichas { grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 168px), calc((100% - 3rem) / 5)), 1fr)); }
+.grade-fichas { grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 168px), calc((100% - 2.25rem) / 4)), 1fr)); }
 @media (max-width: 767px) { .grade-fichas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); } }
 .ficha-cliente { container-type: inline-size; }
 @container (max-width: 258px) {

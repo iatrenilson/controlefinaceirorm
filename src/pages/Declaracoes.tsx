@@ -3668,7 +3668,7 @@ export default function Declaracoes() {
                   </div>
                 </div>
               ) : viewMode === "grid" ? (
-                /* sempre 5 por linha no computador: a ficha encolhe com a janela (2026-12-29, o usuário mexia no zoom para caber) */
+                /* sempre 4 por linha no computador: a ficha encolhe com a janela (2026-12-29, o usuário mexia no zoom para caber) */
                 <div className="grade-fichas grid gap-3">
                   {[...clientes].filter(c => casaComBusca(c.nome, c.cpf, buscaCliente, c.telefone)  && doResponsavel(c) && daOrigem(c) && (!filtroEtapa || naEtapa(c, filtroEtapa)) && (!filtroStatusBadge || estaNa(c, filtroStatusBadge))).sort(ordemDosClientes).map(c => (
                     <ArrastarArquivo key={c.id} varios aceitar=".pdf,application/pdf,image/*" onArquivos={fs => soltarNoCliente(c, fs)}
