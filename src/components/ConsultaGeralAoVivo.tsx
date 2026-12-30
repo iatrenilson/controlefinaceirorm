@@ -147,8 +147,8 @@ export default function ConsultaGeralAoVivo() {
         <div className="px-3 py-2 space-y-2">
           {!acabou && semComputador && (
             <div className="text-xs rounded-md bg-red-500/10 border border-red-400/40 px-2 py-1.5 text-red-200">
-              ⚠️ O computador que ia fazer esta consulta está desligado ou sem o Chrome aberto. Para fazer neste aqui, aperte
-              Consultar todos de novo.
+              ⚠️ O computador que ia fazer esta consulta está desligado ou sem o Chrome aberto. Ligue ele, ou aperte
+              Consultar todos de novo e escolha outro.
             </div>
           )}
           {rodando && (

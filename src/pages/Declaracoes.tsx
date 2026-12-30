@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { OndeConsultar, type Destino } from "@/components/OndeConsultar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { clienteNaEtapa, situacoesLidas, type SituacaoLida, desistiuDaTaxa, esperandoDocumento, naOrdemDeEntrada } from "@/lib/situacaoProcesso";
 import { Calendar } from "@/components/ui/calendar";
@@ -2190,7 +2191,11 @@ export default function Declaracoes() {
   // "Consultar todos os processos" (2026-11-27): põe na fila da Passarinho um pedido "automatico" para cada cliente com
   // processo em andamento e login gov no cadastro (a mesma regra da consulta do dia, criarConsultaGeral em site-funcs.js
   // da extensão). Os pedidos dos próprios clientes continuam passando na frente.
-  const consultarTodos = async () => {
+  // Em qual computador: o usuário escolhe em OndeConsultar, Servidor ou este (2026-12-30)
+  const [ondeConsultar, setOndeConsultar] = useState(false);
+  const consultarTodos = async ({ maquina, nome, aqui }: Destino) => {
+    setOndeConsultar(false);
+    const quem = aqui ? "este computador" : `o ${nome}`;
     const FINAL = /^(deferid|indeferid|cancelad|arquivad|conclu|finalizad|encerrad|desistid)/i;
     const tid = sonnerToast.loading("Montando a lista de consultas…");
     try {
@@ -2199,27 +2204,21 @@ export default function Declaracoes() {
       const aConsultar = ((procs ?? []) as any[])
         .filter(p => p.status && (!FINAL.test(String(p.status).trim()) || esperandoDocumento(p)) && !/rascunho/i.test(p.descricao || "") && !desistiuDaTaxa(p));
       const andamento = new Set(aConsultar.map(p => p.cliente_id as string));
-      // quem consulta é o computador onde o botão foi apertado, e só ele (2026-12-28, o usuário pediu). Sem a Passarinho
-      // aqui (celular), fica sem marca e atende quem está com a chave Pedidos ligada
-      const maquina = (document.documentElement.dataset.passarinho && localStorage.getItem("passarinhoMaquina")) || null;
-      // o que já esperava na fila (ex.: pedido no notebook, que desligou) passa para este computador
-      let passaram = 0;
-      if (maquina) {
-        const { data: vieram, error: e1 } = await supabase.from("pedidos_atualizacao" as any).update({ maquina } as any)
-          .eq("automatico", true).eq("status", "pendente").or(`maquina.is.null,maquina.neq.${maquina}`).in("cliente_id", clientes.map(c => c.id)).select("id");
-        if (e1) throw e1;
-        passaram = vieram?.length ?? 0;
-      }
+      // quem consulta é só o computador escolhido; o que já esperava na fila de outro passa para ele
+      const { data: vieram, error: e1 } = await supabase.from("pedidos_atualizacao" as any).update({ maquina } as any)
+        .eq("automatico", true).eq("status", "pendente").or(`maquina.is.null,maquina.neq.${maquina}`).in("cliente_id", clientes.map(c => c.id)).select("id");
+      if (e1) throw e1;
+      const passaram = vieram?.length ?? 0;
       const { data: fila } = await supabase.from("pedidos_atualizacao" as any).select("cliente_id").in("status", ["pendente", "rodando"]);
       for (const f of (fila ?? []) as any[]) andamento.delete(f.cliente_id);
       // etiqueta "Concluído" = nada mais a consultar; só aparece se o próprio cliente pedir pelo app (2026-12-16, o usuário)
       const com = clientes.filter(c => andamento.has(c.id) && c.status !== "completo" && c.cpf && c.senhaGov).map(c => ({ cliente_id: c.id, automatico: true, maquina }));
-      if (!com.length && passaram) { sonnerToast.success(`${passaram} cliente(s) que esperavam em outro computador agora serão consultados neste.`); return; }
+      if (!com.length && passaram) { sonnerToast.success(`${passaram} cliente(s) que já esperavam na fila: agora quem consulta é ${quem}.`); return; }
       if (!com.length) { sonnerToast.info("Nenhum processo em andamento para consultar (ou já estão na fila)."); return; }
       const { error: e2 } = await supabase.from("pedidos_atualizacao" as any).insert(naOrdemDeEntrada(com, aConsultar) as any);
       if (e2) throw e2;
       // o andamento aparece no quadro "Consulta geral" da tela (ConsultaGeralAoVivo); no sino só chega o resumo do fim
-      sonnerToast.success(`${com.length} cliente(s) na fila. ${maquina ? "Este computador" : "O computador com a chave Pedidos ligada"} consulta um por vez (cerca de 1 a 2 minutos cada), com o Chrome e este site abertos. O andamento aparece no quadro do canto da tela.`);
+      sonnerToast.success(`${com.length + passaram} cliente(s) na fila. ${aqui ? "Este computador consulta um por vez (cerca de 1 a 2 minutos cada). Deixe o Chrome e este site abertos." : `O ${nome} consulta um por vez (cerca de 1 a 2 minutos cada). Pode fechar esta tela: acompanhe em Servidor, e o resumo chega no sino.`}`, { duration: 9000 });
     } catch (e) {
       sonnerToast.error("Não deu para montar a consulta: " + (e instanceof Error ? e.message : String((e as any)?.message ?? e)));
     } finally { sonnerToast.dismiss(tid); }
@@ -3413,6 +3412,7 @@ export default function Declaracoes() {
         )}
       </DialogContent>
     </Dialog>
+    {ondeConsultar && <OndeConsultar onEscolher={consultarTodos} onFechar={() => setOndeConsultar(false)} />}
     {docsTodos && <DocsTodosModal nomeCliente={docsTodos.nome} docs={docsTodos.docs} onClose={() => setDocsTodos(null)} />}
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-[1500px] mx-auto space-y-6">
@@ -3506,7 +3506,7 @@ export default function Declaracoes() {
                 </>
               )}
               {isAdmin && clientes.length > 0 && (
-                <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-sky-400/40 text-sky-300" onClick={consultarTodos}
+                <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-sky-400/40 text-sky-300" onClick={() => setOndeConsultar(true)}
                   title="A Passarinho consulta no Portal PF (e no Sinarm CAC) todos os clientes com processo em andamento">
                   <Search className="h-3.5 w-3.5" />Consultar todos os processos
                 </Button>
