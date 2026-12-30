@@ -2,7 +2,7 @@
 // (função comprovante_registrar). O arquivo não é guardado.
 import { carregarImagem, carregarScript, escalarParaOCR, PDFJS, PDFJS_WORKER, TESSERACT, textoEPaginasDoPDF } from "@/lib/lerDocumento";
 
-export interface DadosPix { pix: boolean; valor?: number; txid?: string; agendado: boolean; texto: string; }
+export interface DadosPix { pix: boolean; valor?: number; txid?: string; agendado: boolean; texto: string; leuTudo?: boolean; }
 
 const numero = (s: string) => Number(s.replace(/\s/g, "").replace(/\./g, "").replace(",", "."));
 
@@ -20,6 +20,12 @@ export function extrairPix(texto: string): DadosPix {
   return { pix: pix && (!!valor || !!txid), valor, txid, agendado, texto: texto.slice(0, 3000) };
 }
 
+// fica com a leitura melhor, mas guarda o texto de todas: o banco só ignora a foto se em nenhuma delas apareceu sinal de
+// pagamento (2026-12-30). "leuTudo" diz ao banco que o texto está completo; aba antiga do site não manda isso
+export function juntar(melhor: DadosPix, d: DadosPix): DadosPix {
+  const base = nota(d) > nota(melhor) ? { ...d, agendado: d.agendado || melhor.agendado } : melhor;
+  return { ...base, texto: (melhor.texto + "\n" + d.texto).slice(0, 15000), leuTudo: true };
+}
 const nota = (d: DadosPix) => Number(d.pix) + Number(!!d.valor) + Number(!!d.txid) * 2;
 
 export async function lerComprovantePix(arquivo: Blob): Promise<DadosPix> {
@@ -29,7 +35,7 @@ export async function lerComprovantePix(arquivo: Blob): Promise<DadosPix> {
     if (arquivo.type === "application/pdf") {
       const bytes = new Uint8Array(await arquivo.arrayBuffer());
       const pdfjs = await carregarScript(PDFJS, "pdfjsLib").then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return lib; });
-      melhor = extrairPix((await textoEPaginasDoPDF(pdfjs, bytes.slice(), false)).texto);
+      melhor = juntar(melhor, extrairPix((await textoEPaginasDoPDF(pdfjs, bytes.slice(), false)).texto));
       if (nota(melhor) === 4) return melhor;
       imagens = (await textoEPaginasDoPDF(pdfjs, bytes.slice(), true)).paginas;
     } else {
@@ -42,8 +48,7 @@ export async function lerComprovantePix(arquivo: Blob): Promise<DadosPix> {
       for (const img of imagens) for (const [psm, grande] of [["3", false], ["6", false], ["6", true], ["4", true]] as const) {
         await worker.setParameters({ tessedit_pageseg_mode: psm });
         const fonte = grande || img instanceof HTMLCanvasElement ? escalarParaOCR(img) : img;
-        const d = extrairPix((await worker.recognize(fonte)).data.text);
-        if (nota(d) > nota(melhor)) melhor = { ...d, texto: (melhor.texto + "\n" + d.texto).slice(0, 6000), agendado: d.agendado || melhor.agendado };
+        melhor = juntar(melhor, extrairPix((await worker.recognize(fonte)).data.text));
         if (nota(melhor) === 4) return melhor;
       }
     } finally { await worker.terminate(); }
