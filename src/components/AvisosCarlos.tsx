@@ -1,4 +1,4 @@
-// Cobrança automática dos empréstimos no WhatsApp (2026-12-27): avisos diários para o Carlos (Natanal, Erlon e o valor fixo
+// Cobrança automática dos empréstimos no WhatsApp (2026-12-27): avisos diários para o Carlos (Natanael, Erlon e o valor fixo
 // dos clientes já inclusos na diária) e a lista do que vai sair nos próximos dias. Quem é cobrado é o botão de cada cliente
 // (clientes.cobrar_whats). O envio é feito no banco: supabase/migrations/20261227010000_cobranca_emprestimos.sql
 import { useEffect, useState } from "react";
@@ -17,7 +17,7 @@ import { getSafeErrorMessage } from "@/lib/safe-error";
 // a cobrança sai pelo WhatsApp da Passarinho: só esta conta tem
 export const CONTA_COBRANCA = "20021508-9edb-4f51-868d-75ebb2ae0215";
 // a diária destes dois vai para o Carlos, não para o cliente (a mesma regra está no banco)
-export const vaiParaCarlos = (nome: string) => /^\s*(natanal|erlon)\b.*carlos/i.test(nome);
+export const vaiParaCarlos = (nome: string) => /^\s*(natana?e?l|erlon)\b.*carlos/i.test(nome);
 export const telefoneOk = (t: string) => /^(55)?\d{10,11}$/.test(t.replace(/\D/g, "").replace(/^0+/, ""));
 
 type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string; hora: number };
