@@ -1,3 +1,4 @@
+import { lerDias, novaValidade } from "@/lib/diasCarteira";
 import { useEffect, useRef, useState } from "react";
 import { PedidosRenovacao } from "@/components/PedidosRenovacao";
 import { useSearchParams } from "react-router-dom";
@@ -683,22 +684,28 @@ export default function CarteiraDIgital() {
     const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
     if (error) toast.error("Não consegui liberar: " + error.message); else { toast.success("Carteira liberada até " + novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })); load(); }
   };
-  // dias à mão (2026-12-20, o usuário: "uma forma de dias manual para dar mais alguns dias"): soma ao que já tem
-  const darDias = async (c: CartCliente) => {
-    const txt = prompt(`Quantos dias dar para a carteira de ${c.nome}?`, "7");
-    if (txt === null) return;
-    const dias = parseInt(txt.replace(/\D/g, ""), 10);
-    if (!dias || dias < 1 || dias > 400) { toast.error("Digite um número de dias (1 a 400)."); return; }
-    const base = c.paga_ate && new Date(c.paga_ate) > new Date() ? new Date(c.paga_ate) : new Date();
-    const novo = new Date(base.getTime() + dias * 86400000);
-    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
-    if (error) toast.error("Não consegui salvar: " + error.message);
-    else { toast.success(`+${dias} ${dias === 1 ? "dia" : "dias"}: carteira liberada até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}`); load(); }
+  // dias à mão (2026-12-20, o usuário: "uma forma de dias manual"; 2026-12-30: também tirar e zerar)
+  const gravarDias = async (c: CartCliente, novo: Date | null) => {
+    const { data, error } = await supabase.from("carteira_clientes").update({ paga_ate: novo?.toISOString() ?? null } as never).eq("id", c.id).select("id");
+    if (error || !data?.length) { toast.error("Não consegui salvar" + (error ? ": " + error.message : ". Entre de novo na sua conta e tente outra vez.")); return; }
+    toast.success(novo ? `Carteira paga até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}` : "Dias zerados. A carteira ficou só com a consulta do processo.");
+    load();
   };
-  const bloquear = async (c: CartCliente) => {
-    if (!confirm(`Bloquear a carteira de ${c.nome}? Ela fica só com a consulta do processo até pagar.`)) return;
-    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: null } as never).eq("id", c.id);
-    if (error) toast.error("Não consegui bloquear: " + error.message); else { toast.success("Carteira bloqueada"); load(); }
+  const zerarDias = async (c: CartCliente) => {
+    // cartão todo mês: zerar os dias não desliga a cobrança
+    const { data: cartao } = await supabase.from("carteira_assinaturas" as never).select("id").eq("carteira_id", c.id).eq("status", "authorized").limit(1);
+    const aviso = (cartao as unknown[] | null)?.length ? "\n\nATENÇÃO: este cliente tem cartão cadastrado, e o cartão continua sendo cobrado. Para parar, a renovação precisa ser cancelada em \"Meus dados\", na carteira dele." : "";
+    if (!confirm(`Zerar os dias de ${c.nome}? A carteira fica só com a consulta do processo até pagar de novo.${aviso}`)) return;
+    await gravarDias(c, null);
+  };
+  const mudarDias = async (c: CartCliente) => {
+    const resta = c.paga_ate ? Math.max(0, Math.ceil((Date.parse(c.paga_ate) - Date.now()) / 86400000)) : 0;
+    const txt = prompt(`${c.nome} tem ${resta} ${resta === 1 ? "dia" : "dias"}.\n\nQuantos dias dar?\n7 = dá 7 dias\n-7 = tira 7 dias\n0 = zera`, "7");
+    if (txt === null) return;
+    const dias = lerDias(txt);
+    if (dias === null) { toast.error("Digite só o número de dias, até 400. Exemplo: 7, -7 ou 0."); return; }
+    const novo = novaValidade(c.paga_ate, dias);
+    if (!novo) await zerarDias(c); else await gravarDias(c, novo);
   };
 
   const load = async () => {
@@ -889,8 +896,8 @@ export default function CarteiraDIgital() {
                         {guias > 1 && <DropdownMenuItem onSelect={() => setDialog(c)}>Mudar a ordem das guias</DropdownMenuItem>}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onSelect={() => liberar30(c)}>Liberar mais 30 dias</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => darDias(c)}>Liberar outros dias…</DropdownMenuItem>
-                        {paga && <DropdownMenuItem onSelect={() => bloquear(c)}>Bloquear a carteira</DropdownMenuItem>}
+                        <DropdownMenuItem onSelect={() => mudarDias(c)}>Dar ou tirar dias…</DropdownMenuItem>
+                        {paga && <DropdownMenuItem onSelect={() => zerarDias(c)}>Zerar os dias</DropdownMenuItem>}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onSelect={() => handleDelete(c.id)} className="text-red-400 focus:text-red-400">Excluir cliente</DropdownMenuItem>
                       </DropdownMenuContent>
