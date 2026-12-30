@@ -112,6 +112,12 @@ async function enfileirar(owner, numero, nome, textos, quando, tipo = "chat") {
   await sb("whatsapp_mensagens", { method: "POST", body: JSON.stringify(linhas) });
 }
 
+// renovação automática no cartão (2026-12-30): confere as cobranças no Mercado Pago antes de cobrar alguém pelo WhatsApp
+if (!SIMULAR) {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/create-payment`, { method: "POST", headers: { apikey: CHAVE, "Content-Type": "application/json" }, body: JSON.stringify({ conferir_assinaturas: true }) }).then(x => x.json()).catch(() => null);
+  console.log(r?.ok ? `Cartão todo mês: ${r.ativas} ativa(s), ${r.liberou} renovação(ões) agora.` : "Cartão todo mês: não consegui conferir agora.");
+}
+
 // só enfileira com o WhatsApp Web aberto e conectado (sinal da Passarinho a cada minuto): com o computador desligado as
 // mensagens acumulariam e sairiam todas juntas quando ligasse (risco de bloqueio). A próxima rodada tenta de novo.
 const st = (await sb("app_config?select=valor&chave=eq.whatsapp_status"))[0]?.valor;
@@ -125,6 +131,7 @@ if (!admins.length) { console.log("Nenhuma conta admin."); process.exit(0); }
 // Tudo sai pelo WhatsApp da Passarinho (fila da conta admin), que é quem recebe o Pix.
 const PASSARINHO = admins.includes("20021508-9edb-4f51-868d-75ebb2ae0215") ? "20021508-9edb-4f51-868d-75ebb2ae0215" : admins[0];
 const carteiras = await sb(`carteira_clientes?select=id,codigo,nome,telefone,cpf,owner_id,paga_ate,pagamentos`);
+const noCartao = new Set((await sb(`carteira_assinaturas?select=carteira_id&status=eq.authorized`)).map(a => a.carteira_id));
 const feitas = new Set((await sb(`carteira_cobrancas?select=carteira_id,etapa,referencia`)).map(c => `${c.carteira_id}|${c.etapa}|${c.referencia}`));
 const linhasOferta = await sb(`carteira_cobrancas?select=carteira_id,referencia&etapa=eq.oferta`);
 const ofertadas = new Set(linhasOferta.map(c => c.carteira_id));
@@ -155,6 +162,8 @@ for (const c of carteiras) {
     const venc = diaManaus(new Date(c.paga_ate));
     const falta = diasEntre(HOJE, venc);
     const etapa = falta >= 1 && falta <= 3 ? "antes" : falta === 0 ? "dia" : falta <= -3 && falta >= -6 ? "depois" : null;
+    // cartão todo mês: não pede Pix a quem vai ser cobrado sozinho; só avisa se a cobrança falhou e a carteira venceu
+    if (noCartao.has(c.id) && etapa !== "depois") continue;
     if (!etapa || feitas.has(`${c.id}|${etapa}|${venc}`)) continue;
     if (!numero) { cont.semTelefone++; continue; }
     try {

@@ -38,7 +38,7 @@ jobs:
             cac_cadastros:id gru_pix:id colaboradores:id clientes_historico:id wallets:user_id
             # 29/12/2026: Anotações, CPA e ajustes (app_config), listas do Pix, cartão, conversas do WhatsApp
             app_config:chave laudo_config:key cartao_itens:id cartao_pagamentos:id bank_balances:id
-            listas_diarias:cliente_id comprovantes_pix:id emprestimo_cobranca_config:user_id emprestimo_cobrancas:chave,dia
+            listas_diarias:cliente_id carteira_assinaturas:id comprovantes_pix:id emprestimo_cobranca_config:user_id emprestimo_cobrancas:chave,dia
             carteira_apelidos:ref processos_arquivados:owner_id,protocolo whatsapp_conversas:id whatsapp_mensagens:id
           )
 

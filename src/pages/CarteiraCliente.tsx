@@ -1,3 +1,4 @@
+import { AssinarCartao, ConferirVolta, RenovacaoAutomatica } from "@/components/RenovacaoCartao";
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Bell, Trash2 } from "lucide-react";
@@ -31,7 +32,7 @@ const TIPOS = [
 
 interface CartDoc { id?: string; tipo: string; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number; }
 // deferidos: processos que mudaram para Deferido nos últimos 2 dias (get_carteira_v2); ficam no sininho e somem sozinhos
-interface CarteiraData { id: string; nome: string; cpf?: string; telefone?: string; cpf_informado?: string; tem_gov?: boolean; pago?: boolean; paga_ate?: string | null; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
+interface CarteiraData { id: string; nome: string; cpf?: string; telefone?: string; cpf_informado?: string; tem_gov?: boolean; pago?: boolean; paga_ate?: string | null; assinatura?: string | null; acompanhamento?: string | null; deferidos?: { id: string; servico: string | null; quando: string }[]; docs: CartDoc[]; }
 
 function publicUrl(path: string) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -623,7 +624,7 @@ export default function CarteiraCliente() {
               <p style={{ color:GOLD, fontSize:10, margin:"0 0 4px", textTransform:"uppercase", letterSpacing:"0.18em", fontWeight:700, fontFamily:FONT }}>✦ CAC em Dia</p>
               <h1 style={{ color:FG, fontSize:24, fontWeight:800, margin:0, fontFamily:FONT }}>{primeiroNome(data.nome)}</h1>
               <p style={{ color:FG_MUTED, fontSize:12, margin:"4px 0 0", fontFamily:FONT }}>{data.nome}</p>
-              {data.pago && data.paga_ate && <p style={{ color:FG_MUTED, fontSize:11, margin:"2px 0 0", fontFamily:FONT }}>Ativa até {new Date(data.paga_ate).toLocaleDateString("pt-BR", { timeZone:"America/Manaus" })}</p>}
+              {data.pago && data.paga_ate && <p style={{ color:FG_MUTED, fontSize:11, margin:"2px 0 0", fontFamily:FONT }}>Ativa até {new Date(data.paga_ate).toLocaleDateString("pt-BR", { timeZone:"America/Manaus" })}{data.assinatura ? " · renova sozinho no cartão" : ""}</p>}
             </div>
             {/* atalhos pequenos numa linha só (2026-12-22, o usuário: "ficou tudo muito embolado") */}
             <div data-atalhos style={{ display:"flex", flexWrap:"wrap", gap:8, marginTop: data.acompanhamento || !instalado ? 12 : 0 }}>
@@ -764,9 +765,10 @@ export default function CarteiraCliente() {
 
           {/* Carteira paga por mês (2026-12-20, R$ 29,99): sem pagar, só a consulta do processo; os documentos nem vêm do banco */}
           {data.pago === false ? (
-            <PagarCarteira idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
+            <PagarCarteira idCarteira={data.id} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />
           ) : (<>
-          {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} idCarteira={id!} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
+          {data.paga_ate && <AvisoValidadeCarteira pagaAte={data.paga_ate} noCartao={!!data.assinatura} idCarteira={data.id} nomeMarca={marca.nome} aoPagar={() => setRecarga(n => n + 1)} />}
+          {!data.assinatura && data.paga_ate && <ConferirVolta idCarteira={data.id} url={SUPABASE_URL} chave={SUPABASE_ANON} aoLigar={() => setRecarga(n => n + 1)} />}
           {/* Documentos */}
           <div style={{ background:CARD_BG, borderRadius:16, padding:"16px 18px", marginBottom:12, border:`1px solid ${GOLD_BORDER}` }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, margin:"0 0 14px" }}>
@@ -954,7 +956,7 @@ const VALOR_CARTEIRA = "R$ 29,99";
 const reaisBR = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const C = { GOLD: "#d4a730", GOLD_DIM: "rgba(212,167,48,0.12)", BORDA: "rgba(212,167,48,0.22)", CARD: "#131110", FG: "#ede7d9", MUTED: "#807060", FONT: "'Space Grotesk', system-ui, sans-serif" };
 
-function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () => void }) {
+function PixCarteira({ idCarteira, pagaAte, semCartao, aoPagar }: { idCarteira: string; pagaAte?: string | null; semCartao?: boolean; aoPagar: () => void }) {
   const [estado, setEstado] = useState<"parado" | "gerando" | "pronto" | "pago" | "erro">("parado");
   const [pix, setPix] = useState<{ id: string; codigo: string; imagem: string } | null>(null);
   const [copiou, setCopiou] = useState(false);
@@ -1000,6 +1002,7 @@ function PixCarteira({ idCarteira, aoPagar }: { idCarteira: string; aoPagar: () 
         {estado === "gerando" ? "Gerando o Pix…" : `Pagar ${cota ? reaisBR(cota.valor) : ""} por Pix`.replace("  ", " ")}
       </button>
       {estado === "erro" && <p style={{ margin: "8px 0 0", color: "#ef4444", fontSize: 12, textAlign: "center", fontFamily: C.FONT }}>Não consegui gerar o Pix agora. Tente de novo.</p>}
+      {!semCartao && <AssinarCartao idCarteira={idCarteira} url={SUPABASE_URL} chave={SUPABASE_ANON} pagaAte={pagaAte} aoPagar={aoPagar} />}
     </div>
   );
   return (
@@ -1034,18 +1037,21 @@ function PagarCarteira({ idCarteira, nomeMarca, aoPagar }: { idCarteira: string;
 }
 
 // carteira paga: mostra até quando vale; nos últimos 5 dias, oferece pagar o próximo mês
-function AvisoValidadeCarteira({ pagaAte, idCarteira, nomeMarca, aoPagar }: { pagaAte: string; idCarteira: string; nomeMarca: string; aoPagar: () => void }) {
+function AvisoValidadeCarteira({ pagaAte, noCartao, idCarteira, nomeMarca, aoPagar }: { pagaAte: string; noCartao?: boolean; idCarteira: string; nomeMarca: string; aoPagar: () => void }) {
   const [aberto, setAberto] = useState(false);
   const ate = new Date(pagaAte);
   const dias = Math.ceil((ate.getTime() - Date.now()) / 86400000);
   const data = ate.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" });
   if (dias > 5) return null; // a data aparece no cartão do nome
+  // cartão todo mês: a cobrança cai 2 dias antes; só aparece aqui se até a véspera ela não entrou
+  if (noCartao && dias > 1) return null;
   return (
     <div style={{ background: C.GOLD_DIM, borderRadius: 14, padding: "12px 14px", marginBottom: 12, border: `1px solid ${C.BORDA}`, fontFamily: C.FONT }}>
       <p style={{ margin: 0, color: C.FG, fontSize: 13, fontWeight: 700 }}>⏳ Sua carteira vence {dias <= 0 ? "hoje" : `em ${dias} ${dias === 1 ? "dia" : "dias"}`} ({data})</p>
+      {noCartao && <p style={{ margin: "4px 0 0", color: C.MUTED, fontSize: 12, lineHeight: 1.5 }}>Ainda não conseguimos cobrar no seu cartão. Vamos tentar de novo, ou pague por Pix agora.</p>}
       {!aberto
         ? <button onClick={() => setAberto(true)} style={{ marginTop: 8, width: "100%", height: 36, borderRadius: 10, border: `1px solid ${C.GOLD}`, background: "transparent", color: C.GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: C.FONT }}>Pagar o próximo mês ({VALOR_CARTEIRA})</button>
-        : <PixCarteira idCarteira={idCarteira} aoPagar={aoPagar} />}
+        : <PixCarteira idCarteira={idCarteira} pagaAte={pagaAte} semCartao={noCartao} aoPagar={aoPagar} />}
       <p style={{ margin: "8px 0 0", color: C.MUTED, fontSize: 10 }}>Pagamento para Passarinho Assessoria Bélica. São mais 30 dias a partir do vencimento atual.</p>
     </div>
   );
@@ -1119,6 +1125,8 @@ function MeusDados({ refCarteira, data, onSalvo, onClose }: { refCarteira: strin
               <button onClick={() => setVerGov(v => !v)} type="button" style={{ ...campo, width: "auto", padding: "0 12px", color: C.GOLD, cursor: "pointer" }}>{verGov ? "Ocultar" : "Ver"}</button>
             </div>
           </div>
+
+          {data.pago && data.paga_ate && <RenovacaoAutomatica idCarteira={data.id} url={SUPABASE_URL} chave={SUPABASE_ANON} ligada={!!data.assinatura} pagaAte={data.paga_ate} aoMudar={() => { onSalvo(); onClose(); }} />}
 
           <button onClick={salvar} disabled={salvando} style={{ height: 44, borderRadius: 10, border: "none", background: C.GOLD, color: "#1a1408", fontSize: 14, fontWeight: 800, cursor: salvando ? "wait" : "pointer", opacity: salvando ? 0.6 : 1, fontFamily: C.FONT }}>{salvando ? "Salvando…" : "Salvar"}</button>
           {msg && <p style={{ margin: 0, color: msg.ok ? "#22c55e" : "#ef4444", fontSize: 12, textAlign: "center" }}>{msg.t}</p>}

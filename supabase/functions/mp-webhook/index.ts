@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { conferirAssinatura, mercadoPago } from "../_shared/assinaturaCarteira.ts";
 
 // Chaves novas do Supabase (sb_secret / sb_publishable). As antigas anon/service_role
 // vazaram e foram desligadas; a antiga fica so de reserva se a nova nao existir.
@@ -49,6 +50,17 @@ serve(async (req) => {
   const topicParam = url.searchParams.get("topic");
   const idParam = url.searchParams.get("id");
 
+  // assinatura do CAC em Dia no cartão (2026-12-30): criada, cancelada ou cobrada
+  const tipoAviso = String(body?.type ?? topicParam ?? "");
+  if (tipoAviso.startsWith("subscription_")) {
+    const idAviso = String(body?.data?.id ?? idParam ?? "");
+    const mp = mercadoPago(mpToken);
+    const provedor = tipoAviso === "subscription_authorized_payment" ? String((await mp(`/authorized_payments/${encodeURIComponent(idAviso)}`)).json?.preapproval_id ?? "") : idAviso;
+    const { data: a } = await supabase.from("carteira_assinaturas").select("*").eq("provedor_id", provedor).maybeSingle();
+    if (a) await conferirAssinatura(supabase, mp, a);
+    return new Response(JSON.stringify({ ok: true, assinatura: !!a }), { headers: corsHeaders });
+  }
+
   let paymentId: string | null = null;
 
   if (body?.type === "payment" && body?.data?.id) {
@@ -92,6 +104,12 @@ serve(async (req) => {
       if (e30) { console.error("liberar_carteira_dias:", e30.message); return new Response(JSON.stringify({ error: e30.message }), { status: 500, headers: corsHeaders }); }
       console.log("Carteira liberada:", cid, ate30);
       return new Response(JSON.stringify({ ok: true, carteira: cid, paga_ate: ate30 }), { headers: corsHeaders });
+    }
+    // cobrança da assinatura no cartão: quem conta os dias é a conferência da assinatura
+    const { data: assin } = await supabase.from("carteira_assinaturas").select("*").eq("carteira_id", cid).neq("status", "cancelled");
+    if (assin?.length && !payment.metadata?.ate_carteira) {
+      for (const a of assin) await conferirAssinatura(supabase, mercadoPago(mpToken), a);
+      return new Response(JSON.stringify({ ok: true, assinatura: true }), { headers: corsHeaders });
     }
     // Pix gerado antes de 2026-12-23: a data até quando vale veio pronta na metadata do pagamento
     const ateMeta = payment.metadata?.ate_carteira ? new Date(payment.metadata.ate_carteira) : null;
