@@ -3,7 +3,7 @@
 // (clientes.cobrar_whats). O envio é feito no banco: supabase/migrations/20261227010000_cobranca_emprestimos.sql
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { MessageCircle } from "lucide-react";
+import { ListChecks, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CampoTelefone } from "@/components/CampoTelefone";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { getSafeErrorMessage } from "@/lib/safe-error";
+import { ListaDiaria } from "@/components/ListaDiaria";
 
 // a cobrança sai pelo WhatsApp da Passarinho: só esta conta tem
 export const CONTA_COBRANCA = "20021508-9edb-4f51-868d-75ebb2ae0215";
@@ -20,6 +21,7 @@ export const CONTA_COBRANCA = "20021508-9edb-4f51-868d-75ebb2ae0215";
 export const vaiParaCarlos = (nome: string) => /^\s*(natana?e?l|erlon)\b.*carlos/i.test(nome);
 export const telefoneOk = (t: string) => /^(55)?\d{10,11}$/.test(t.replace(/\D/g, "").replace(/^0+/, ""));
 
+type Grupo = { cliente_id: string; grupo: string; valor: number; primeiro: string; total: number; modo: string };
 type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string; hora: number };
 
 export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; onAberto: (v: boolean) => void; userId: string }) {
@@ -30,6 +32,13 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
   const [ligado, setLigado] = useState(false);
   const [previa, setPrevia] = useState<Previa[] | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // lista de dias pagos de um grupo de clientes (2026-12-30): uma diária só para todos, com baixa pelo comprovante
+  const [grupos, setGrupos] = useState<Grupo[]>([]);
+  const [grupoAberto, setGrupoAberto] = useState<Grupo | null>(null);
+  const lerGrupos = async () => {
+    const { data } = await supabase.from("listas_diarias" as any).select("cliente_id,grupo,valor,primeiro,total,modo").not("grupo", "is", null).order("primeiro");
+    setGrupos(((data as any) ?? []) as Grupo[]);
+  };
 
   const lerPrevia = async () => {
     const { data, error } = await supabase.rpc("emprestimo_cobrancas_previa" as any);
@@ -45,7 +54,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
       const d = data as any;
       setTelefone(d?.telefone_carlos ?? ""); setValor(d ? String(d.valor_diaria).replace(".", ",") : ""); setLigado(!!d?.ligado);
       setCarregou(true);
-      lerPrevia();
+      lerPrevia(); lerGrupos();
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto, userId]);
@@ -63,7 +72,8 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
     lerPrevia();
   };
 
-  return (
+  return (<>
+    {grupoAberto && <ListaDiaria cliente={{ id: grupoAberto.cliente_id, nome: grupoAberto.grupo, telefone, dias: grupoAberto.total, valor: Number(grupoAberto.valor), inicio: grupoAberto.primeiro }} userId={userId} onFechar={() => { setGrupoAberto(null); lerGrupos(); lerPrevia(); }} />}
     <Dialog open={aberto} onOpenChange={onAberto}>
       <DialogContent className="w-[94vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -87,6 +97,12 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
             <Switch id="liga-diaria" checked={ligado} disabled={!carregou} onCheckedChange={setLigado} />
           </div>
           <Button className="w-full" disabled={!carregou || salvando} onClick={salvar}>{salvando ? "Salvando..." : "Salvar"}</Button>
+          {grupos.map(g => (
+            <div key={g.cliente_id} className="space-y-1.5 border-t pt-3">
+              <Button variant="outline" className="w-full" onClick={() => setGrupoAberto(g)}><ListChecks className="h-4 w-4" /> Dias pagos: {g.grupo}</Button>
+              <p className="text-xs text-muted-foreground">{g.total} dias de {Number(g.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}, começando em {format(parseISO(g.primeiro), "dd/MM/yyyy")}.{g.modo === "ligado" ? " A partir desse dia, vale no lugar da diária acima." : " Está sem envio: abra para ligar."}</p>
+            </div>
+          ))}
         </div>
         <div className="space-y-2">
           <p className="text-sm font-semibold">O que vai sair nos próximos 7 dias</p>
@@ -104,5 +120,5 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
         </div>
       </DialogContent>
     </Dialog>
-  );
+  </>);
 }

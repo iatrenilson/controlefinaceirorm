@@ -16,7 +16,7 @@ import { telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
 import { cn } from "@/lib/utils";
 
 type Modo = "desligado" | "teste" | "ligado";
-interface Lista { cliente_id: string; modo: Modo; telefone: string; recebedor: string; valor: number; primeiro: string; total: number; pagos: string[]; x_ate: string | null; conta_de?: string | null; olhado_em: string | null; }
+interface Lista { cliente_id: string; modo: Modo; telefone: string; recebedor: string; valor: number; primeiro: string; total: number; pagos: string[]; x_ate: string | null; conta_de?: string | null; grupo?: string | null; pula_domingo?: boolean; olhado_em: string | null; }
 interface Comprovante { id: string; valor: number | null; pago_em: string | null; motivo: string; criada_em: string; }
 interface Props { cliente: { id: string; nome: string; telefone: string; dias: number; valor: number; inicio: string }; userId: string; onFechar: () => void; }
 
@@ -26,6 +26,12 @@ const MODOS: { id: Modo; nome: string; oque: string }[] = [
   { id: "ligado", nome: "Ligado", oque: "Lê, marca e manda a lista sozinho. Dia sem pagamento vai com ❌ às 9h do dia seguinte." },
 ];
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
+// os dias da lista (a mesma conta de lista_diaria_dias, no banco): a do grupo pula o domingo
+const diasDa = (l: Lista) => {
+  const r: string[] = [];
+  for (let d = parseISO(l.primeiro); r.length < l.total; d = addDays(d, 1)) if (!l.pula_domingo || d.getDay() !== 0) r.push(iso(d));
+  return r;
+};
 const reais = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const hojeManaus = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
 const tabela = (t: string) => supabase.from(t as any) as any;
@@ -117,9 +123,9 @@ export function ListaDiaria({ cliente, userId, onFechar }: Props) {
             </div>
           ))}
           <div className="rounded-lg border p-3">
-            <p className="text-sm font-semibold mb-1">{l.total}x{reais(l.valor)}💰</p>
+            <p className="text-sm font-semibold mb-1">{l.total}x{reais(l.valor)}💰{l.pula_domingo ? " · sem domingo" : ""}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
-              {Array.from({ length: l.total }, (_, i) => iso(addDays(parseISO(l.primeiro), i))).map((d, i) => (
+              {diasDa(l).map((d, i) => (
                 <button key={d} type="button" disabled={salvando} onClick={() => tocarDia(d)}
                   className="flex items-center justify-between rounded px-2 py-1 text-sm hover:bg-muted text-left">
                   <span>{i + 1}°. {format(parseISO(d), "dd/MM/yyyy")}</span>
