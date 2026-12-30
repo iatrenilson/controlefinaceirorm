@@ -79,3 +79,5 @@ export const supabase = createClient<Database>(
   const m = await import("@/lib/donoDoDocumento").catch(() => null);
   return m ? m.donoDoDocumento(dataUrl, arquivo, conversa) : null;
 };
+// a Passarinho só usa a aba do sistema que já tem este número (aba aberta há dias tem a regra antiga); senão abre outra
+(window as any).__passarinho_donoVersao = 2;

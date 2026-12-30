@@ -16,6 +16,25 @@ const doNome = (nome: string) => palavras(nome.replace(/\([^)]*\)/g, " "));
 const digitos = (s: string | null) => (s ?? "").replace(/\D/g, "");
 const chaveTel = (t: string | null) => { let d = digitos(t); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : ""; };
 
+// Nome quase completo, no nome do arquivo ou numa linha do documento (2026-12-30: "CAIO LUAN MOURA DE PAIVA - FULANO.pdf"
+// não achava o CAIO LUAN TESTE MOURA DE PAIVA). Seguidas e na ordem, começando pelo primeiro nome: 3 palavras dele, ou 2
+// quando só um cliente combina e as duas não são comuns a mais ninguém. Devolve só quem tem mais palavras iguais.
+export function quaseCitados(texto: string, clientes: Cli[], minimo = 3): Cli[] {
+  const linhas = texto.split("\n").map(palavras);
+  const pontos = clientes.map(c => {
+    const p = doNome(c.nome); let melhor = 0;
+    for (const l of linhas) for (let i = 0; i < l.length; i++) {
+      if (l[i] !== p[0]) continue;
+      let k = 0, n = 0; // palavras seguidas da linha que estão no nome, na mesma ordem
+      for (let j = i; j < l.length; j++) { const onde = p.indexOf(l[j], k); if (onde < 0) { if (/^(FILHO|JUNIOR|JR|NETO|SOBRINHO)$/.test(l[j])) n = 0; break; } k = onde + 1; n++; }
+      melhor = Math.max(melhor, n);
+    }
+    return melhor;
+  });
+  const maior = Math.max(0, ...pontos);
+  return maior < minimo ? [] : clientes.filter((_, i) => pontos[i] === maior);
+}
+
 // clientes citados no texto: pelo CPF e pelo nome completo ("... Silva" não vale quando está escrito "... Silva Filho")
 export function citados(texto: string, clientes: Cli[]): { cpf: Cli[]; nome: Cli[] } {
   const cpfs = new Set([...texto.matchAll(/(?<!\d)\d{3}\s?\.?\s?\d{3}\s?\.?\s?\d{3}\s?[-–.]?\s?\d{2}(?!\d)/g)].map(m => digitos(m[0])));
@@ -41,8 +60,13 @@ export function daConversa(conversa: Conversa, clientes: Cli[]): Cli[] {
   return n.length < 2 ? [] : clientes.filter(c => { const p = doNome(c.nome); return p[0] === n[0] && n.slice(1).some(w => w.length > 2 && p.slice(1).includes(w)); });
 }
 
-export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[], escritorio = ""): Dono {
-  const chat = daConversa(conversa, clientes), c = citados(texto, clientes);
+export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[], escritorio = "", arquivo = ""): Dono {
+  const chat = daConversa(conversa, clientes), c = citados(arquivo + "\n" + texto, clientes);
+  // sem o nome completo, vale o nome quase completo: primeiro o do arquivo, depois o do documento
+  if (!c.cpf.length && !c.nome.length) {
+    const doArq = quaseCitados(arquivo, clientes, 2);
+    c.nome = doArq.length ? doArq : quaseCitados(texto, clientes);
+  }
   // o próprio escritório aparece em contrato e procuração: só conta se não houver mais ninguém
   const semEscritorio = (l: Cli[]) => { const r = l.filter(x => !escritorio || digitos(x.cpf) !== digitos(escritorio)); return r.length ? r : l; };
   const porCpf = semEscritorio(c.cpf).filter(x => !escritorio || digitos(x.cpf) !== digitos(escritorio) || !c.nome.some(n => n !== x));
@@ -53,7 +77,9 @@ export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[],
     const comum = cand.filter(x => chat.includes(x));
     return comum.length === 1 ? { nome: comum[0].nome, como: "documento" } : { opcoes: nomes(cand) };
   }
-  const um = cand[0], certo = porCpf.length > 0 || chat.includes(um) || (!chat.length && doNome(um.nome).length >= 3);
+  const um = cand[0], noArquivo = citados(arquivo, [um]).nome.length > 0 || quaseCitados(arquivo, [um], 2).length > 0;
+  // o nome no arquivo foi alguém que escreveu: vale mais que a conversa
+  const certo = porCpf.length > 0 || noArquivo || chat.includes(um) || (!chat.length && doNome(um.nome).length >= 3);
   // só o nome, e a conversa é de outro cliente (pode ser o pai ou a mãe escritos no documento): pergunta
   return certo ? { nome: um.nome, como: "documento" } : { opcoes: nomes([um, ...chat]) };
 }
@@ -100,7 +126,7 @@ export async function donoDoDocumento(dataUrl: string, arquivo: string, conversa
   let texto = "";
   // no máximo 30 s; sem conseguir ler, fica com o nome do arquivo e a conversa
   try { texto = await Promise.race([dataUrl ? lerTexto(await (await fetch(dataUrl)).blob(), achou) : "", new Promise<string>(r => setTimeout(() => r(""), 30000))]); } catch { /* arquivo com senha ou estragado */ }
-  const d = escolherDono(doArquivo + "\n" + texto, conversa, clientes, escritorio);
+  const d = escolherDono(texto, conversa, clientes, escritorio, doArquivo);
   const unico = (nome: string) => clientes.filter(c => primeiroNome(c.nome) === primeiroNome(nome)).length <= 1;
   if (!d) return { ok: true };
   return "opcoes" in d ? { ok: true, opcoes: d.opcoes.map(nome => ({ nome, unico: unico(nome) })) } : { ok: true, ...d, unico: unico(d.nome) };

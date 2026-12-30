@@ -23,5 +23,16 @@ describe("dono do documento", () => {
     expect(dono(t, conv(ANA))).toEqual({ nome: ANA.nome, como: "documento" });
     expect(dono(t)).toEqual({ opcoes: [JOAO.nome, ANA.nome] });
   });
+  describe("nome quase completo", () => {
+    const CAIO = cl("CAIO LUAN TESTE MOURA DE PAIVA"), T2 = [...T, CAIO];
+    const arq = (a: string, t = "", c = psi, l = T2) => escolherDono(t, c, l, "99988877766", a);
+    it("falta um nome do meio, no arquivo", () => expect(arq("CAIO LUAN MOURA DE PAIVA - FULANO")).toEqual({ nome: CAIO.nome, como: "documento" }));
+    it("mesmo na conversa de outro cliente", () => expect(arq("CAIO LUAN MOURA DE PAIVA - FULANO", "", conv(ANA))).toEqual({ nome: CAIO.nome, como: "documento" }));
+    it("dois nomes no arquivo", () => expect(arq("Laudo Caio Luan")).toEqual({ nome: CAIO.nome, como: "documento" }));
+    it("dentro do documento", () => expect(arq("img", "Nome: CAIO LUAN MOURA DE PAIVA")).toEqual({ nome: CAIO.nome, como: "documento" }));
+    it("dois clientes combinam: pergunta", () => expect(arq("CAIO LUAN MOURA", "", psi, [...T2, cl("CAIO LUAN MOURA COSTA")])).toEqual({ opcoes: ["CAIO LUAN TESTE MOURA DE PAIVA", "CAIO LUAN MOURA COSTA"] }));
+    it("só o primeiro nome não basta", () => expect(arq("Caio")).toBeNull());
+    it("sobrenome igual de outra pessoa não basta", () => expect(arq("MARCOS MOURA DE PAIVA", "PEDRO MOURA DE PAIVA")).toBeNull());
+  });
   it("nome curto sem outra prova: pergunta", () => expect(dono("BRUNO COSTA")).toEqual({ opcoes: [DOIS.nome] }));
 });
