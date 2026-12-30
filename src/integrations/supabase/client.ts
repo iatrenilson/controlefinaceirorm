@@ -74,3 +74,8 @@ export const supabase = createClient<Database>(
   const m = await import("@/lib/lerPix").catch(() => null);
   return m ? m.lerComprovantePix(await (await fetch(dataUrl)).blob()) : null;
 };
+// De quem é o documento baixado no WhatsApp Web (2026-12-30): a Passarinho guarda na pasta do cliente
+(window as any).__passarinho_donoDoDocumento = async (dataUrl: string, arquivo: string, conversa: { telefone: string; nome: string }) => {
+  const m = await import("@/lib/donoDoDocumento").catch(() => null);
+  return m ? m.donoDoDocumento(dataUrl, arquivo, conversa) : null;
+};

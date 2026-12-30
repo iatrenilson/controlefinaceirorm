@@ -1,0 +1,27 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/lib/marca", () => ({ ehAdminDeVerdade: async () => true }));
+import { escolherDono } from "./donoDoDocumento";
+const cl = (nome: string, cpf = "", telefone = "") => ({ nome, cpf, telefone });
+const JOAO = cl("João Pedro de Souza Lima", "111.222.333-44", "(92) 99111-2233"), ANA = cl("ANA CLARA SOUZA", "222.333.444-55", "92 98888-7777");
+const PAI = cl("JOSE CARLOS SILVA", "333.444.555-66"), DOIS = cl("BRUNO COSTA", ""), EU = cl("DONO DO ESCRITORIO", "999.888.777-66");
+const T = [JOAO, ANA, PAI, DOIS, EU], psi = { telefone: "5592970000000", nome: "Psicóloga Marta" }, conv = (c: { telefone: string; nome: string }) => ({ telefone: "55" + c.telefone.replace(/\D/g, ""), nome: "x" });
+const dono = (t: string, c = psi) => escolherDono(t, c, T, "99988877766");
+describe("dono do documento", () => {
+  it("laudo mandado pelo psicólogo: vale o CPF", () => expect(dono("LAUDO Nome: Joao Pedro CPF: 111.222.333-44 Psicóloga Marta CPF 000.111.222-33")).toEqual({ nome: JOAO.nome, como: "documento" }));
+  it("nome completo sem CPF, com acento e quebra de linha", () => expect(dono("Certificado de JOAO PEDRO\nDE SOUZA  LIMA")).toEqual({ nome: JOAO.nome, como: "documento" }));
+  it("nada no documento: a conversa", () => expect(dono("conta de luz", conv(ANA))).toEqual({ nome: ANA.nome, como: "conversa" }));
+  it("conversa sem telefone no cadastro: nome do contato", () => expect(dono("", { telefone: "", nome: "Jose Silva CR" })).toEqual({ nome: PAI.nome, como: "conversa" }));
+  it("não é de cliente: não mexe", () => expect(dono("foto da praia")).toBeNull());
+  it("Silva Filho não é Silva", () => expect(dono("JOSE CARLOS SILVA FILHO")).toBeNull());
+  it("só o nome de outro cliente (pai) na conversa da Ana: pergunta", () => expect(dono("Filiação JOSE CARLOS SILVA", conv(ANA))).toEqual({ opcoes: [PAI.nome, ANA.nome] }));
+  it("CPF de outro cliente na conversa da Ana: é dele", () => expect(dono("CPF 11122233344", conv(ANA))).toEqual({ nome: JOAO.nome, como: "documento" }));
+  it("contrato com o escritório: é do cliente", () => expect(dono("CONTRATANTE Ana Clara Souza 222.333.444-55 CONTRATADO 999.888.777-66")).toEqual({ nome: ANA.nome, como: "documento" }));
+  it("contrato em que só o nome do cliente foi lido", () => expect(dono("CONTRATANTE Ana Clara Souza CONTRATADO 999.888.777-66")).toEqual({ nome: ANA.nome, como: "documento" }));
+  it("dois clientes: o da conversa, ou pergunta", () => {
+    const t = "111.222.333-44 e 222.333.444-55";
+    expect(dono(t, conv(ANA))).toEqual({ nome: ANA.nome, como: "documento" });
+    expect(dono(t)).toEqual({ opcoes: [JOAO.nome, ANA.nome] });
+  });
+  it("nome curto sem outra prova: pergunta", () => expect(dono("BRUNO COSTA")).toEqual({ opcoes: [DOIS.nome] }));
+});

@@ -1,0 +1,107 @@
+// De quem é o documento baixado no WhatsApp Web (2026-12-30, o usuário: "quando eu apertar para fazer download, já vai para a
+// pasta do próprio cliente"; quem mandou pode ser o psicólogo ou o instrutor). Vale o que está escrito no documento; sem
+// nada nele, o contato da conversa; na dúvida, a Passarinho pergunta. O arquivo não é guardado no sistema.
+import { supabase } from "@/integrations/supabase/client";
+import { carregarImagem, carregarScript, escalarParaOCR, PDFJS, PDFJS_WORKER, TESSERACT, textoEPaginasDoPDF } from "@/lib/lerDocumento";
+import { ehAdminDeVerdade } from "@/lib/marca";
+import { primeiroNome } from "@/lib/pastaCliente";
+
+export interface Cli { nome: string; cpf: string | null; telefone: string | null; }
+export interface Conversa { telefone: string; nome: string; }
+export type Dono = { nome: string; como: "documento" | "conversa" } | { opcoes: string[] } | null;
+
+const LIGA = new Set(["DE", "DA", "DO", "DAS", "DOS", "E"]);
+const palavras = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[^A-Z0-9]+/).filter(w => w && !LIGA.has(w));
+const doNome = (nome: string) => palavras(nome.replace(/\([^)]*\)/g, " "));
+const digitos = (s: string | null) => (s ?? "").replace(/\D/g, "");
+const chaveTel = (t: string | null) => { let d = digitos(t); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : ""; };
+
+// clientes citados no texto: pelo CPF e pelo nome completo ("... Silva" não vale quando está escrito "... Silva Filho")
+export function citados(texto: string, clientes: Cli[]): { cpf: Cli[]; nome: Cli[] } {
+  const cpfs = new Set([...texto.matchAll(/(?<!\d)\d{3}\s?\.?\s?\d{3}\s?\.?\s?\d{3}\s?[-–.]?\s?\d{2}(?!\d)/g)].map(m => digitos(m[0])));
+  const t = ` ${palavras(texto).join(" ")} `;
+  const nome = clientes.filter(c => {
+    const p = doNome(c.nome);
+    if (p.length < 2) return false;
+    const n = ` ${p.join(" ")} `;
+    for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + 1)) if (!/^(FILHO|JUNIOR|JR|NETO|SOBRINHO)\b/.test(t.slice(i + n.length))) return true;
+    return false;
+  });
+  // "JOSE SILVA" dentro de "MARIA JOSE SILVA COSTA", que também é cliente: fica o nome maior
+  const maior = nome.filter(c => !nome.some(o => o !== c && ` ${doNome(o.nome).join(" ")} `.includes(` ${doNome(c.nome).join(" ")} `) && doNome(o.nome).length > doNome(c.nome).length));
+  return { cpf: clientes.filter(c => digitos(c.cpf).length === 11 && cpfs.has(digitos(c.cpf))), nome: maior };
+}
+
+// clientes desta conversa: pelo telefone do cadastro; sem ele, pelo nome do contato (primeiro nome e mais um iguais)
+export function daConversa(conversa: Conversa, clientes: Cli[]): Cli[] {
+  const tel = chaveTel(conversa.telefone);
+  const porTel = tel ? clientes.filter(c => chaveTel(c.telefone) === tel) : [];
+  if (porTel.length) return porTel;
+  const n = palavras(conversa.nome || "");
+  return n.length < 2 ? [] : clientes.filter(c => { const p = doNome(c.nome); return p[0] === n[0] && n.slice(1).some(w => w.length > 2 && p.slice(1).includes(w)); });
+}
+
+export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[], escritorio = ""): Dono {
+  const chat = daConversa(conversa, clientes), c = citados(texto, clientes);
+  // o próprio escritório aparece em contrato e procuração: só conta se não houver mais ninguém
+  const semEscritorio = (l: Cli[]) => { const r = l.filter(x => !escritorio || digitos(x.cpf) !== digitos(escritorio)); return r.length ? r : l; };
+  const porCpf = semEscritorio(c.cpf).filter(x => !escritorio || digitos(x.cpf) !== digitos(escritorio) || !c.nome.some(n => n !== x));
+  const cand = porCpf.length ? porCpf : semEscritorio(c.nome);
+  const nomes = (l: Cli[]) => [...new Set(l.map(x => x.nome))].slice(0, 6);
+  if (!cand.length) return chat.length === 1 ? { nome: chat[0].nome, como: "conversa" } : chat.length ? { opcoes: nomes(chat) } : null;
+  if (cand.length > 1) {
+    const comum = cand.filter(x => chat.includes(x));
+    return comum.length === 1 ? { nome: comum[0].nome, como: "documento" } : { opcoes: nomes(cand) };
+  }
+  const um = cand[0], certo = porCpf.length > 0 || chat.includes(um) || (!chat.length && doNome(um.nome).length >= 3);
+  // só o nome, e a conversa é de outro cliente (pode ser o pai ou a mãe escritos no documento): pergunta
+  return certo ? { nome: um.nome, como: "documento" } : { opcoes: nomes([um, ...chat]) };
+}
+
+async function lerTexto(blob: Blob, bastaTexto: (t: string) => boolean): Promise<string> {
+  let texto = "", imagens: (HTMLImageElement | HTMLCanvasElement)[] = [], url = "";
+  try {
+    if (blob.type === "application/pdf") {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const pdfjs = await carregarScript(PDFJS, "pdfjsLib").then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return lib; });
+      texto = (await textoEPaginasDoPDF(pdfjs, bytes.slice(), false)).texto;
+      if (bastaTexto(texto) || texto.replace(/\s/g, "").length > 300) return texto; // PDF com texto de verdade: não precisa de OCR
+      imagens = (await textoEPaginasDoPDF(pdfjs, bytes.slice(), true)).paginas; // escaneado
+    } else if (blob.type.startsWith("image/")) {
+      url = URL.createObjectURL(blob);
+      imagens = [await carregarImagem(url)];
+    }
+    if (!imagens.length) return texto;
+    const Tesseract = await carregarScript(TESSERACT, "Tesseract");
+    const worker = await Tesseract.createWorker("por");
+    try {
+      for (const img of imagens) for (const psm of ["6", "11"]) {
+        await worker.setParameters({ tessedit_pageseg_mode: psm });
+        texto += "\n" + (await worker.recognize(escalarParaOCR(img))).data.text;
+        if (bastaTexto(texto)) return texto;
+      }
+    } finally { await worker.terminate(); }
+    return texto;
+  } finally { if (url) URL.revokeObjectURL(url); }
+}
+
+export async function donoDoDocumento(dataUrl: string, arquivo: string, conversa: Conversa) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return { ok: false };
+  if (!/Windows NT/.test(navigator.userAgent) || !(await ehAdminDeVerdade())) return { ok: true };
+  const [{ data, error }, { data: cfg }] = await Promise.all([
+    (supabase as any).from("declaracao_clientes").select("nome,cpf,telefone").eq("owner_id", session.user.id),
+    (supabase as any).from("app_config").select("valor").eq("chave", "contratado").maybeSingle(),
+  ]);
+  if (error) return { ok: false };
+  const clientes = (data ?? []) as Cli[], escritorio = String(cfg?.valor?.cpf ?? "");
+  const doArquivo = arquivo.replace(/\.[a-z0-9]+$/i, "");
+  const achou = (t: string) => { const c = citados(t, clientes); return c.cpf.length + c.nome.length > 0; };
+  let texto = "";
+  // no máximo 30 s; sem conseguir ler, fica com o nome do arquivo e a conversa
+  try { texto = await Promise.race([dataUrl ? lerTexto(await (await fetch(dataUrl)).blob(), achou) : "", new Promise<string>(r => setTimeout(() => r(""), 30000))]); } catch { /* arquivo com senha ou estragado */ }
+  const d = escolherDono(doArquivo + "\n" + texto, conversa, clientes, escritorio);
+  const unico = (nome: string) => clientes.filter(c => primeiroNome(c.nome) === primeiroNome(nome)).length <= 1;
+  if (!d) return { ok: true };
+  return "opcoes" in d ? { ok: true, opcoes: d.opcoes.map(nome => ({ nome, unico: unico(nome) })) } : { ok: true, ...d, unico: unico(d.nome) };
+}

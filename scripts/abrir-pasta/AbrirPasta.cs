@@ -6,6 +6,7 @@
 // e nunca escreve por cima de outro arquivo.
 // Chamado pela Passarinho no Chrome (chrome-extension://...), recebe o PDF da GRU pela entrada padrão e guarda direto na
 // pasta do cliente, sem download nem janela (2026-12-27). Cliente sem pasta: fica em Downloads.
+// 2026-12-30: também os documentos baixados no WhatsApp Web (tipo = "documento": PDF, foto, Word ou Excel).
 // As pastas mudam de etapa (CR ENVIAR, CONCLUIDOS...), por isso a procura é feita na hora, a cada clique.
 using System;
 using System.Collections.Generic;
@@ -124,11 +125,13 @@ static class Programa {
         var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         var ent = Console.OpenStandardInput();
         int n = BitConverter.ToInt32(Ler(ent, 4), 0);
-        if (n <= 0 || n > 8000000) throw new Exception("tamanho inválido");
+        if (n <= 0 || n > 40000000) throw new Exception("tamanho inválido");
         var m = js.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Ler(ent, n)));
+        if (m.ContainsKey("ping")) return new Dictionary<string, object> { { "ok", true }, { "versao", 2 } };
+        bool documento = m.ContainsKey("tipo") && (string)m["tipo"] == "documento";
         var cliente = Regex.Replace(((string)m["nome"]).Normalize(), @"[^\p{L}\p{N} .'()-]", " ").Trim();
         var arquivo = (string)m["arquivo"]; var pdf = Convert.FromBase64String((string)m["pdf"]);
-        if (cliente == "" || cliente.Length > 120 || !Regex.IsMatch(arquivo, @"^GRU-[\w-]{1,60}\.pdf$", RegexOptions.IgnoreCase) || Encoding.ASCII.GetString(pdf, 0, 4) != "%PDF") throw new Exception("PDF inválido");
+        if (cliente == "" || cliente.Length > 120 || !(documento ? DocumentoBom(arquivo, pdf) : Regex.IsMatch(arquivo, @"^GRU-[\w-]{1,60}\.pdf$", RegexOptions.IgnoreCase) && Encoding.ASCII.GetString(pdf, 0, 4) == "%PDF")) throw new Exception("arquivo inválido");
         var raiz = Raiz(); string pasta = null, onde = "semPasta";
         if (raiz != null) {
             var todas = new List<Pasta>(); Juntar(raiz, "", 1, todas);
@@ -142,12 +145,25 @@ static class Programa {
         return new Dictionary<string, object> { { "ok", true }, { "onde", pasta != null ? "pasta" : onde },
             { "pasta", pasta != null ? Path.GetDirectoryName(destino).Substring(raiz.Length + 1).Replace("\\", " › ") : "" } };
     }
-    // nunca escreve por cima; se o mesmo PDF já está lá, não faz outra cópia
+    // só documento e foto, e o conteúdo tem de combinar com o final do nome (nada de programa)
+    static bool DocumentoBom(string arquivo, byte[] b) {
+        var m = Regex.Match(arquivo, @"^[\p{L}\p{N}(][^\\/:*?""<>|\x00-\x1f]{0,150}\.(pdf|jpe?g|png|webp|docx?|xlsx?)$", RegexOptions.IgnoreCase);
+        if (!m.Success || b.Length < 12) return false;
+        switch (m.Groups[1].Value.ToLowerInvariant()) {
+            case "pdf": return Encoding.ASCII.GetString(b, 0, 4) == "%PDF";
+            case "jpg": case "jpeg": return b[0] == 0xFF && b[1] == 0xD8;
+            case "png": return b[0] == 0x89 && b[1] == 0x50;
+            case "webp": return Encoding.ASCII.GetString(b, 0, 4) == "RIFF";
+            case "docx": case "xlsx": return b[0] == 0x50 && b[1] == 0x4B;
+            default: return b[0] == 0xD0 && b[1] == 0xCF; // doc e xls antigos
+        }
+    }
+    // nunca escreve por cima; se o mesmo arquivo já está lá, não faz outra cópia
     static string Gravar(byte[] pdf, string arquivo, string pasta) {
-        var baseNome = Path.GetFileNameWithoutExtension(arquivo); var destino = Path.Combine(pasta, baseNome + ".pdf");
+        var baseNome = Path.GetFileNameWithoutExtension(arquivo); var fim = Path.GetExtension(arquivo); var destino = Path.Combine(pasta, baseNome + fim);
         for (int i = 2; File.Exists(destino); i++) {
             if (new FileInfo(destino).Length == pdf.Length && File.ReadAllBytes(destino).SequenceEqual(pdf)) return destino;
-            destino = Path.Combine(pasta, baseNome + " (" + i + ").pdf");
+            destino = Path.Combine(pasta, baseNome + " (" + i + ")" + fim);
         }
         using (var f = new FileStream(destino, FileMode.CreateNew)) f.Write(pdf, 0, pdf.Length);
         return destino;
@@ -203,7 +219,7 @@ static class Programa {
         bool escolheu = false;
         var f = new Form { Text = "Pasta do cliente", ClientSize = new Size(560, 400), StartPosition = FormStartPosition.CenterScreen, TopMost = true,
             Font = new Font("Segoe UI", 10), MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog, KeyPreview = true };
-        var t = new Label { Text = achadas.Count > 0 ? (guardar ? "Guardar o PDF em qual pasta de " : "Qual é a pasta de ") + cliente + "?" : "Não achei a pasta de " + cliente + (guardar ? ". Onde guardo o PDF?" : ". Escolha na lista:"),
+        var t = new Label { Text = achadas.Count > 0 ? (guardar ? "Guardar o arquivo em qual pasta de " : "Qual é a pasta de ") + cliente + "?" : "Não achei a pasta de " + cliente + (guardar ? ". Onde guardo o PDF?" : ". Escolha na lista:"),
             Location = new Point(14, 12), Size = new Size(532, 42), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
         var lb = new Label { Text = "Procurar outra:", Location = new Point(14, 62), AutoSize = true };
         var busca = new TextBox { Location = new Point(125, 59), Width = 421 };
