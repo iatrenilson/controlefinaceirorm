@@ -41,7 +41,7 @@ export default function PassarinhoDownload() {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative h-9 w-9" title="Baixar a Passarinho">
           <Download className="h-5 w-5" />
-          {desatualizada && <span className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-background" />}
+          {desatualizada && !firefox && <span className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-background" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 text-sm space-y-3">
@@ -50,15 +50,15 @@ export default function PassarinhoDownload() {
           <p className="text-xs text-muted-foreground">
             {instalada
               ? desatualizada
-                ? <>Neste computador está a <b className="text-amber-400">{instalada}</b>: tem uma nova.</>
+                ? <>Neste computador está a <b className="text-amber-400">{instalada}</b>: {firefox ? "a nova chega sozinha." : "tem uma nova."}</>
                 : <>Neste computador já está a {instalada} (em dia).</>
               : "Neste navegador o site não encontrou a Passarinho (ou ela é anterior à 3.54)."}
           </p>
         </div>
         {firefox ? (
           <>
-            <Button asChild className="w-full gap-2"><a href={instalada && nova ? nova.xpi : "/mozilla"}><Download className="h-4 w-4" /> {desatualizada ? "Atualizar agora" : instalada ? "Instalar de novo" : "Instalar no Mozilla"}</a></Button>
-            <p className="text-xs text-muted-foreground">O Mozilla confere uma vez por dia e atualiza sozinho.</p>
+            {!instalada && <Button asChild className="w-full gap-2"><a href="/mozilla"><Download className="h-4 w-4" /> Instalar no Mozilla</a></Button>}
+            <p className="text-xs text-muted-foreground">O Mozilla atualiza sozinho, sem apertar nada.{desatualizada && nova && <> Com pressa? <a className="underline" href={nova.xpi}>Ponha agora</a>.</>}</p>
           </>
         ) : daParaGravar() ? (
           <>

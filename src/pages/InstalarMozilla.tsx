@@ -25,7 +25,7 @@ export default function InstalarMozilla() {
   }, []);
 
   const velha = !!(instalada && nova && versaoMaior(nova.versao, instalada));
-  const pronta = !!instalada && !velha;
+  const pronta = !!instalada; // versão atrasada também: o Mozilla traz a nova sozinho (2026-12-31, o usuário não quer botão pedindo)
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-4">
@@ -49,7 +49,7 @@ export default function InstalarMozilla() {
         ) : pronta ? (
           <div className="space-y-4">
             <p className="flex items-center gap-2 text-lg font-semibold text-green-500"><CheckCircle2 className="h-6 w-6 shrink-0" /> Instalada! Versão {instalada}</p>
-            <p className="text-sm text-muted-foreground">Não precisa instalar de novo: o Mozilla confere uma vez por dia e atualiza sozinho.</p>
+            <p className="text-sm text-muted-foreground">{velha && nova ? <>A {nova.versao} já saiu e <b>chega sozinha</b>. Não precisa apertar nada. Se tiver pressa, <a className="underline" href={nova.xpi}>ponha agora</a>.</> : "Não precisa instalar de novo: o Mozilla atualiza sozinho."}</p>
             <p className="text-sm">Agora deixe estes dois abertos:</p>
             <div className="grid grid-cols-2 gap-2">
               <Button asChild variant="outline" className="h-11"><a href="/" target="_blank" rel="noreferrer">Entrar no site</a></Button>
@@ -58,9 +58,8 @@ export default function InstalarMozilla() {
           </div>
         ) : (
           <div className="space-y-4">
-            {velha && <p className="text-sm text-amber-500">Aqui está a versão {instalada}. Toque no botão para pôr a nova agora.</p>}
             <Button asChild={!!nova} disabled={!nova} className="h-12 w-full gap-2 text-base">
-              {nova ? <a href={nova.xpi} onClick={() => setClicou(true)}><Download className="h-5 w-5" /> {velha ? "Atualizar agora" : "Instalar a Passarinho"}</a> : <span>Carregando...</span>}
+              {nova ? <a href={nova.xpi} onClick={() => setClicou(true)}><Download className="h-5 w-5" /> Instalar a Passarinho</a> : <span>Carregando...</span>}
             </Button>
             <ol className="ml-5 list-decimal space-y-1.5 text-sm">
               <li>Aperte o botão acima.</li>
