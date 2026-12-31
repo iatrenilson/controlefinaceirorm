@@ -2193,6 +2193,30 @@ export default function Declaracoes() {
   // da extensão). Os pedidos dos próprios clientes continuam passando na frente.
   // Em qual computador: o usuário escolhe em OndeConsultar, Servidor ou este (2026-12-30)
   const [ondeConsultar, setOndeConsultar] = useState(false);
+  // senha do gov.br recusada: a consulta não tenta mais até trocarem a senha (o banco libera sozinho) ou "Já resolvi" (2026-12-30)
+  const [govRecusas, setGovRecusas] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const ler = async () => {
+      const { data } = await supabase.from("gov_recusas" as any).select("cliente_id,motivo");
+      if (data) setGovRecusas(Object.fromEntries((data as any[]).map(r => [r.cliente_id, r.motivo])));
+    };
+    const t = setTimeout(ler, 1500);
+    window.addEventListener("focus", ler);
+    return () => { clearTimeout(t); window.removeEventListener("focus", ler); };
+  }, [clientes]);
+  const liberarGov = async (c: { id: string; nome: string }) => {
+    if (!window.confirm(`Já falou com ${c.nome} e a senha do cadastro está certa? A Passarinho volta a tentar entrar no gov.br.`)) return;
+    const { error } = await supabase.from("gov_recusas" as any).delete().eq("cliente_id", c.id);
+    if (error) { sonnerToast.error("Não deu para liberar: " + error.message); return; }
+    setGovRecusas(({ [c.id]: _, ...resto }) => resto);
+    sonnerToast.success("Liberado. A próxima consulta tenta de novo.");
+  };
+  const avisoGov = (c: { id: string; nome: string }) => govRecusas[c.id] ? (
+    <div className="flex items-center justify-between gap-1.5 rounded border border-red-500/40 bg-red-500/10 px-1.5 py-1 text-[10px] leading-tight text-red-500">
+      <span>{/^conta/.test(govRecusas[c.id]) ? "Conta gov.br bloqueada" : "Senha gov.br errada"}: fale com o cliente para trocar</span>
+      <button type="button" onClick={e => { e.stopPropagation(); liberarGov(c); }} className="flex-shrink-0 font-semibold underline">Já resolvi</button>
+    </div>
+  ) : null;
   const consultarTodos = async ({ maquina, nome, aqui }: Destino) => {
     setOndeConsultar(false);
     const quem = aqui ? "este computador" : `o ${nome}`;
@@ -3746,6 +3770,7 @@ export default function Declaracoes() {
                             <CopyButton value={c.senhaGov} />
                           </div>
                         )}
+                        {avisoGov(c)}
                         {c.rg && (
                           <div className="flex items-baseline gap-1.5">
                             <span className="text-[9px] text-muted-foreground uppercase tracking-wider flex-shrink-0">RG</span>
@@ -3918,6 +3943,7 @@ export default function Declaracoes() {
                             <CopyButton value={c.senhaGov} />
                           </div>
                         )}
+                        {avisoGov(c)}
                         {c.dataNascimento && (
                           <div className="flex items-center gap-1">
                             <span className="text-[9px] text-muted-foreground uppercase w-9 flex-shrink-0">NASC.</span>

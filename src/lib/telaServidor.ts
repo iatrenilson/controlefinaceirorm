@@ -8,9 +8,9 @@ export function avisoDaConsulta(status: string, mensagem: string | null): string
   const m = String(mensagem || "").trim();
   if (status === "feito") return /documento não baixado/i.test(m) ? "Documento não baixou" : "";
   if (/duas etapas/i.test(m)) return "O gov.br pediu o código do cliente";
-  if (/n[aã]o deixou entrar|pediu confirma[cç][aã]o: (captcha|digite)/i.test(m)) return "O gov.br não deixou entrar: senha trocada ou conta bloqueada";
-  if (/^conta gov\.br bloqueada/i.test(m)) return "Conta gov.br bloqueada";
-  if (/^senha do gov\.br/i.test(m)) return "Senha do gov.br não aceita";
+  if (/n[aã]o deixou entrar|pediu confirma[cç][aã]o: (captcha|digite)/i.test(m)) return "O gov.br não deixou entrar: fale com o cliente para trocar a senha";
+  if (/^conta gov\.br bloqueada/i.test(m)) return "Conta gov.br bloqueada: fale com o cliente";
+  if (/^senha do gov\.br/i.test(m)) return "Senha errada: fale com o cliente para trocar";
   if (/conta gov de outra pessoa/i.test(m)) return "Abriu a conta gov.br de outra pessoa";
   if (/no tab with id|no window with id|interrompid/i.test(m)) return "Interrompida no meio";
   if (/fora do ar/i.test(m)) return "Site da Polícia Federal fora do ar";

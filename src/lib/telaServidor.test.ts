@@ -13,8 +13,8 @@ describe("tela Servidor", () => {
     expect(avisoDaConsulta("erro", "conta gov de outra pessoa (fulano); cookies: a.gov.br")).toBe("Abriu a conta gov.br de outra pessoa");
     expect(avisoDaConsulta("erro", "No tab with id: 1737357961.")).toBe("Interrompida no meio");
     expect(avisoDaConsulta("erro", "senha errada; cookies: x")).toBe("Senha errada");
-    expect(avisoDaConsulta("erro", "conta gov.br bloqueada (o cliente precisa desbloquear no gov.br)")).toBe("Conta gov.br bloqueada");
-    expect(avisoDaConsulta("erro", "senha do gov.br não aceita (o cliente pode ter trocado)")).toBe("Senha do gov.br não aceita");
+    expect(avisoDaConsulta("erro", "conta gov.br bloqueada (o cliente precisa desbloquear no gov.br)")).toBe("Conta gov.br bloqueada: fale com o cliente");
+    expect(avisoDaConsulta("erro", "senha do gov.br não aceita (o cliente pode ter trocado)")).toBe("Senha errada: fale com o cliente para trocar");
     expect(avisoDaConsulta("erro", "o gov.br pediu confirmação: captcha Identifique-se no gov.br com:")).toMatch(/não deixou entrar/);
     expect(avisoDaConsulta("erro", null)).toBe("Não deu certo");
   });
