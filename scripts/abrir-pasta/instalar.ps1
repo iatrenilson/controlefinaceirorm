@@ -28,4 +28,19 @@ $textoF = @{ name = $nome; description = 'Pasta do cliente (Passarinho)'; path =
 $hf = "HKCU:\Software\Mozilla\NativeMessagingHosts\$nome"
 New-Item -Path $hf -Force | Out-Null
 Set-Item -Path $hf -Value $jsonF
+# Mozilla: confere atualizacao das extensoes a cada 10 minutos, e nao uma vez por dia (2026-12-31, o usuario pediu para a
+# Passarinho se atualizar sozinha e rapido). Vale depois de fechar e abrir o Mozilla. Desfazer: apagar a linha do user.js
+$linha = 'user_pref("extensions.update.interval", 600);'
+$perfis = Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles'
+if (Test-Path $perfis) {
+  Get-ChildItem $perfis -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'extensions.json') } | ForEach-Object {
+    $u = Join-Path $_.FullName 'user.js'
+    $antes = if (Test-Path $u) { [IO.File]::ReadAllText($u) } else { '' }
+    if ($antes -notmatch 'extensions\.update\.interval') {
+      if ($antes -ne '' -and -not $antes.EndsWith("`n")) { $antes += "`r`n" }
+      [IO.File]::WriteAllText($u, $antes + $linha + "`r`n")
+      Write-Host 'MOZILLA: atualizacao rapida ligada (feche e abra o Mozilla uma vez)'
+    }
+  }
+}
 Write-Host ('INSTALADO ' + (Get-Item "$k\shell\open\command").GetValue(''))
