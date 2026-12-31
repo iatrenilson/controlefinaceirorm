@@ -10,6 +10,7 @@ import { useAppContext } from "@/hooks/useAppContext";
 import { format, parseISO } from "date-fns";
 import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos } from "@/lib/avisosCarteira";
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, ehIOS, abertoComoApp } from "@/lib/avisosPush";
+import { ConfirmarPagamentos } from "@/components/ConfirmarPagamentos";
 import { abaDoAviso, agruparSino, FALTA_CONSULTAR, motivoSimples, type AbaSino, type AvisoSino } from "@/lib/sininho";
 
 type Notification = AvisoSino;
@@ -431,6 +432,15 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
               <div className="divide-y border-b">
                 {d.linhas.map(l => {
                   const n = l.aviso, novo = l.todos.some(x => !x.lida);
+                  // pagamento para confirmar tem botões dentro: não pode ser um botão
+                  if (/^(💰 Confirmar pagamento|🧾 Conferir comprovante): /u.test(n.titulo)) return (
+                    <div key={l.chave} className={`px-4 py-3 ${novo ? "bg-accent/20" : ""}`} onClick={() => marcarLidos(l.todos)}>
+                      <p className="text-sm font-semibold">{n.titulo}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.mensagem}</p>
+                      <ConfirmarPagamentos notifId={n.id} />
+                      <p className="text-[10px] text-muted-foreground/70 mt-1">{format(parseISO(n.created_at), "dd/MM/yyyy 'às' HH:mm")}</p>
+                    </div>
+                  );
                   return (
                     <button key={l.chave} className={`w-full text-left px-4 py-3 hover:bg-accent/50 transition-colors ${novo ? "bg-accent/20" : ""}`}
                       onClick={() => { marcarLidos(l.todos); if (ehConsultaGeral(n.titulo)) { setConsultaGeral(n); setOpen(false); } }}>

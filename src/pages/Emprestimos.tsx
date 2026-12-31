@@ -22,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { getSafeErrorMessage } from "@/lib/safe-error";
 import { casaComBusca } from "@/lib/buscaCliente";
 import { CampoTelefone } from "@/components/CampoTelefone";
+import { ConfirmarPagamentos, MUDOU } from "@/components/ConfirmarPagamentos";
 import { AvisosCarlos, CONTA_COBRANCA, telefoneOk, vaiParaCarlos } from "@/components/AvisosCarlos";
 import { ListaDiaria } from "@/components/ListaDiaria";
 
@@ -232,6 +233,14 @@ const Emprestimos = () => {
     try { sessionStorage.setItem("emprestimos_cache", JSON.stringify(mapped)); } catch {}
     setLoading(false);
   };
+
+  // baixa confirmada pelo comprovante (aqui ou no sino): relê tudo
+  useEffect(() => {
+    const reler = () => { fetchClientes(); fetchWallet(); fetchTransactions(); };
+    window.addEventListener(MUDOU, reler);
+    return () => window.removeEventListener(MUDOU, reler);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Guarda também o que acabou de mudar na tela (pagamento/juros), para não voltar a data antiga ao reabrir
   useEffect(() => {
@@ -993,6 +1002,7 @@ const Emprestimos = () => {
 
       {podeCobrar && listaDe && <ListaDiaria cliente={{ id: listaDe.id, nome: listaDe.nome, telefone: listaDe.telefone, dias: listaDe.parcelas, valor: valorPorDia(listaDe), inicio: listaDe.dataEmprestimo }} userId={user!.id} onFechar={() => setListaDe(null)} />}
       {podeCobrar && <AvisosCarlos aberto={avisosAberto} onAberto={setAvisosAberto} userId={user!.id} />}
+      {podeCobrar && <div className="px-4 pt-4 empty:hidden sm:px-6"><ConfirmarPagamentos /></div>}
 
       {/* Summary Popup */}
       <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>

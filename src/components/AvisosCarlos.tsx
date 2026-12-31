@@ -32,6 +32,8 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
   const [ligado, setLigado] = useState(false);
   const [previa, setPrevia] = useState<Previa[] | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // segundo WhatsApp, o do Mozilla (2026-12-30): cobra os clientes; o Carlos continua no número de sempre
+  const [outro, setOutro] = useState<{ numero: string | null; ligado: boolean; visto: string | null }>({ numero: null, ligado: true, visto: null });
   // lista de dias pagos de um grupo de clientes (2026-12-30): uma diária só para todos, com baixa pelo comprovante
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [grupoAberto, setGrupoAberto] = useState<Grupo | null>(null);
@@ -53,6 +55,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
       if (error) { toast({ title: "Não consegui abrir", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
       const d = data as any;
       setTelefone(d?.telefone_carlos ?? ""); setValor(d ? String(d.valor_diaria).replace(".", ",") : ""); setLigado(!!d?.ligado);
+      setOutro({ numero: d?.numero_cobranca ?? null, ligado: d?.pelo_outro !== false, visto: d?.cobranca_visto_em ?? null });
       setCarregou(true);
       lerPrevia(); lerGrupos();
     })();
@@ -72,6 +75,13 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
     lerPrevia();
   };
 
+  const trocarNumero = async (liga: boolean) => {
+    setOutro(o => ({ ...o, ligado: liga }));
+    const { error } = await supabase.from("emprestimo_cobranca_config" as any).update({ pelo_outro: liga } as any).eq("user_id", userId);
+    if (error) { setOutro(o => ({ ...o, ligado: !liga })); toast({ title: "Não salvou", description: getSafeErrorMessage(error), variant: "destructive" }); }
+  };
+  const conectado = !!outro.visto && Date.now() - Date.parse(outro.visto) < 5 * 60000;
+
   return (<>
     {grupoAberto && <ListaDiaria cliente={{ id: grupoAberto.cliente_id, nome: grupoAberto.grupo, telefone, dias: grupoAberto.total, valor: Number(grupoAberto.valor), inicio: grupoAberto.primeiro }} userId={userId} onFechar={() => { setGrupoAberto(null); lerGrupos(); lerPrevia(); }} />}
     <Dialog open={aberto} onOpenChange={onAberto}>
@@ -80,6 +90,18 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
           <DialogTitle className="flex items-center gap-2"><MessageCircle className="h-5 w-5 text-[#25D366]" /> Cobrança no WhatsApp</DialogTitle>
           <DialogDescription>Sai sozinha às 9h, 3 dias antes do vencimento, e todo dia depois que vence. Só para os clientes que você marcar no ícone do WhatsApp. Os avisos do Carlos saem às 15h e às 21h.</DialogDescription>
         </DialogHeader>
+        <div className="rounded-lg border p-3 space-y-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="pelo-outro" className="text-sm font-semibold">Cobrar os clientes pelo WhatsApp do Mozilla</Label>
+            <Switch id="pelo-outro" checked={outro.ligado} disabled={!carregou} onCheckedChange={trocarNumero} />
+          </div>
+          {carregou && <p className={`text-xs ${!outro.ligado || (outro.numero && conectado) ? "text-muted-foreground" : "text-amber-500"}`}>
+            {!outro.ligado ? "Desligado: a cobrança sai pelo número de sempre."
+              : !outro.numero ? "Ainda não achei esse WhatsApp. Abra o WhatsApp Web no Mozilla, com este site aberto lá também. Até lá, a cobrança sai pelo número de sempre."
+              : conectado ? `Conectado: final ${outro.numero.slice(-4)}. O cliente manda o comprovante, eu agradeço e você confirma a baixa no sino.`
+              : `O final ${outro.numero.slice(-4)} não está conectado agora${outro.visto ? ` (visto ${format(parseISO(outro.visto), "dd/MM 'às' HH:mm")})` : ""}. A cobrança espera até ele abrir.`}
+          </p>}
+        </div>
         <div className="rounded-lg border p-3 space-y-3">
           <p className="text-sm font-semibold">Avisos do Carlos</p>
           <div className="grid gap-3 sm:grid-cols-2">
