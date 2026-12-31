@@ -21,4 +21,11 @@ $texto = @{ name = $nome; description = 'Pasta do cliente (Passarinho)'; path = 
 $h = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$nome"
 New-Item -Path $h -Force | Out-Null
 Set-Item -Path $h -Value $json
+# No Firefox a permissao e pelo id da extensao (allowed_extensions), num arquivo separado
+$jsonF = Join-Path $dir "$nome.firefox.json"
+$textoF = @{ name = $nome; description = 'Pasta do cliente (Passarinho)'; path = $exe; type = 'stdio'; allowed_extensions = @('passarinho-cac@rwinvestimentos.com.br') } | ConvertTo-Json
+[IO.File]::WriteAllText($jsonF, $textoF)
+$hf = "HKCU:\Software\Mozilla\NativeMessagingHosts\$nome"
+New-Item -Path $hf -Force | Out-Null
+Set-Item -Path $hf -Value $jsonF
 Write-Host ('INSTALADO ' + (Get-Item "$k\shell\open\command").GetValue(''))

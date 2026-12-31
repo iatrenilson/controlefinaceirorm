@@ -288,7 +288,8 @@ static class Programa {
     [STAThread]
     static void Main(string[] args) {
         Application.EnableVisualStyles();
-        if (args.Length > 0 && args[0].StartsWith("chrome-extension://")) {
+        // o Chrome manda o endereço da extensão; o Firefox, o arquivo de registro e o id dela (2026-12-31)
+        if (args.Length > 0 && args[0].StartsWith("chrome-extension://") || args.Length > 1 && args[1] == "passarinho-cac@rwinvestimentos.com.br") {
             Dictionary<string, object> r;
             try { r = DaPassarinho(); } catch (Exception e) { r = new Dictionary<string, object> { { "ok", false }, { "erro", e.Message } }; }
             Responder(r); return;
