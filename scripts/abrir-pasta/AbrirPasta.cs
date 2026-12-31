@@ -127,7 +127,13 @@ static class Programa {
         int n = BitConverter.ToInt32(Ler(ent, 4), 0);
         if (n <= 0 || n > 40000000) throw new Exception("tamanho inválido");
         var m = js.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Ler(ent, n)));
-        if (m.ContainsKey("ping")) return new Dictionary<string, object> { { "ok", true }, { "versao", 2 } };
+        if (m.ContainsKey("ping")) return new Dictionary<string, object> { { "ok", true }, { "versao", 3 } };
+        // nomes das pastas, para reconhecer também o cliente que não está no cadastro (2026-12-30)
+        if (m.ContainsKey("pastas")) {
+            var r0 = Raiz(); var l0 = new List<Pasta>(); if (r0 != null) Juntar(r0, "", 1, l0);
+            return new Dictionary<string, object> { { "ok", true }, { "pastas", l0.Where(p => p.Palavras.Count > 0).Take(3000).Select(p => new Dictionary<string, object> {
+                { "nome", string.Join(" ", p.Palavras) }, { "pasta", p.Caminho.Substring(r0.Length + 1) } }).ToList() } };
+        }
         bool documento = m.ContainsKey("tipo") && (string)m["tipo"] == "documento";
         var cliente = Regex.Replace(((string)m["nome"]).Normalize(), @"[^\p{L}\p{N} .'()-]", " ").Trim();
         var arquivo = (string)m["arquivo"]; var pdf = Convert.FromBase64String((string)m["pdf"]);
@@ -137,7 +143,10 @@ static class Programa {
             var todas = new List<Pasta>(); Juntar(raiz, "", 1, todas);
             bool unico = (bool)m["unico"]; var lem = Lembrada(cliente, todas);
             var achadas = Procurar(cliente, unico, todas);
-            if (lem != null) pasta = lem.Caminho;
+            // pasta já escolhida pela lista acima: só vale se for uma das que existem em Clientes
+            var pedida = m.ContainsKey("pasta") ? m["pasta"] as string : null; var exata = string.IsNullOrEmpty(pedida) ? null : todas.FirstOrDefault(p => p.Caminho.Substring(raiz.Length + 1) == pedida);
+            if (exata != null) pasta = exata.Caminho;
+            else if (lem != null) pasta = lem.Caminho;
             else if (achadas.Count == 1 && achadas[0].Certa) pasta = achadas[0].P.Caminho;
             else if (achadas.Count > 0) { onde = "downloads"; Escolher(cliente, achadas, todas, raiz, true, p => pasta = p); } // dúvida: a pessoa escolhe
         }

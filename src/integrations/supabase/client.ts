@@ -75,9 +75,9 @@ export const supabase = createClient<Database>(
   return m ? m.lerComprovantePix(await (await fetch(dataUrl)).blob()) : null;
 };
 // De quem é o documento baixado no WhatsApp Web (2026-12-30): a Passarinho guarda na pasta do cliente
-(window as any).__passarinho_donoDoDocumento = async (dataUrl: string, arquivo: string, conversa: { telefone: string; nome: string }) => {
+(window as any).__passarinho_donoDoDocumento = async (dataUrl: string, arquivo: string, conversa: { telefone: string; nome: string }, pastas?: { nome: string; pasta: string }[]) => {
   const m = await import("@/lib/donoDoDocumento").catch(() => null);
-  return m ? m.donoDoDocumento(dataUrl, arquivo, conversa) : null;
+  return m ? m.donoDoDocumento(dataUrl, arquivo, conversa, pastas) : null;
 };
 // a Passarinho só usa a aba do sistema que já tem este número (aba aberta há dias tem a regra antiga); senão abre outra
-(window as any).__passarinho_donoVersao = 2;
+(window as any).__passarinho_donoVersao = 3;

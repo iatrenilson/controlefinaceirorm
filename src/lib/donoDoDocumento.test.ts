@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/marca", () => ({ ehAdminDeVerdade: async () => true }));
-import { escolherDono } from "./donoDoDocumento";
+import { donoPelaPasta, escolherDono } from "./donoDoDocumento";
 const cl = (nome: string, cpf = "", telefone = "") => ({ nome, cpf, telefone });
 const JOAO = cl("João Pedro de Souza Lima", "111.222.333-44", "(92) 99111-2233"), ANA = cl("ANA CLARA SOUZA", "222.333.444-55", "92 98888-7777");
 const PAI = cl("JOSE CARLOS SILVA", "333.444.555-66"), DOIS = cl("BRUNO COSTA", ""), EU = cl("DONO DO ESCRITORIO", "999.888.777-66");
@@ -33,6 +33,17 @@ describe("dono do documento", () => {
     it("dois clientes combinam: pergunta", () => expect(arq("CAIO LUAN MOURA", "", psi, [...T2, cl("CAIO LUAN MOURA COSTA")])).toEqual({ opcoes: ["CAIO LUAN TESTE MOURA DE PAIVA", "CAIO LUAN MOURA COSTA"] }));
     it("só o primeiro nome não basta", () => expect(arq("Caio")).toBeNull());
     it("sobrenome igual de outra pessoa não basta", () => expect(arq("MARCOS MOURA DE PAIVA", "PEDRO MOURA DE PAIVA")).toBeNull());
+  });
+  describe("cliente sem cadastro, só com pasta", () => {
+    const P = (nome: string, etapa = "1 ENVIAR") => ({ nome, pasta: etapa + "\\" + nome }), L = [P("CELIO PRADO"), P("MATEUS"), P("ANA LIMA"), P("RUI PAZ"), P("RUI PAZ", "2 FIM")];
+    it("nome do arquivo tem mais sobrenomes que a pasta", () => expect(donoPelaPasta("CELIO PRADO DA COSTA - FULANO", "", "", L)).toEqual(L[0]));
+    it("falta o sobrenome do meio na pasta", () => expect(donoPelaPasta("CELIO MOTA PRADO", "", "", L)).toEqual(L[0]));
+    it("escrito no documento", () => expect(donoPelaPasta("img", "Laudo\nNome: Célio Prado da Costa", "Psicóloga", L)).toEqual(L[0]));
+    it("nome do contato", () => expect(donoPelaPasta("img", "", "Célio Prado - CR", L)).toEqual(L[0]));
+    it("pedaço do nome de outra pessoa: pergunta", () => expect(donoPelaPasta("img", "MARIA ANA LIMA", "", L)).toEqual({ opcoes: [L[2]] }));
+    it("pasta de uma palavra só: pergunta", () => expect(donoPelaPasta("Mateus laudo", "", "", L)).toEqual({ opcoes: [L[1]] }));
+    it("duas pastas iguais: pergunta", () => expect(donoPelaPasta("RUI PAZ", "", "", L)).toEqual({ opcoes: [L[3], L[4]] }));
+    it("ninguém", () => expect(donoPelaPasta("cardapio", "arroz do Mateus", "Loja", L)).toBeNull());
   });
   it("nome curto sem outra prova: pergunta", () => expect(dono("BRUNO COSTA")).toEqual({ opcoes: [DOIS.nome] }));
 });

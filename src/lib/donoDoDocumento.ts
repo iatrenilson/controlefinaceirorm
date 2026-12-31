@@ -84,6 +84,33 @@ export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[],
   return certo ? { nome: um.nome, como: "documento" } : { opcoes: nomes([um, ...chat]) };
 }
 
+// Cliente sem cadastro, mas com pasta (2026-12-30, o usuário: "está escrito o nome dele corretamente, no mesmo canto").
+// Todas as palavras da pasta têm de aparecer, na ordem, começando pelo primeiro nome e perto umas das outras. Pasta com uma
+// palavra só, ou nome que pode ser pedaço do nome de outra pessoa: pergunta.
+export interface PastaCli { nome: string; pasta: string; }
+export function donoPelaPasta(arquivo: string, texto: string, contato: string, pastas: PastaCli[]): { nome: string; pasta: string } | { opcoes: PastaCli[] } | null {
+  const ROTULO = /^(NOME|CLIENTE|SR|SRA|SENHOR|SENHORA|REQUERENTE|INTERESSADO|AVALIADO|CANDIDATO|ALUNO|OUTORGANTE|CONTRATANTE|PACIENTE|TITULAR|COMPLETO|CIVIL)$/;
+  const procurar = (linhas: string[][], escrito: boolean) => pastas.map(f => {
+    const p = palavras(f.nome); let certo = false, talvez = false;
+    for (const l of linhas) for (let i = 0; i < l.length; i++) {
+      if (l[i] !== p[0]) continue;
+      let k = 1;
+      for (let j = i + 1; j < Math.min(l.length, i + 7) && k < p.length; j++) if (l[j] === p[k]) k++;
+      if (k < p.length) continue;
+      const comeco = i === 0 || ROTULO.test(l[i - 1]);
+      if (p.length === 1) { if (escrito && i === 0 && p[0].length > 3) talvez = true; }
+      else if (escrito || comeco || p.length >= 3) certo = true; else talvez = true;
+    }
+    return { f, n: p.length, certo, talvez };
+  }).filter(x => x.certo || x.talvez);
+  for (const achadas of [procurar([palavras(arquivo)], true), procurar(texto.split("\n").map(palavras), false), procurar([palavras(contato)], true)]) {
+    if (!achadas.length) continue;
+    const maior = Math.max(...achadas.map(x => x.n)), m = achadas.filter(x => x.n === maior);
+    return m.length === 1 && m[0].certo ? m[0].f : { opcoes: m.slice(0, 6).map(x => x.f) };
+  }
+  return null;
+}
+
 async function lerTexto(blob: Blob, bastaTexto: (t: string) => boolean): Promise<string> {
   let texto = "", imagens: (HTMLImageElement | HTMLCanvasElement)[] = [], url = "";
   try {
@@ -111,7 +138,7 @@ async function lerTexto(blob: Blob, bastaTexto: (t: string) => boolean): Promise
   } finally { if (url) URL.revokeObjectURL(url); }
 }
 
-export async function donoDoDocumento(dataUrl: string, arquivo: string, conversa: Conversa) {
+export async function donoDoDocumento(dataUrl: string, arquivo: string, conversa: Conversa, pastas: PastaCli[] = []) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return { ok: false };
   if (!/Windows NT/.test(navigator.userAgent) || !(await ehAdminDeVerdade())) return { ok: true };
@@ -122,11 +149,16 @@ export async function donoDoDocumento(dataUrl: string, arquivo: string, conversa
   if (error) return { ok: false };
   const clientes = (data ?? []) as Cli[], escritorio = String(cfg?.valor?.cpf ?? "");
   const doArquivo = arquivo.replace(/\.[a-z0-9]+$/i, "");
-  const achou = (t: string) => { const c = citados(t, clientes); return c.cpf.length + c.nome.length > 0; };
+  const achou = (t: string) => { const c = citados(t, clientes); return c.cpf.length + c.nome.length > 0 || !!donoPelaPasta("", t, "", pastas); };
   let texto = "";
   // no máximo 30 s; sem conseguir ler, fica com o nome do arquivo e a conversa
   try { texto = await Promise.race([dataUrl ? lerTexto(await (await fetch(dataUrl)).blob(), achou) : "", new Promise<string>(r => setTimeout(() => r(""), 30000))]); } catch { /* arquivo com senha ou estragado */ }
   const d = escolherDono(texto, conversa, clientes, escritorio, doArquivo);
+  // ninguém do cadastro no documento: a pasta com o nome dele
+  if (!d || ("como" in d && d.como === "conversa")) {
+    const p = donoPelaPasta(doArquivo, texto, d ? "" : conversa.nome || "", pastas);
+    if (p) return "opcoes" in p ? { ok: true, opcoes: p.opcoes.map(o => ({ nome: o.pasta.split("\\").pop(), unico: false, pasta: o.pasta })) } : { ok: true, nome: p.nome, como: "pasta", unico: false, pasta: p.pasta };
+  }
   const unico = (nome: string) => clientes.filter(c => primeiroNome(c.nome) === primeiroNome(nome)).length <= 1;
   if (!d) return { ok: true };
   return "opcoes" in d ? { ok: true, opcoes: d.opcoes.map(nome => ({ nome, unico: unico(nome) })) } : { ok: true, ...d, unico: unico(d.nome) };
