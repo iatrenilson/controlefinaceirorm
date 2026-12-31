@@ -68,6 +68,7 @@ const DocsCR = pagina(() => import("./pages/DocsCR"));
 const Anotacoes = pagina(() => import("./pages/Anotacoes"));
 const WhatsAppBot = pagina(() => import("./pages/WhatsAppBot"));
 const GruPix = pagina(() => import("./pages/GruPix"));
+const InstalarMozilla = pagina(() => import("./pages/InstalarMozilla"));
 const Atendimento = pagina(() => import("./pages/Atendimento"));
 const Servidor = pagina(() => import("./pages/Servidor"));
 const FinanceiroClientes = pagina(() => import("./pages/FinanceiroClientes"));
@@ -252,6 +253,7 @@ const AppRoutes = () => {
       <Route path="/acompanhamento/:id" element={<AcompanhamentoCliente />} />
       <Route path="/cadastro" element={<CadastroPublico />} />
       <Route path="/gru" element={<GruPix aberta />} />
+      <Route path="/mozilla" element={<InstalarMozilla />} />
       <Route path="/area/:token" element={<ColaboradorPortal />} />
       <Route path="/*" element={<ProtectedLayout />} />
     </Routes>

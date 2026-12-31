@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import AtualizarPassarinho, { ComoAtualizar } from "@/components/AtualizarPassarinho";
 import { daParaGravar, versaoMaior as maior } from "@/lib/pastaPassarinho";
+import { versaoFirefox } from "@/lib/versaoFirefox";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -24,10 +25,8 @@ export default function PassarinhoDownload() {
           if (!parar && v) setNova({ versao: v, xpi: "" });
           return;
         }
-        const j = await (await fetch("/passarinho/updates.json", { cache: "no-store" })).json();
-        const lista = (Object.values(j?.addons ?? {})[0] as { updates?: { version: string; update_link: string }[] })?.updates ?? [];
-        const u = [...lista].sort((a, b) => (maior(a.version, b.version) ? -1 : 1))[0];
-        if (!parar && u) setNova({ versao: u.version, xpi: u.update_link.replace(/^https?:\/\/[^/]+/, "") });
+        const v = await versaoFirefox();
+        if (!parar && v) setNova(v);
       } catch { /* tenta de novo depois */ }
     };
     const t = setTimeout(conferir, 2500);
@@ -58,8 +57,8 @@ export default function PassarinhoDownload() {
         </div>
         {firefox ? (
           <>
-            <Button asChild className="w-full gap-2"><a href={nova?.xpi || "/passarinho/updates.json"}><Download className="h-4 w-4" /> Instalar no Firefox</a></Button>
-            <p className="text-xs text-muted-foreground">No Firefox ela se atualiza sozinha depois de instalada.</p>
+            <Button asChild className="w-full gap-2"><a href={instalada && nova ? nova.xpi : "/mozilla"}><Download className="h-4 w-4" /> {desatualizada ? "Atualizar agora" : instalada ? "Instalar de novo" : "Instalar no Mozilla"}</a></Button>
+            <p className="text-xs text-muted-foreground">O Mozilla confere uma vez por dia e atualiza sozinho.</p>
           </>
         ) : daParaGravar() ? (
           <>
@@ -80,6 +79,7 @@ export default function PassarinhoDownload() {
             </ol>
           </>
         )}
+        {!firefox && <p className="border-t pt-2 text-xs text-muted-foreground">Para instalar no Mozilla, abra lá: <b>rwinvestimentos.com.br/mozilla</b></p>}
       </PopoverContent>
     </Popover>
   );
