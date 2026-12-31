@@ -1,94 +1,68 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { GUIAS_WHATS } from "@/lib/guiasCarteira";
-import { Wallet, Copy, ExternalLink, Pencil, Plus } from "lucide-react";
+import { Wallet, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { MARCA_PADRAO, useMarca } from "@/lib/marca";
+import { supabase } from "@/integrations/supabase/client";
+import { MenuCarteira } from "@/components/MenuCarteira";
+import { ClientePainel, PainelCarteira } from "@/components/PainelCarteira";
 
-// Link público da carteira digital do cliente (o mesmo do botão "Link" na página Carteira Digital)
-export const linkCarteira = (carteiraId: string) =>
-  `${window.location.origin}${import.meta.env.BASE_URL}carteira/${carteiraId}`;
-
-// Texto copiado junto com o link: lembra o cliente de instalar a carteira e ativar os avisos (sem isso não chega notificação)
-// nomeMarca: o nome da conta (Configurações → Minha marca, 2026-12-04)
-export const mensagemCarteira = (link: string, nomeMarca = MARCA_PADRAO.nome) => [
-  `Olá! Este é o seu *CAC em Dia*, da ${nomeMarca}:`,
-  link,
-  "",
-  "🔔 Com os avisos ativados, você recebe uma notificação no celular sempre que algum documento seu estiver *perto de vencer* ou *vencido* (CR, CRAF e principalmente a *guia de tráfego, que vale só 6 meses*), para renovar a tempo e não correr o risco de ficar irregular.",
-  "",
-  // o acompanhamento aberto pela carteira não tem sininho próprio: os avisos da carteira já incluem os do processo
-  "📋 Acompanhamento do processo: dentro da carteira, toque em *Acompanhar processo* para ver o andamento do seu processo na Polícia Federal.",
-  "",
-  // valor passado pelo usuário (2026-11-22)
-  "💳 Caso tenha interesse em usar o CAC em Dia, o valor é de *R$ 29,99 por mês*, por Pix na própria carteira (cada pagamento vale 30 dias), para cobrir o custo do servidor de hospedagem.",
-  GUIAS_WHATS,
-  "",
-  // passo a passo separado no fim, para a mensagem não ficar tumultuada (pedido do usuário)
-  "━━━━━━━━━━━━━━━",
-  "📲 *COMO INSTALAR E ATIVAR OS AVISOS*",
-  "",
-  "*Android:*",
-  "1. Abra o link e toque em *Instalar o aplicativo*.",
-  "2. Toque em *Ativar avisos* e permita as notificações.",
-  "",
-  "*iPhone:*",
-  "1. Abra o link no Safari e toque nos três tracinhos (⋯).",
-  "2. Toque em *Compartilhar* → *Ver mais* → *Adicionar à Tela de Início*.",
-  "3. Abra a carteira pelo ícone na tela de início e toque em *Ativar avisos*.",
-  "",
-  "⚠️ Sem instalar e ativar os avisos, as notificações não chegam no seu celular.",
-].join("\n");
-
-// Botão da carteira digital no card do cliente (Clientes Armas): copia o link, abre ou edita a carteira.
+// Botão da carteira digital no card do cliente (Clientes Armas): o mesmo menu dos três pontinhos do CAC em Dia, e "Editar"
+// abre a mesma tela ali mesmo, sem sair de Clientes Armas (2026-12-30).
 // Sem carteira ainda (nenhuma com o mesmo CPF), oferece criar uma já com o cliente escolhido.
-// codigo: o primeiro nome do link (/carteira/carlos); sem ele, o link usa o id
-export function BotaoCarteira({ carteiraId, codigo, clienteId, pequeno }: { carteiraId?: string; codigo?: string; clienteId: string; pequeno?: boolean }) {
+export function BotaoCarteira({ carteiraId: idDaCarteira, clienteId, pequeno }: { carteiraId?: string; clienteId: string; pequeno?: boolean }) {
   const navigate = useNavigate();
-  const marca = useMarca();
+  const [c, setC] = useState<ClientePainel | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [excluida, setExcluida] = useState<string | null>(null);
+  const carteiraId = idDaCarteira === excluida ? undefined : idDaCarteira;
   const tam = pequeno ? "h-6 w-6" : "h-7 w-7";
   const icone = pequeno ? "h-3 w-3" : "h-3.5 w-3.5";
 
-  const copiar = () => {
+  const ler = async () => {
     if (!carteiraId) return;
-    navigator.clipboard.writeText(mensagemCarteira(linkCarteira(codigo || carteiraId), marca.nome))
-      .then(() => toast.success("Link da carteira copiado, com o aviso para instalar e ativar as notificações!"))
-      .catch(() => toast.error("Não consegui copiar o link."));
+    setFalhou(false);
+    const [cli, docs] = await Promise.all([
+      supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, senha_gov, paga_ate" as never).eq("id", carteiraId).maybeSingle(),
+      supabase.from("carteira_docs" as never).select("*").eq("carteira_cliente_id", carteiraId),
+    ]);
+    if (cli.error || docs.error || !cli.data) { setFalhou(true); return; }
+    setC({ ...(cli.data as unknown as ClientePainel), docs: (docs.data ?? []) as unknown as ClientePainel["docs"] });
   };
+  const mudar = (m: Partial<ClientePainel>) => setC(a => (a ? { ...a, ...m } : a));
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost" size="icon"
-          className={`${tam} ${carteiraId ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-primary"}`}
-          title={carteiraId ? "CAC em Dia" : "CAC em Dia (ainda não criado)"}
-        >
-          <Wallet className={icone} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="text-xs">
-        {carteiraId ? (
-          <>
-            <DropdownMenuItem onClick={copiar} className="gap-2 text-xs">
-              <Copy className="h-3.5 w-3.5" />Copiar link da carteira
+    <span className="contents" onClick={e => e.stopPropagation()}>
+      <DropdownMenu onOpenChange={aberto => { if (aberto) ler(); }}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost" size="icon"
+            className={`${tam} ${carteiraId ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-primary"}`}
+            title={carteiraId ? "CAC em Dia" : "CAC em Dia (ainda não criado)"}
+          >
+            <Wallet className={icone} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {!carteiraId ? (
+            <DropdownMenuItem onSelect={() => navigate(`/carteira-digital?novo=${clienteId}`)} className="gap-2">
+              <Plus className="h-3.5 w-3.5" />Criar o CAC em Dia
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => window.open(linkCarteira(carteiraId), "_blank")} className="gap-2 text-xs">
-              <ExternalLink className="h-3.5 w-3.5" />Abrir carteira
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(`/carteira-digital?editar=${carteiraId}`)} className="gap-2 text-xs">
-              <Pencil className="h-3.5 w-3.5" />Editar carteira
-            </DropdownMenuItem>
-          </>
-        ) : (
-          <DropdownMenuItem onClick={() => navigate(`/carteira-digital?novo=${clienteId}`)} className="gap-2 text-xs">
-            <Plus className="h-3.5 w-3.5" />Criar o CAC em Dia
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          ) : c?.id === carteiraId ? (
+            <MenuCarteira c={c} guias={c.docs?.filter(d => d.tipo === "gt").length ?? 0}
+              onEditar={() => setEditando(true)} onOrdem={() => navigate(`/carteira-digital?ordem=${carteiraId}`)}
+              onDias={paga_ate => mudar({ paga_ate })} onExcluida={() => { setExcluida(carteiraId); setC(null); toast.info("O cliente continua em Clientes Armas."); }} />
+          ) : (
+            <DropdownMenuItem disabled>{falhou ? "Não consegui abrir. Tente de novo." : "Abrindo…"}</DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {editando && c && createPortal(<PainelCarteira cliente={c} onMudou={mudar} onClose={() => setEditando(false)} />, document.body)}
+    </span>
   );
 }

@@ -3731,7 +3731,7 @@ export default function Declaracoes() {
                             <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} />
                             {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} />}
                             <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} />
-                            <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} />
+                            <BotaoCarteira carteiraId={carteiraDo(c.cpf)} clienteId={c.id} />
                             <Button variant="ghost" size="icon" className="h-7 w-6" title="Editar" onClick={() => abrirEditarCliente(c)}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
@@ -4014,7 +4014,7 @@ export default function Declaracoes() {
                         <BotaoWhatsApp nome={c.nome} telefone={c.telefone} onSemTelefone={() => abrirEditarCliente(c)} pequeno />
                         {podeAbrirPasta(isAdmin) && <BotaoPasta nome={c.nome} pequeno />}
                         <BotaoAcompanhamento clienteId={c.id} codigo={c.codigoAcompanhamento} carteira={codigoCarteira[carteiraDo(c.cpf) ?? ""]} nome={c.nome} telefone={c.telefone} pequeno />
-                        <BotaoCarteira carteiraId={carteiraDo(c.cpf)} codigo={codigoCarteira[carteiraDo(c.cpf) ?? ""]} clienteId={c.id} pequeno />
+                        <BotaoCarteira carteiraId={carteiraDo(c.cpf)} clienteId={c.id} pequeno />
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => abrirEditarCliente(c)}>
                           <Pencil className="h-3 w-3" />
                         </Button>

@@ -1,4 +1,3 @@
-import { lerDias, novaValidade } from "@/lib/diasCarteira";
 import { useEffect, useRef, useState } from "react";
 import { PedidosRenovacao } from "@/components/PedidosRenovacao";
 import { useSearchParams } from "react-router-dom";
@@ -9,10 +8,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Copy, Check, ExternalLink, Wallet, Plus, Trash2, FileText, Pencil, X, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
-import { mensagemCarteira } from "@/components/BotaoCarteira";
+import { mensagemCarteira } from "@/lib/linkCarteira";
+import { MenuCarteira } from "@/components/MenuCarteira";
+import { estaPaga } from "@/lib/acoesCarteira";
 import { useMarca } from "@/lib/marca";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PainelCarteira } from "@/components/PainelCarteira";
 
 const BUCKET = "carteira-docs";
@@ -674,40 +675,6 @@ export default function CarteiraDIgital() {
     });
   }, []);
 
-  // Carteira paga por mês (2026-12-20, R$ 29,99): o Pix do cliente libera sozinho; aqui dá para liberar ou bloquear à mão
-  const liberar30 = async (c: CartCliente) => {
-    const base = c.paga_ate && new Date(c.paga_ate) > new Date() ? new Date(c.paga_ate) : new Date();
-    // 30 dias, até o fim do dia em Manaus (UTC-4), igual ao Pix (2026-12-23; antes era todo dia 7)
-    const loc = new Date(base.getTime() - 4 * 3600000);
-    const novo = new Date(Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() + 30, 27, 59, 59));
-    if (!confirm(`Liberar a carteira de ${c.nome} até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}?`)) return;
-    const { error } = await supabase.from("carteira_clientes").update({ paga_ate: novo.toISOString() } as never).eq("id", c.id);
-    if (error) toast.error("Não consegui liberar: " + error.message); else { toast.success("Carteira liberada até " + novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })); load(); }
-  };
-  // dias à mão (2026-12-20, o usuário: "uma forma de dias manual"; 2026-12-30: também tirar e zerar)
-  const gravarDias = async (c: CartCliente, novo: Date | null) => {
-    const { data, error } = await supabase.from("carteira_clientes").update({ paga_ate: novo?.toISOString() ?? null } as never).eq("id", c.id).select("id");
-    if (error || !data?.length) { toast.error("Não consegui salvar" + (error ? ": " + error.message : ". Entre de novo na sua conta e tente outra vez.")); return; }
-    toast.success(novo ? `Carteira paga até ${novo.toLocaleDateString("pt-BR", { timeZone: "America/Manaus" })}` : "Dias zerados. A carteira ficou só com a consulta do processo.");
-    load();
-  };
-  const zerarDias = async (c: CartCliente) => {
-    // cartão todo mês: zerar os dias não desliga a cobrança
-    const { data: cartao } = await supabase.from("carteira_assinaturas" as never).select("id").eq("carteira_id", c.id).eq("status", "authorized").limit(1);
-    const aviso = (cartao as unknown[] | null)?.length ? "\n\nATENÇÃO: este cliente tem cartão cadastrado, e o cartão continua sendo cobrado. Para parar, a renovação precisa ser cancelada em \"Meus dados\", na carteira dele." : "";
-    if (!confirm(`Zerar os dias de ${c.nome}? A carteira fica só com a consulta do processo até pagar de novo.${aviso}`)) return;
-    await gravarDias(c, null);
-  };
-  const mudarDias = async (c: CartCliente) => {
-    const resta = c.paga_ate ? Math.max(0, Math.ceil((Date.parse(c.paga_ate) - Date.now()) / 86400000)) : 0;
-    const txt = prompt(`${c.nome} tem ${resta} ${resta === 1 ? "dia" : "dias"}.\n\nQuantos dias dar?\n7 = dá 7 dias\n-7 = tira 7 dias\n0 = zera`, "7");
-    if (txt === null) return;
-    const dias = lerDias(txt);
-    if (dias === null) { toast.error("Digite só o número de dias, até 400. Exemplo: 7, -7 ou 0."); return; }
-    const novo = novaValidade(c.paga_ate, dias);
-    if (!novo) await zerarDias(c); else await gravarDias(c, novo);
-  };
-
   const load = async () => {
     const { data: cs } = await supabase.from("carteira_clientes").select("id, codigo, nome, telefone, cpf, cpf_informado, senha_gov, paga_ate, origem, owner_id").order("nome");
     if (!cs) { setLoading(false); return; }
@@ -754,12 +721,15 @@ export default function CarteiraDIgital() {
   const [preset, setPreset] = useState<SinarmCliente | null>(null);
   useEffect(() => {
     if (loading) return;
-    const editar = params.get("editar"), novo = params.get("novo");
-    if (!editar && !novo) return;
+    const editar = params.get("editar"), novo = params.get("novo"), ordem = params.get("ordem");
+    if (!editar && !novo && !ordem) return;
     setParams({}, { replace: true });
     if (editar) {
       const c = clientes.find(x => x.id === editar);
       if (c) setPainel({ id: c.id }); else toast.error("Carteira não encontrada.");
+    } else if (ordem) {
+      const c = clientes.find(x => x.id === ordem);
+      if (c) setDialog(c); else toast.error("Carteira não encontrada.");
     } else if (novo) {
       supabase.from("declaracao_clientes").select("id, nome, cpf, telefone").eq("id", novo).maybeSingle()
         .then(({ data }) => { setPreset((data as SinarmCliente) ?? null); setDialog("novo"); });
@@ -773,13 +743,6 @@ export default function CarteiraDIgital() {
     const { data, error } = await supabase.rpc("ligar_carteira" as never, { p_id: c.id } as never);
     const r = data as { ok?: boolean; erro?: string } | null;
     if (error || !r?.ok) toast.error("Não consegui ligar: " + (r?.erro || error?.message)); else { toast.success("Carteira ligada ao processo."); load(); }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Remover este cliente e todos os documentos?")) return;
-    await supabase.from("carteira_clientes").delete().eq("id", id);
-    setClientes(c => c.filter(x => x.id !== id));
-    toast.success("Cliente removido.");
   };
 
   // grupos (2026-12-21, o usuário: separar os do link, os que já têm número e os que falta cadastrar o número)
@@ -802,7 +765,6 @@ export default function CarteiraDIgital() {
   const outrasContas = [...new Set(clientes.map(c => c.owner_id).filter(o => o && o !== euId))] as string[];
   const nomeConta = (o?: string) => (o && nomesContas.get(o)) || "Outra conta";
   // sempre os pagos primeiro; dentro de cada parte, ordem alfabética (2026-12-22, o usuário pediu)
-  const estaPaga = (c: CartCliente) => !!c.paga_ate && new Date(c.paga_ate) > new Date();
   const filtrados = clientes.filter(c => daConta(c) && (GRUPOS.find(g => g.key === grupo)?.teste ?? (() => true))(c) && casaComBusca(c.nome, c.cpf, busca))
     .sort((a, b) => Number(estaPaga(b)) - Number(estaPaga(a)) || a.nome.trim().localeCompare(b.nome.trim(), "pt-BR", { sensitivity: "base" }));
 
@@ -892,14 +854,9 @@ export default function CarteiraDIgital() {
                     <DropdownMenu>
                       <DropdownMenuTrigger aria-label={`Mais opções de ${c.nome}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"><MoreVertical className="h-4 w-4" /></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56">
-                        <DropdownMenuItem asChild><a href={`${window.location.origin}${import.meta.env.BASE_URL}carteira/${c.codigo || c.id}`} target="_blank" rel="noopener noreferrer">Ver como o cliente vê</a></DropdownMenuItem>
-                        {guias > 1 && <DropdownMenuItem onSelect={() => setDialog(c)}>Mudar a ordem das guias</DropdownMenuItem>}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => liberar30(c)}>Liberar mais 30 dias</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => mudarDias(c)}>Dar ou tirar dias…</DropdownMenuItem>
-                        {paga && <DropdownMenuItem onSelect={() => zerarDias(c)}>Zerar os dias</DropdownMenuItem>}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => handleDelete(c.id)} className="text-red-400 focus:text-red-400">Excluir cliente</DropdownMenuItem>
+                        <MenuCarteira c={c} guias={guias} onEditar={() => setPainel({ id: c.id })} onOrdem={() => setDialog(c)}
+                          onDias={paga_ate => setClientes(l => l.map(o => (o.id === c.id ? { ...o, paga_ate } : o)))}
+                          onExcluida={() => setClientes(l => l.filter(o => o.id !== c.id))} />
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>

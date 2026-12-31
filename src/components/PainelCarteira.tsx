@@ -8,6 +8,7 @@ import { ExternalLink, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { ArrastarArquivo } from "@/components/ArrastarArquivo";
 import { carregarPDFJS } from "@/lib/crColorido";
 import { extrairDatasDocPDF } from "@/lib/datasDocCarteira";
+import { CarteiraDias, Validade, diaCarteira, estaPaga, liberar30, mudarDias, zerarDias } from "@/lib/acoesCarteira";
 
 // os tipos gerados do Supabase estão atrasados (não têm estas tabelas)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,7 +20,7 @@ const TIPOS: { key: TipoCarteira; label: string }[] = [
   { key: "cr", label: "CR" }, { key: "craf", label: "CRAF" }, { key: "gt", label: "Guia" }, { key: "cert", label: "Certificado" },
 ];
 export interface DocPainel { id: string; tipo: TipoCarteira; arquivo_path: string; arquivo_nome: string; data_expedicao?: string; data_validade?: string; numero_serie?: string; nome_arma?: string; sort_order?: number }
-export interface ClientePainel { id: string; nome: string; telefone?: string; cpf?: string; senha_gov?: string | null; docs?: DocPainel[] }
+export interface ClientePainel { id: string; nome: string; telefone?: string; cpf?: string; senha_gov?: string | null; paga_ate?: string | null; codigo?: string | null; docs?: DocPainel[] }
 
 const url = (p: string) => supabase.storage.from(BUCKET).getPublicUrl(p).data.publicUrl;
 const ehPdf = (d: DocPainel) => /\.pdf$/i.test(d.arquivo_path) || /\.pdf$/i.test(d.arquivo_nome || "");
@@ -177,6 +178,13 @@ export function PainelCarteira({ cliente, tipoInicial, onMudou, onClose }: {
 
   const campo = "w-full px-3 py-2 text-sm rounded-lg border bg-background border-border focus:outline-none focus:ring-2 focus:ring-primary/30";
   const acao = "flex items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary";
+  // dias e renovação (2026-12-30, o usuário: ao editar tem que aparecer tudo, "dias, renovar, etc")
+  const paga = estaPaga(cliente), resta = paga ? Math.ceil((Date.parse(cliente.paga_ate!) - Date.now()) / 86400000) : 0;
+  const dias = (f: (c: CarteiraDias) => Promise<Validade>) => async () => {
+    if (ocupado) return;
+    setOcupado(true);
+    try { const v = await f(cliente); if (v !== undefined) onMudou({ paga_ate: v }); } finally { setOcupado(false); }
+  };
   // no computador fica na coluna ao lado; no celular vai para baixo do documento
   const dadosCliente = (
     <div className="space-y-3">
@@ -217,6 +225,15 @@ export function PainelCarteira({ cliente, tipoInicial, onMudou, onClose }: {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto md:flex md:overflow-hidden">
           <div className="p-4 md:order-2 md:w-72 md:flex-shrink-0 md:overflow-y-auto md:border-l md:border-border">
+            <div className="mb-5 space-y-2">
+              <p className="flex items-baseline justify-between gap-2 text-sm font-semibold">Dias da carteira
+                <span className={`text-xs ${paga ? "text-green-400" : "text-red-400"}`}>{paga ? `${resta} ${resta === 1 ? "dia" : "dias"} · até ${diaCarteira(cliente.paga_ate!)}` : "Não paga"}</span></p>
+              <div className={`grid gap-1.5 ${paga ? "grid-cols-3" : "grid-cols-2"}`}>
+                <button type="button" onClick={dias(liberar30)} disabled={ocupado} className={acao + " !border-primary/40 !text-primary"}>+30 dias</button>
+                <button type="button" onClick={dias(mudarDias)} disabled={ocupado} className={acao}>Dar / tirar</button>
+                {paga && <button type="button" onClick={dias(zerarDias)} disabled={ocupado} className={acao + " hover:!border-red-500/40 hover:!text-red-400"}>Zerar</button>}
+              </div>
+            </div>
             {doc && (
               <div className="mb-5 space-y-3">
                 <p className="text-sm font-semibold">Dados do documento</p>

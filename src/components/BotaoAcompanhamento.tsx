@@ -6,7 +6,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { linkCarteira } from "@/components/BotaoCarteira";
+import { linkCarteira } from "@/lib/linkCarteira";
 import { MARCA_PADRAO, useMarca } from "@/lib/marca";
 
 // Link público do acompanhamento do processo (status do Sinarm CAC / Portal PF que o Passarinho grava ao entrar na
