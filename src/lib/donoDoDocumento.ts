@@ -18,21 +18,24 @@ const chaveTel = (t: string | null) => { let d = digitos(t); if (d.length > 11 &
 
 // Nome quase completo, no nome do arquivo ou numa linha do documento (2026-12-30: "CAIO LUAN MOURA DE PAIVA - FULANO.pdf"
 // não achava o CAIO LUAN TESTE MOURA DE PAIVA). Seguidas e na ordem, começando pelo primeiro nome: 3 palavras dele, ou 2
-// quando só um cliente combina e as duas não são comuns a mais ninguém. Devolve só quem tem mais palavras iguais.
-export function quaseCitados(texto: string, clientes: Cli[], minimo = 3): Cli[] {
-  const linhas = texto.split("\n").map(palavras);
+// no nome do arquivo. Se depois delas vem outro sobrenome (JOÃO PEDRO COSTA x JOÃO PEDRO LIMA), pode ser outra pessoa:
+// "certo" vira falso. Devolve só quem tem mais palavras iguais.
+export function quaseCitados(texto: string, clientes: Cli[], minimo = 3): { lista: Cli[]; certo: boolean } {
+  const linhas = texto.split(/\n|\s-\s|[_;:,()\d]+/).map(palavras);
   const pontos = clientes.map(c => {
-    const p = doNome(c.nome); let melhor = 0;
+    const p = doNome(c.nome); let melhor = 0, inteiro = false;
     for (const l of linhas) for (let i = 0; i < l.length; i++) {
       if (l[i] !== p[0]) continue;
-      let k = 0, n = 0; // palavras seguidas da linha que estão no nome, na mesma ordem
-      for (let j = i; j < l.length; j++) { const onde = p.indexOf(l[j], k); if (onde < 0) { if (/^(FILHO|JUNIOR|JR|NETO|SOBRINHO)$/.test(l[j])) n = 0; break; } k = onde + 1; n++; }
-      melhor = Math.max(melhor, n);
+      let k = 0, n = 0, fim = true; // palavras seguidas da linha que estão no nome, na mesma ordem
+      for (let j = i; j < l.length; j++) { const onde = p.indexOf(l[j], k); if (onde < 0) { if (/^(FILHO|JUNIOR|JR|NETO|SOBRINHO)$/.test(l[j])) n = 0; fim = false; break; } k = onde + 1; n++; }
+      if (n > melhor) { melhor = n; inteiro = fim; } else if (n === melhor && fim) inteiro = true;
     }
-    return melhor;
+    return { melhor, inteiro };
   });
-  const maior = Math.max(0, ...pontos);
-  return maior < minimo ? [] : clientes.filter((_, i) => pontos[i] === maior);
+  const maior = Math.max(0, ...pontos.map(x => x.melhor));
+  if (maior < minimo) return { lista: [], certo: false };
+  const i = clientes.map((_, k) => k).filter(k => pontos[k].melhor === maior), certos = i.filter(k => pontos[k].inteiro);
+  return { lista: (certos.length ? certos : i).map(k => clientes[k]), certo: certos.length > 0 };
 }
 
 // clientes citados no texto: pelo CPF e pelo nome completo ("... Silva" não vale quando está escrito "... Silva Filho")
@@ -62,10 +65,11 @@ export function daConversa(conversa: Conversa, clientes: Cli[]): Cli[] {
 
 export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[], escritorio = "", arquivo = ""): Dono {
   const chat = daConversa(conversa, clientes), c = citados(arquivo + "\n" + texto, clientes);
+  let duvida = false;
   // sem o nome completo, vale o nome quase completo: primeiro o do arquivo, depois o do documento
   if (!c.cpf.length && !c.nome.length) {
-    const doArq = quaseCitados(arquivo, clientes, 2);
-    c.nome = doArq.length ? doArq : quaseCitados(texto, clientes);
+    const doArq = quaseCitados(arquivo, clientes, 2), usar = doArq.certo ? doArq : quaseCitados(texto, clientes);
+    c.nome = usar.lista; duvida = !usar.certo;
   }
   // o próprio escritório aparece em contrato e procuração: só conta se não houver mais ninguém
   const semEscritorio = (l: Cli[]) => { const r = l.filter(x => !escritorio || digitos(x.cpf) !== digitos(escritorio)); return r.length ? r : l; };
@@ -77,9 +81,9 @@ export function escolherDono(texto: string, conversa: Conversa, clientes: Cli[],
     const comum = cand.filter(x => chat.includes(x));
     return comum.length === 1 ? { nome: comum[0].nome, como: "documento" } : { opcoes: nomes(cand) };
   }
-  const um = cand[0], noArquivo = citados(arquivo, [um]).nome.length > 0 || quaseCitados(arquivo, [um], 2).length > 0;
+  const um = cand[0], noArquivo = citados(arquivo, [um]).nome.length > 0 || quaseCitados(arquivo, [um], 2).certo;
   // o nome no arquivo foi alguém que escreveu: vale mais que a conversa
-  const certo = porCpf.length > 0 || noArquivo || chat.includes(um) || (!chat.length && doNome(um.nome).length >= 3);
+  const certo = !duvida && (porCpf.length > 0 || noArquivo || chat.includes(um) || (!chat.length && doNome(um.nome).length >= 3));
   // só o nome, e a conversa é de outro cliente (pode ser o pai ou a mãe escritos no documento): pergunta
   return certo ? { nome: um.nome, como: "documento" } : { opcoes: nomes([um, ...chat]) };
 }
@@ -114,6 +118,7 @@ export function donoPelaPasta(arquivo: string, texto: string, contato: string, p
 async function lerTexto(blob: Blob, bastaTexto: (t: string) => boolean): Promise<string> {
   let texto = "", imagens: (HTMLImageElement | HTMLCanvasElement)[] = [], url = "";
   try {
+    if (blob.type.startsWith("text/plain")) return await blob.text(); // certidão do TJAM: o texto da página
     if (blob.type === "application/pdf") {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const pdfjs = await carregarScript(PDFJS, "pdfjsLib").then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return lib; });

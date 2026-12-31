@@ -127,7 +127,7 @@ static class Programa {
         int n = BitConverter.ToInt32(Ler(ent, 4), 0);
         if (n <= 0 || n > 40000000) throw new Exception("tamanho inválido");
         var m = js.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Ler(ent, n)));
-        if (m.ContainsKey("ping")) return new Dictionary<string, object> { { "ok", true }, { "versao", 3 } };
+        if (m.ContainsKey("ping")) return new Dictionary<string, object> { { "ok", true }, { "versao", 4 } };
         // nomes das pastas, para reconhecer também o cliente que não está no cadastro (2026-12-30)
         if (m.ContainsKey("pastas")) {
             var r0 = Raiz(); var l0 = new List<Pasta>(); if (r0 != null) Juntar(r0, "", 1, l0);
@@ -137,6 +137,7 @@ static class Programa {
         bool documento = m.ContainsKey("tipo") && (string)m["tipo"] == "documento";
         var cliente = Regex.Replace(((string)m["nome"]).Normalize(), @"[^\p{L}\p{N} .'()-]", " ").Trim();
         var arquivo = (string)m["arquivo"]; var pdf = Convert.FromBase64String((string)m["pdf"]);
+        if (documento && m.ContainsKey("pagina")) pdf = PaginaEmPdf(pdf);
         if (cliente == "" || cliente.Length > 120 || !(documento ? DocumentoBom(arquivo, pdf) : Regex.IsMatch(arquivo, @"^GRU-[\w-]{1,60}\.pdf$", RegexOptions.IgnoreCase) && Encoding.ASCII.GetString(pdf, 0, 4) == "%PDF")) throw new Exception("arquivo inválido");
         var raiz = Raiz(); string pasta = null, onde = "semPasta";
         if (raiz != null) {
@@ -151,8 +152,23 @@ static class Programa {
             else if (achadas.Count > 0) { onde = "downloads"; Escolher(cliente, achadas, todas, raiz, true, p => pasta = p); } // dúvida: a pessoa escolhe
         }
         var destino = Gravar(pdf, arquivo, pasta ?? Downloads());
-        return new Dictionary<string, object> { { "ok", true }, { "onde", pasta != null ? "pasta" : onde },
+        return new Dictionary<string, object> { { "ok", true }, { "onde", pasta != null ? "pasta" : onde }, { "arquivo", Path.GetFileName(destino) },
             { "pasta", pasta != null ? Path.GetDirectoryName(destino).Substring(raiz.Length + 1).Replace("\\", " › ") : "" } };
+    }
+    // Certidão que é só uma página (TJAM): o Chrome (ou o Edge) do próprio computador imprime em PDF, sem abrir janela. A
+    // página chega sem programa nenhum e com tudo dentro; não vai na internet (ver certidao-ponte.js)
+    static byte[] PaginaEmPdf(byte[] html) {
+        var pf = new[] { Environment.GetEnvironmentVariable("ProgramW6432"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) };
+        var exe = new[] { @"Google\Chrome\Application\chrome.exe", @"Microsoft\Edge\Application\msedge.exe" }.SelectMany(r => pf.Where(p => !string.IsNullOrEmpty(p)).Select(p => Path.Combine(p, r))).FirstOrDefault(File.Exists);
+        if (exe == null) throw new Exception("sem navegador para gerar o PDF");
+        if (Regex.IsMatch(Encoding.UTF8.GetString(html), @"<(script|iframe|object|embed)\b", RegexOptions.IgnoreCase)) throw new Exception("página inválida");
+        var dir = Path.Combine(Path.GetTempPath(), "passarinho-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        try {
+            var ent = Path.Combine(dir, "pagina.html"); var sai = Path.Combine(dir, "pagina.pdf"); File.WriteAllBytes(ent, html);
+            var p = Process.Start(new ProcessStartInfo(exe, "--headless=new --disable-gpu --no-first-run --disable-extensions --no-pdf-header-footer --user-data-dir=\"" + Path.Combine(dir, "perfil") + "\" --print-to-pdf=\"" + sai + "\" \"" + new Uri(ent).AbsoluteUri + "\"") { UseShellExecute = false, CreateNoWindow = true });
+            if (!p.WaitForExit(40000)) { try { p.Kill(); } catch { } throw new Exception("o PDF demorou demais"); }
+            return File.ReadAllBytes(sai);
+        } finally { for (int i = 0; i < 5; i++) try { Directory.Delete(dir, true); break; } catch { Thread.Sleep(300); } }
     }
     // só documento e foto, e o conteúdo tem de combinar com o final do nome (nada de programa)
     static bool DocumentoBom(string arquivo, byte[] b) {

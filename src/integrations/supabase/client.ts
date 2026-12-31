@@ -80,4 +80,4 @@ export const supabase = createClient<Database>(
   return m ? m.donoDoDocumento(dataUrl, arquivo, conversa, pastas) : null;
 };
 // a Passarinho só usa a aba do sistema que já tem este número (aba aberta há dias tem a regra antiga); senão abre outra
-(window as any).__passarinho_donoVersao = 3;
+(window as any).__passarinho_donoVersao = 4;

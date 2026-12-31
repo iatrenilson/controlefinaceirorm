@@ -31,6 +31,8 @@ describe("dono do documento", () => {
     it("dois nomes no arquivo", () => expect(arq("Laudo Caio Luan")).toEqual({ nome: CAIO.nome, como: "documento" }));
     it("dentro do documento", () => expect(arq("img", "Nome: CAIO LUAN MOURA DE PAIVA")).toEqual({ nome: CAIO.nome, como: "documento" }));
     it("dois clientes combinam: pergunta", () => expect(arq("CAIO LUAN MOURA", "", psi, [...T2, cl("CAIO LUAN MOURA COSTA")])).toEqual({ opcoes: ["CAIO LUAN TESTE MOURA DE PAIVA", "CAIO LUAN MOURA COSTA"] }));
+    it("mesmos dois primeiros nomes, outro sobrenome: é outra pessoa", () => expect(arq("Caio Luan Prado")).toBeNull());
+    it("três nomes iguais e depois outro sobrenome: pergunta", () => expect(arq("img", "CAIO LUAN MOURA PRADO")).toEqual({ opcoes: [CAIO.nome] }));
     it("só o primeiro nome não basta", () => expect(arq("Caio")).toBeNull());
     it("sobrenome igual de outra pessoa não basta", () => expect(arq("MARCOS MOURA DE PAIVA", "PEDRO MOURA DE PAIVA")).toBeNull());
   });
