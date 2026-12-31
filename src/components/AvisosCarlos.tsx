@@ -22,7 +22,7 @@ export const vaiParaCarlos = (nome: string) => /^\s*(natana?e?l|erlon)\b.*carlos
 export const telefoneOk = (t: string) => /^(55)?\d{10,11}$/.test(t.replace(/\D/g, "").replace(/^0+/, ""));
 
 type Grupo = { cliente_id: string; grupo: string; valor: number; primeiro: string; total: number; modo: string };
-type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string; hora: number };
+type Previa = { dia: string; para: string; tem_numero: boolean; ja_saiu: boolean; texto: string; hora: number; final: string | null };
 
 export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; onAberto: (v: boolean) => void; userId: string }) {
   const { toast } = useToast();
@@ -32,8 +32,8 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
   const [ligado, setLigado] = useState(false);
   const [previa, setPrevia] = useState<Previa[] | null>(null);
   const [salvando, setSalvando] = useState(false);
-  // segundo WhatsApp, o do Mozilla (2026-12-30): cobra os clientes; o Carlos continua no número de sempre
-  const [outro, setOutro] = useState<{ numero: string | null; ligado: boolean; visto: string | null }>({ numero: null, ligado: true, visto: null });
+  // segundo WhatsApp, o do Mozilla (2026-12-30); de qual número sai é escolhido em cada cliente (2026-12-31)
+  const [outro, setOutro] = useState<{ numero: string | null; visto: string | null }>({ numero: null, visto: null });
   // lista de dias pagos de um grupo de clientes (2026-12-30): uma diária só para todos, com baixa pelo comprovante
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [grupoAberto, setGrupoAberto] = useState<Grupo | null>(null);
@@ -55,7 +55,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
       if (error) { toast({ title: "Não consegui abrir", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
       const d = data as any;
       setTelefone(d?.telefone_carlos ?? ""); setValor(d ? String(d.valor_diaria).replace(".", ",") : ""); setLigado(!!d?.ligado);
-      setOutro({ numero: d?.numero_cobranca ?? null, ligado: d?.pelo_outro !== false, visto: d?.cobranca_visto_em ?? null });
+      setOutro({ numero: d?.numero_cobranca ?? null, visto: d?.cobranca_visto_em ?? null });
       setCarregou(true);
       lerPrevia(); lerGrupos();
     })();
@@ -75,11 +75,6 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
     lerPrevia();
   };
 
-  const trocarNumero = async (liga: boolean) => {
-    setOutro(o => ({ ...o, ligado: liga }));
-    const { error } = await supabase.from("emprestimo_cobranca_config" as any).update({ pelo_outro: liga } as any).eq("user_id", userId);
-    if (error) { setOutro(o => ({ ...o, ligado: !liga })); toast({ title: "Não salvou", description: getSafeErrorMessage(error), variant: "destructive" }); }
-  };
   const conectado = !!outro.visto && Date.now() - Date.parse(outro.visto) < 5 * 60000;
 
   return (<>
@@ -91,14 +86,11 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
           <DialogDescription>Sai sozinha às 9h, 3 dias antes do vencimento, e todo dia depois que vence. Só para os clientes que você marcar no ícone do WhatsApp. Os avisos do Carlos saem às 15h e às 21h.</DialogDescription>
         </DialogHeader>
         <div className="rounded-lg border p-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="pelo-outro" className="text-sm font-semibold">Cobrar os clientes pelo WhatsApp do Mozilla</Label>
-            <Switch id="pelo-outro" checked={outro.ligado} disabled={!carregou} onCheckedChange={trocarNumero} />
-          </div>
-          {carregou && <p className={`text-xs ${!outro.ligado || (outro.numero && conectado) ? "text-muted-foreground" : "text-amber-500"}`}>
-            {!outro.ligado ? "Desligado: a cobrança sai pelo número de sempre."
-              : !outro.numero ? "Ainda não achei esse WhatsApp. Abra o WhatsApp Web no Mozilla, com este site aberto lá também. Até lá, a cobrança sai pelo número de sempre."
-              : conectado ? `Conectado: final ${outro.numero.slice(-4)}. O cliente manda o comprovante, eu agradeço e você confirma a baixa no sino.`
+          <p className="text-sm font-semibold">De qual número sai a cobrança</p>
+          <p className="text-xs text-muted-foreground">Você escolhe em cada cliente, no ícone do WhatsApp. O final do número aparece no botão verde.</p>
+          {carregou && <p className={`text-xs ${outro.numero && conectado ? "text-muted-foreground" : "text-amber-500"}`}>
+            {!outro.numero ? "Ainda não achei esse WhatsApp. Abra o WhatsApp Web no Mozilla, com este site aberto lá também. Até lá, a cobrança sai pelo número de sempre."
+              : conectado ? `WhatsApp do Mozilla conectado: final ${outro.numero.slice(-4)}. O cliente manda o comprovante, eu agradeço e você confirma a baixa no sino.`
               : `O final ${outro.numero.slice(-4)} não está conectado agora${outro.visto ? ` (visto ${format(parseISO(outro.visto), "dd/MM 'às' HH:mm")})` : ""}. A cobrança espera até ele abrir.`}
           </p>}
         </div>
@@ -134,7 +126,7 @@ export function AvisosCarlos({ aberto, onAberto, userId }: { aberto: boolean; on
               <details key={i} className="rounded-lg border px-3 py-2 text-sm">
                 <summary className="cursor-pointer">
                   <span className="font-mono">{format(parseISO(p.dia), "dd/MM")}</span> · {p.para}
-                  <span className={p.ja_saiu ? "text-green-500" : p.tem_numero ? "text-muted-foreground" : "text-destructive"}>{" · "}{p.ja_saiu ? "já foi para a fila" : p.tem_numero ? `às ${p.hora ?? 9}h` : "falta o telefone"}</span>
+                  <span className={p.ja_saiu ? "text-green-500" : p.tem_numero ? "text-muted-foreground" : "text-destructive"}>{" · "}{p.ja_saiu ? "já foi para a fila" : p.tem_numero ? `às ${p.hora ?? 9}h${p.final ? `, pelo final ${p.final}` : ""}` : "falta o telefone"}</span>
                 </summary>
                 <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{p.texto}</p>
               </details>

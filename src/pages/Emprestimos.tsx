@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Landmark, Calendar as CalendarIcon, CalendarDays, Banknote, Plus, UserPlus, AlertTriangle, Pencil, Trash2, Search, Percent, Wallet, ArrowUpCircle, ArrowDownCircle, CheckCircle, BarChart3, Copy, MessageCircle, Clock, TrendingUp, Phone, Printer, ListChecks } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -59,6 +60,7 @@ interface Cliente {
   parcelas: number;
   parcelaAtual: number;
   periodicidade: Periodicidade;
+  cobrarPor?: "principal" | "cobranca"; // de qual WhatsApp sai a cobrança deste cliente (2026-12-31)
   cobrarWhats?: boolean; // cobrança automática no WhatsApp no dia do vencimento
 }
 
@@ -228,6 +230,7 @@ const Emprestimos = () => {
         parcelaAtual: Number(d.parcela_atual) || 1,
         periodicidade: (d.periodicidade as Periodicidade) || "mensal",
         cobrarWhats: !!d.cobrar_whats,
+        cobrarPor: d.cobrar_por === "principal" ? "principal" as const : "cobranca" as const,
       }));
     setClientes(mapped);
     try { sessionStorage.setItem("emprestimos_cache", JSON.stringify(mapped)); } catch {}
@@ -582,12 +585,19 @@ const Emprestimos = () => {
   // Marcar o cliente liga a cobrança automática (o banco manda às 9h, 3 dias antes do vencimento; no Diário, no dia)
   const [avisosAberto, setAvisosAberto] = useState(false);
   const podeCobrar = user?.id === CONTA_COBRANCA;
-  const marcarCobranca = async (c: Cliente) => {
-    const liga = !c.cobrarWhats;
-    const muda = (v: boolean) => setClientes((l) => l.map((x) => x.id === c.id ? { ...x, cobrarWhats: v } : x));
-    muda(liga);
-    const { error } = await supabase.from("clientes").update({ cobrar_whats: liga } as any).eq("id", c.id);
-    if (error) { muda(!liga); toast({ title: "Não consegui marcar", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
+  // números de onde a cobrança pode sair: o de sempre e o do Mozilla (ficam só no banco, não no código)
+  const [numeros, setNumeros] = useState<{ principal: string; cobranca: string }>({ principal: "", cobranca: "" });
+  useEffect(() => {
+    if (!podeCobrar) return;
+    supabase.from("emprestimo_cobranca_config" as any).select("numero_principal,numero_cobranca").eq("user_id", user!.id).maybeSingle()
+      .then(({ data }) => { const d = data as any; setNumeros({ principal: d?.numero_principal?.slice(-4) ?? "", cobranca: d?.numero_cobranca?.slice(-4) ?? "" }); });
+  }, [podeCobrar, user?.id]);
+  const finalDe = (c: Cliente) => c.cobrarPor === "principal" || !numeros.cobranca ? numeros.principal : numeros.cobranca;
+  const marcarCobranca = async (c: Cliente, liga: boolean, por: "principal" | "cobranca" = c.cobrarPor ?? "cobranca") => {
+    const muda = (v: boolean, p: Cliente["cobrarPor"]) => setClientes((l) => l.map((x) => x.id === c.id ? { ...x, cobrarWhats: v, cobrarPor: p } : x));
+    muda(liga, por);
+    const { error } = await supabase.from("clientes").update({ cobrar_whats: liga, cobrar_por: por } as any).eq("id", c.id);
+    if (error) { muda(!!c.cobrarWhats, c.cobrarPor); toast({ title: "Não consegui marcar", description: getSafeErrorMessage(error), variant: "destructive" }); return; }
     if (!liga) { toast({ title: "Cobrança automática desligada", description: c.nome }); return; }
     if (vaiParaCarlos(c.nome)) { toast({ title: "Marcado! ✅", description: "A diária deste cliente vai para o Carlos, todo dia às 15h e às 21h." }); return; }
     if (!telefoneOk(c.telefone)) {
@@ -597,7 +607,8 @@ const Emprestimos = () => {
     }
     const antes = c.periodicidade === "diario" ? 0 : 3;
     const falta = differenceInCalendarDays(parseISO(c.dataPagamento), new Date());
-    toast({ title: "Marcado! ✅", description: falta < 0
+    const final = finalDe({ ...c, cobrarPor: por });
+    toast({ title: final ? `Marcado! ✅ Sai do número final ${final}` : "Marcado! ✅", description: falta < 0
       ? "Este já venceu: a cobrança sai todo dia, às 9h, até você lançar o pagamento ou os juros."
       : falta <= antes
       ? "O vencimento está perto: a cobrança sai no próximo envio, entre 9h e 19h de Manaus. Se já saiu uma para este vencimento, não repete."
@@ -610,13 +621,39 @@ const Emprestimos = () => {
       <ListChecks className={icone} />
     </Button>
   );
-  const botaoCobranca = (c: Cliente, tamanho: string, icone: string) => podeCobrar && (
-    <Button variant="ghost" size="icon" aria-pressed={!!c.cobrarWhats} onClick={() => marcarCobranca(c)}
-      className={cn(tamanho, c.cobrarWhats ? "bg-[#25D366] text-white hover:bg-[#1fb457] hover:text-white" : "text-muted-foreground hover:text-[#25D366]")}
-      title={c.cobrarWhats ? "Cobrança automática ligada (clique para desligar)" : "Cobrar sozinho no WhatsApp antes do vencimento"}>
-      <MessageCircle className={icone} />
-    </Button>
-  );
+  const botaoCobranca = (c: Cliente, tamanho: string, icone: string) => {
+    if (!podeCobrar) return null;
+    const carlos = vaiParaCarlos(c.nome); // a diária vai para o Carlos, sempre pelo número principal: não tem escolha
+    const final = c.cobrarWhats && !carlos ? finalDe(c) : "";
+    const botao = (
+      <Button variant="ghost" size="icon" aria-pressed={!!c.cobrarWhats} onClick={carlos ? () => marcarCobranca(c, !c.cobrarWhats) : undefined}
+        className={cn(tamanho, final && "w-auto gap-1 px-1.5", c.cobrarWhats ? "bg-[#25D366] text-white hover:bg-[#1fb457] hover:text-white" : "text-muted-foreground hover:text-[#25D366]")}
+        title={c.cobrarWhats ? `Cobrança automática ligada${final ? `, pelo número final ${final}` : ""} (clique para mudar)` : "Cobrar sozinho no WhatsApp antes do vencimento"}>
+        <MessageCircle className={icone} />{final && <span className="text-[10px] font-bold leading-none">{final}</span>}
+      </Button>
+    );
+    if (carlos) return botao;
+    const opcao = (por: "principal" | "cobranca", nome: string) => {
+      const n = numeros[por], atual = !!c.cobrarWhats && c.cobrarPor === por;
+      return (
+        <DropdownMenuItem disabled={!n} className="gap-2" onSelect={() => { if (!atual) marcarCobranca(c, true, por); }}>
+          <CheckCircle className={cn("h-4 w-4 text-[#25D366]", !atual && "invisible")} />
+          <span><b>{n ? `Final ${n}` : "Não conectado"}</b> <span className="text-xs text-muted-foreground">{nome}</span></span>
+        </DropdownMenuItem>
+      );
+    };
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{botao}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>Cobrar por qual número?</DropdownMenuLabel>
+          {opcao("cobranca", "WhatsApp do Mozilla")}
+          {opcao("principal", "WhatsApp de sempre")}
+          {c.cobrarWhats && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onSelect={() => marcarCobranca(c, false)}>Desligar a cobrança</DropdownMenuItem></>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
