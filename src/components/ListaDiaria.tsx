@@ -1,6 +1,6 @@
 // Lista dos dias pagos do empréstimo diário (2026-12-29): a mesma mensagem que ele fazia na mão, com ✅ ❌ ⏳. O comprovante
-// do Pix que chega no WhatsApp marca o dia sozinho e a lista volta para quem pagou; dia sem pagamento vai com ❌ às 9h do dia
-// seguinte. As regras estão no banco: supabase/migrations/20261229090000_listas_diarias_pix.sql. Não mexe no saldo.
+// do Pix que chega no WhatsApp marca o dia sozinho e a lista volta para quem pagou; dia sem pagamento: cobrança em texto às 9h do dia
+// seguinte (desde 2027-01-02, antes era a lista com ❌). As regras estão no banco: supabase/migrations/20261229090000_listas_diarias_pix.sql. Não mexe no saldo.
 import { useCallback, useEffect, useState } from "react";
 import { addDays, format, parseISO } from "date-fns";
 import { ListChecks } from "lucide-react";
@@ -23,7 +23,7 @@ interface Props { cliente: { id: string; nome: string; telefone: string; dias: n
 const MODOS: { id: Modo; nome: string; oque: string }[] = [
   { id: "desligado", nome: "Desligado", oque: "Não lê comprovante e não manda nada." },
   { id: "teste", nome: "Teste", oque: "Lê o comprovante, marca o dia e avisa você. Não manda nada no WhatsApp." },
-  { id: "ligado", nome: "Ligado", oque: "Lê, marca e manda a lista sozinho. Dia sem pagamento vai com ❌ às 9h do dia seguinte." },
+  { id: "ligado", nome: "Ligado", oque: "Lê, marca e manda a lista sozinho. Dia sem pagamento: cobrança em texto às 9h do dia seguinte." },
 ];
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
 // os dias da lista (a mesma conta de lista_diaria_dias, no banco): a do grupo pula o domingo
