@@ -12,15 +12,16 @@ import { ROTULO_TIPO_CARTEIRA, situacaoDoc, ultimaData, textoPrazo, ordemAvisos 
 import { pushSuportado, inscricaoAtual, ativarPush, desativarPush, ehIOS, abertoComoApp } from "@/lib/avisosPush";
 import { ConfirmarPagamentos } from "@/components/ConfirmarPagamentos";
 import { MensagemTravada } from "@/components/MensagemTravada";
-import { abaDoAviso, agruparSino, FALTA_CONSULTAR, motivoSimples, type AbaSino, type AvisoSino } from "@/lib/sininho";
+import { abaDoAviso, agruparSino, FALTA_CONSULTAR, motivoSimples, precisaDeVoce, type AbaSino, type AvisoSino } from "@/lib/sininho";
 
 type Notification = AvisoSino;
 
 const ABAS: { id: AbaSino; nome: string; oque: string; vazio: string }[] = [
-  { id: "atender", nome: "Atender", oque: "Clientes chamando você no WhatsApp ou pedindo renovação", vazio: "Ninguém esperando atendimento." },
+  { id: "whatsapp", nome: "WhatsApp", oque: "Clientes chamando você e mensagens que não saíram", vazio: "Ninguém esperando resposta." },
+  { id: "pagamentos", nome: "Pagamentos", oque: "Pix recebidos, comprovantes e diárias não pagas", vazio: "Nenhum pagamento novo." },
   { id: "processos", nome: "Gov", oque: "Consultas no Portal PF e no Sinarm CAC", vazio: "Nenhuma consulta nova." },
   { id: "vencimentos", nome: "Vencimentos", oque: "Documentos vencidos ou perto de vencer", vazio: "Nenhum documento vencido ou perto de vencer." },
-  { id: "cac", nome: "CAC em Dia", oque: "Clientes novos, documentos enviados e avisos aos clientes", vazio: "Nenhuma novidade do CAC em Dia." },
+  { id: "cac", nome: "CAC em Dia", oque: "Clientes novos, pedidos de renovação, documentos enviados e avisos aos clientes", vazio: "Nenhuma novidade do CAC em Dia." },
 ];
 // Documentos da Carteira CAC (o link externo do cliente) vencidos ou perto de vencer, calculados na hora a partir das
 // datas (regra e prazos em lib/avisosCarteira, os mesmos do sininho do link externo). Somem sozinhos quando o documento
@@ -139,7 +140,7 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
   const [vistos, setVistos] = useState<string[]>(lerVistos);
   const [limpos, setLimpos] = useState<string[]>(lerLimpos);
   const [open, setOpen] = useState(false);
-  const [aba, setAba] = useState<AbaSino>("atender");
+  const [aba, setAba] = useState<AbaSino>("whatsapp");
   const [consultaGeral, setConsultaGeral] = useState<{ titulo: string; mensagem: string; created_at: string } | null>(null);
   const navigate = useNavigate();
   // Usuário já conhecido pelo app: sem getUser() (ida ao servidor que segurava as outras buscas da página)
@@ -325,10 +326,12 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
     setNotifications(prev => prev.filter(n => !ids.has(n.id)));
   };
 
-  // Número vermelho do sino: só o que depende de você (Atender). Novidade nas outras abas é uma bolinha discreta
+  // Número vermelho do sino: só o que depende de você (precisaDeVoce). Novidade nas outras abas é uma bolinha discreta
   const naoLidos = (a: AbaSino) => a === "vencimentos"
     ? avisos.filter(v => !vistos.includes(v.chave)).length
     : agruparSino(daAba(a)).flatMap(d => d.linhas).filter(l => l.todos.some(n => !n.lida)).length;
+  const urgentes = (a: AbaSino) => a === "vencimentos" ? 0 : daAba(a).filter(n => !n.lida && precisaDeVoce(n.titulo)).length;
+  const esperando = ABAS.reduce((s, a) => s + urgentes(a.id), 0);
   const porAba = Object.fromEntries(ABAS.map(a => [a.id, naoLidos(a.id)])) as Record<AbaSino, number>;
   const temNaAba = aba === "vencimentos" ? avisos.length > 0 : daAba(aba).length > 0;
 
@@ -353,13 +356,13 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) { setAba("atender"); fetchAvisos(); fetchNotifications(); } }}>
+    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) { setAba(ABAS.find(a => urgentes(a.id) > 0)?.id ?? "whatsapp"); fetchAvisos(); fetchNotifications(); } }}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative">
           <Bell className="h-5 w-5" />
-          {porAba.atender > 0 ? (
+          {esperando > 0 ? (
             <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-0.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
-              {porAba.atender > 9 ? "9+" : porAba.atender}
+              {esperando > 9 ? "9+" : esperando}
             </span>
           ) : ABAS.some(a => porAba[a.id] > 0) && (
             <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500" />
@@ -387,12 +390,12 @@ const NotificationBell = ({ perguntarAvisos = false }: { perguntarAvisos?: boole
           </div>
         </div>
 
-        <div className="grid grid-cols-4 border-b shrink-0" role="tablist">
+        <div className="grid grid-cols-5 border-b shrink-0" role="tablist">
           {ABAS.map(a => (
             <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)}
               className={`px-1 pt-2 pb-1.5 border-b-2 transition-colors hover:bg-accent/50 ${aba === a.id ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground"}`}>
-              <span className={`block text-base leading-5 font-bold ${porAba[a.id] === 0 ? "opacity-40" : a.id === "atender" ? "text-destructive" : "text-primary"}`}>{porAba[a.id]}</span>
-              <span className="block text-[11px] sm:text-xs whitespace-nowrap">{a.nome}</span>
+              <span className={`block text-base leading-5 font-bold ${porAba[a.id] === 0 ? "opacity-40" : urgentes(a.id) > 0 ? "text-destructive" : "text-primary"}`}>{porAba[a.id]}</span>
+              <span className="block text-[10px] sm:text-xs whitespace-nowrap">{a.nome}</span>
             </button>
           ))}
         </div>

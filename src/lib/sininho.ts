@@ -3,7 +3,7 @@
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
 export interface AvisoSino { id: string; titulo: string; mensagem: string; created_at: string; lida: boolean; }
-export type AbaSino = "atender" | "processos" | "vencimentos" | "cac";
+export type AbaSino = "whatsapp" | "pagamentos" | "processos" | "vencimentos" | "cac";
 
 const consultaParada = (t: string) => /Não deu para consultar|pediu a consulta do processo|Verificação em duas etapas/.test(t);
 const clienteDaConsulta = (t: string) => t.match(/(?:Não deu para consultar|Consulta feita): (.+)$/)?.[1] ?? t.match(/^\S+ (.+) pediu a consulta/)?.[1] ?? "";
@@ -18,15 +18,25 @@ export const motivoSimples = (titulo: string, mensagem: string) => {
   return mensagem;
 };
 
-// Título desconhecido cai em "Atender": melhor aparecer demais do que ficar escondido
+// Cada aviso na aba do assunto dele (2027-01-02, o usuário: "precisa separar o que é WhatsApp, Gov, CAC em Dia e vencimento;
+// está tudo embaraçado"): a antiga aba "Atender" juntava conversa, Pix, diária e renovação.
 export const abaDoAviso = (titulo: string): AbaSino => {
   const t = titulo || "";
-  // consulta do gov que falhou ou espera na fila fica na aba Gov ("processos") (2026-12-26, o usuário: "atender e gov separados")
-  // conta bloqueada ou senha recusada também (2026-12-29, o usuário: "não deveria ficar na aba Gov em vez de Atender?")
-  if (/^\S+ (Conta gov\.br bloqueada|Senha do gov\.br errada|Gov\.br não deixou entrar): /.test(t)) return "processos";
-  if (consultaParada(t) || /Consulta feita|Consultado:|Consultando:|Consulta geral|Processo (in)?deferido/i.test(t)) return "processos";
-  if (/^📤 .+ enviou |^🗑️? .+ apagou |^🆕 Nov[ao] (Carteira CAC|CAC em Dia)|Cliente avisado|Avisos de rotina/i.test(t)) return "cac";
-  return "atender";
+  // primeiro o WhatsApp: o nome do contato pode ter qualquer coisa escrita
+  if (/^💬|^⚠️ (Mensagem travada|Cobrança parada)|^✅ WhatsApp da cobrança/u.test(t)) return "whatsapp";
+  if (/^(💰|🧾|❌ Não pagou)/u.test(t)) return "pagamentos";
+  // consulta que falhou, conta bloqueada ou senha recusada também é Gov (2026-12-26 e 2026-12-29)
+  if (/^\S+ (Conta gov\.br bloqueada|Senha do gov\.br errada|Gov\.br não deixou entrar): |^🔑 .+ informou o acesso gov\.br|^🔎 Cliente do link pronto|^\S+ Não consultado: /u.test(t)) return "processos";
+  if (consultaParada(t) || /Consulta feita|Consultado:|Consultando:|Consulta geral|Processo ((in)?deferido|concluído)/i.test(t)) return "processos";
+  return "cac"; // cadastro pelo link, documento enviado ou apagado, renovação, avisos aos clientes
+};
+
+// Depende de você: entra no número vermelho do sino. Do CAC em Dia, só renovação, "é o mesmo cliente?" e título
+// desconhecido (melhor aparecer demais do que ficar escondido)
+export const precisaDeVoce = (titulo: string) => {
+  const a = abaDoAviso(titulo);
+  if (a === "cac") return !/^📤 .+ enviou |^🗑️? .+ apagou |^🆕 Nov[ao] (Carteira CAC|CAC em Dia)|Cliente avisado|Avisos de rotina/iu.test(titulo || "");
+  return a === "whatsapp" || a === "pagamentos";
 };
 
 export interface LinhaSino { chave: string; aviso: AvisoSino; todos: AvisoSino[]; detalhe?: string; }
